@@ -28,6 +28,7 @@ import SocialAccountsPage from "./pages/SocialAccountsPage";
 import NumberValidationPage from "./pages/NumberValidationPage";
 import UserCreditsPage from "./pages/UserCreditsPage";
 import AdminPricingPage from "./pages/AdminPricingPage";
+import AdminPaymentMethodsPage from "./pages/AdminPaymentMethodsPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -218,6 +219,14 @@ function AppRoutes() {
         element={
           <AdminRoute>
             <AdminPricingPage />
+          </AdminRoute>
+        }
+      />
+      <Route
+        path="/admin/payments"
+        element={
+          <AdminRoute>
+            <AdminPaymentMethodsPage />
           </AdminRoute>
         }
       />

@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -9,6 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
   TableBody,
@@ -41,6 +42,10 @@ import {
   Copy,
   FileText,
   Upload,
+  FileUp,
+  History,
+  RefreshCw,
+  Trash2,
 } from "lucide-react";
 import { validatePhoneNumber, formatPhoneDisplay } from "@/lib/phoneValidation";
 import { jsPDF } from "jspdf";
@@ -63,6 +68,14 @@ interface BookmarkletData {
   timestamp: number;
 }
 
+interface ValidationHistory {
+  id: string;
+  phone: string;
+  is_valid: boolean | null;
+  validation_date: string;
+  error_message: string | null;
+}
+
 export default function NumberValidationPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -70,6 +83,12 @@ export default function NumberValidationPage() {
   const [results, setResults] = useState<ValidationResult[]>([]);
   const [validating, setValidating] = useState(false);
   const [progress, setProgress] = useState(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // History states
+  const [history, setHistory] = useState<ValidationHistory[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState("validate");
 
   // Batch validation states
   const [batchRunning, setBatchRunning] = useState(false);
@@ -84,11 +103,66 @@ export default function NumberValidationPage() {
   const [showImport, setShowImport] = useState(false);
   const [importData, setImportData] = useState<BookmarkletData[]>([]);
 
+  useEffect(() => {
+    if (activeTab === "history") {
+      fetchHistory();
+    }
+  }, [activeTab]);
+
+  const fetchHistory = async () => {
+    if (!user) return;
+    setHistoryLoading(true);
+    const { data } = await supabase
+      .from("number_validations")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("validation_date", { ascending: false })
+      .limit(500);
+    
+    if (data) setHistory(data);
+    setHistoryLoading(false);
+  };
+
   const parseNumbers = (input: string): string[] => {
     return input
       .split(/[\n,;]/)
       .map((n) => n.trim())
       .filter((n) => n.length > 0);
+  };
+
+  // CSV Upload
+  const handleCSVUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const text = event.target?.result as string;
+      const lines = text.split(/\r?\n/);
+      const numbers: string[] = [];
+
+      lines.forEach((line, index) => {
+        if (index === 0 && (line.toLowerCase().includes("phone") || line.toLowerCase().includes("telefone"))) {
+          return; // Skip header
+        }
+        const columns = line.split(/[,;\t]/);
+        columns.forEach(col => {
+          const cleaned = col.replace(/["']/g, "").trim();
+          if (cleaned && /\d{8,}/.test(cleaned)) {
+            numbers.push(cleaned);
+          }
+        });
+      });
+
+      if (numbers.length > 0) {
+        setInputNumbers(prev => prev ? `${prev}\n${numbers.join("\n")}` : numbers.join("\n"));
+        toast({ title: `${numbers.length} números importados do CSV` });
+      } else {
+        toast({ title: "Nenhum número encontrado no CSV", variant: "destructive" });
+      }
+    };
+    reader.readAsText(file);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const validateNumbers = async () => {
@@ -262,16 +336,14 @@ export default function NumberValidationPage() {
     const doc = new jsPDF();
     const now = format(new Date(), "dd/MM/yyyy HH:mm", { locale: ptBR });
 
-    // Header
     doc.setFontSize(20);
-    doc.setTextColor(37, 211, 102); // WhatsApp green
+    doc.setTextColor(37, 211, 102);
     doc.text("BADARO - Relatório de Validação", 14, 20);
 
     doc.setFontSize(10);
     doc.setTextColor(100);
     doc.text(`Gerado em: ${now}`, 14, 28);
 
-    // Statistics
     const formatValidCount = results.filter(r => r.formatValid).length;
     const formatInvalidCount = results.filter(r => !r.formatValid).length;
     const verifiedValidCount = results.filter(r => r.manuallyVerified === true).length;
@@ -301,7 +373,6 @@ export default function NumberValidationPage() {
       styles: { fontSize: 10 },
     });
 
-    // Valid numbers list
     const validNumbers = results.filter(r => r.manuallyVerified === true || (r.formatValid && r.manuallyVerified === null));
     if (validNumbers.length > 0) {
       const tableY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 80;
@@ -324,7 +395,6 @@ export default function NumberValidationPage() {
       });
     }
 
-    // Invalid numbers list
     const invalidNumbers = results.filter(r => !r.formatValid || r.manuallyVerified === false);
     if (invalidNumbers.length > 0) {
       doc.addPage();
@@ -347,7 +417,6 @@ export default function NumberValidationPage() {
       });
     }
 
-    // Footer
     const pageCount = doc.getNumberOfPages();
     for (let i = 1; i <= pageCount; i++) {
       doc.setPage(i);
@@ -415,6 +484,26 @@ export default function NumberValidationPage() {
     }
   };
 
+  // Reuse from history
+  const reuseFromHistory = (phones: string[]) => {
+    setInputNumbers(phones.join("\n"));
+    setActiveTab("validate");
+    toast({ title: `${phones.length} números carregados do histórico` });
+  };
+
+  const deleteFromHistory = async (id: string) => {
+    await supabase.from("number_validations").delete().eq("id", id);
+    setHistory(prev => prev.filter(h => h.id !== id));
+    toast({ title: "Removido do histórico" });
+  };
+
+  const clearHistory = async () => {
+    if (!user) return;
+    await supabase.from("number_validations").delete().eq("user_id", user.id);
+    setHistory([]);
+    toast({ title: "Histórico limpo" });
+  };
+
   // Bookmarklet code
   const bookmarkletCode = `javascript:(function(){var url=window.location.href;if(url.includes('wa.me/')||url.includes('web.whatsapp.com')||url.includes('api.whatsapp.com')){var isValid=confirm('Este número está no WhatsApp?\\n\\nOK = VÁLIDO\\nCancelar = INVÁLIDO');var phone=url.match(/\\d+/g);if(phone){var data={phone:phone.join(''),valid:isValid,timestamp:Date.now()};var stored=JSON.parse(localStorage.getItem('badaro_validations')||'[]');stored.push(data);localStorage.setItem('badaro_validations',JSON.stringify(stored));alert((isValid?'✓ VÁLIDO':'✗ INVÁLIDO')+' - Salvo!\\nTotal: '+stored.length);}}else{alert('Abra um link wa.me/ primeiro!');}})();`;
 
@@ -479,168 +568,270 @@ export default function NumberValidationPage() {
           </div>
         )}
 
-        {/* Input */}
-        <div className="glass p-6 rounded-xl">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display font-bold flex items-center gap-2">
-              <Phone className="w-5 h-5 text-whatsapp" /> Inserir Números
-            </h2>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={loadFromLocalStorage}>
-                <Upload className="w-4 h-4 mr-1" /> Importar Bookmarklet
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setShowBookmarklet(true)}>
-                <Code className="w-4 h-4 mr-1" /> Bookmarklet
-              </Button>
-            </div>
-          </div>
-          
-          <Textarea
-            placeholder="Cole os números aqui..."
-            rows={5}
-            value={inputNumbers}
-            onChange={(e) => setInputNumbers(e.target.value)}
-            className="font-mono text-sm"
-          />
-          <div className="flex items-center justify-between mt-4">
-            <span className="text-sm text-muted-foreground">{parseNumbers(inputNumbers).length} números</span>
-            <Button onClick={validateNumbers} disabled={validating} variant="whatsapp">
-              {validating ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <CheckCircle className="w-4 h-4 mr-2" />}
-              Analisar
-            </Button>
-          </div>
-          {validating && <Progress value={progress} className="mt-4 h-2" />}
-        </div>
+        {/* Tabs */}
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="validate" className="flex items-center gap-2">
+              <Phone className="w-4 h-4" /> Validar
+            </TabsTrigger>
+            <TabsTrigger value="history" className="flex items-center gap-2">
+              <History className="w-4 h-4" /> Histórico
+            </TabsTrigger>
+          </TabsList>
 
-        {/* Results */}
-        {results.length > 0 && (
-          <>
-            {/* Stats */}
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-              <div className="glass p-3 rounded-xl text-center">
-                <p className="text-xs text-muted-foreground">Total</p>
-                <p className="text-xl font-bold">{results.length}</p>
+          <TabsContent value="validate" className="space-y-6">
+            {/* Input */}
+            <div className="glass p-6 rounded-xl">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="font-display font-bold flex items-center gap-2">
+                  <Phone className="w-5 h-5 text-whatsapp" /> Inserir Números
+                </h2>
+                <div className="flex gap-2">
+                  <input
+                    type="file"
+                    accept=".csv,.txt"
+                    ref={fileInputRef}
+                    onChange={handleCSVUpload}
+                    className="hidden"
+                  />
+                  <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
+                    <FileUp className="w-4 h-4 mr-1" /> Importar CSV
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={loadFromLocalStorage}>
+                    <Upload className="w-4 h-4 mr-1" /> Importar Bookmarklet
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => setShowBookmarklet(true)}>
+                    <Code className="w-4 h-4 mr-1" /> Bookmarklet
+                  </Button>
+                </div>
               </div>
-              <div className="glass p-3 rounded-xl text-center border-l-4 border-whatsapp">
-                <p className="text-xs text-muted-foreground">Formato OK</p>
-                <p className="text-xl font-bold text-whatsapp">{formatValidCount}</p>
+              
+              <Textarea
+                placeholder="Cole os números aqui (um por linha) ou importe um CSV..."
+                rows={5}
+                value={inputNumbers}
+                onChange={(e) => setInputNumbers(e.target.value)}
+                className="font-mono text-sm"
+              />
+              <div className="flex items-center justify-between mt-4">
+                <span className="text-sm text-muted-foreground">{parseNumbers(inputNumbers).length} números</span>
+                <Button onClick={validateNumbers} disabled={validating} variant="whatsapp">
+                  {validating ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <CheckCircle className="w-4 h-4 mr-2" />}
+                  Analisar
+                </Button>
               </div>
-              <div className="glass p-3 rounded-xl text-center border-l-4 border-green-500">
-                <p className="text-xs text-muted-foreground">Verificados ✓</p>
-                <p className="text-xl font-bold text-green-500">{verifiedValidCount}</p>
-              </div>
-              <div className="glass p-3 rounded-xl text-center border-l-4 border-destructive">
-                <p className="text-xs text-muted-foreground">Inválidos</p>
-                <p className="text-xl font-bold text-destructive">{formatInvalidCount + verifiedInvalidCount}</p>
-              </div>
-              <div className="glass p-3 rounded-xl text-center border-l-4 border-yellow-500">
-                <p className="text-xs text-muted-foreground">Pendentes</p>
-                <p className="text-xl font-bold text-yellow-500">{pendingCount}</p>
-              </div>
+              {validating && <Progress value={progress} className="mt-4 h-2" />}
             </div>
 
-            {/* Batch Settings */}
-            <div className="glass p-4 rounded-xl flex flex-wrap items-center gap-4">
-              <Button variant="whatsapp" onClick={startBatchValidation} disabled={batchRunning || pendingCount === 0}>
-                <Play className="w-4 h-4 mr-2" /> Verificar em Lote ({pendingCount})
-              </Button>
-              <div className="flex items-center gap-2">
-                <span className="text-sm">Intervalo:</span>
-                <Input type="number" min="2" max="30" value={batchInterval} onChange={e => setBatchInterval(parseInt(e.target.value) || 5)} className="w-16" />
-                <span className="text-sm">seg</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Switch checked={autoAdvance} onCheckedChange={setAutoAdvance} />
-                <span className="text-sm">Auto-avançar</span>
+            {/* Results */}
+            {results.length > 0 && (
+              <>
+                {/* Stats */}
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                  <div className="glass p-3 rounded-xl text-center">
+                    <p className="text-xs text-muted-foreground">Total</p>
+                    <p className="text-xl font-bold">{results.length}</p>
+                  </div>
+                  <div className="glass p-3 rounded-xl text-center border-l-4 border-whatsapp">
+                    <p className="text-xs text-muted-foreground">Formato OK</p>
+                    <p className="text-xl font-bold text-whatsapp">{formatValidCount}</p>
+                  </div>
+                  <div className="glass p-3 rounded-xl text-center border-l-4 border-green-500">
+                    <p className="text-xs text-muted-foreground">Verificados ✓</p>
+                    <p className="text-xl font-bold text-green-500">{verifiedValidCount}</p>
+                  </div>
+                  <div className="glass p-3 rounded-xl text-center border-l-4 border-destructive">
+                    <p className="text-xs text-muted-foreground">Inválidos</p>
+                    <p className="text-xl font-bold text-destructive">{formatInvalidCount + verifiedInvalidCount}</p>
+                  </div>
+                  <div className="glass p-3 rounded-xl text-center border-l-4 border-yellow-500">
+                    <p className="text-xs text-muted-foreground">Pendentes</p>
+                    <p className="text-xl font-bold text-yellow-500">{pendingCount}</p>
+                  </div>
+                </div>
+
+                {/* Batch Settings */}
+                <div className="glass p-4 rounded-xl flex flex-wrap items-center gap-4">
+                  <Button variant="whatsapp" onClick={startBatchValidation} disabled={batchRunning || pendingCount === 0}>
+                    <Play className="w-4 h-4 mr-2" /> Verificar em Lote ({pendingCount})
+                  </Button>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm">Intervalo:</span>
+                    <Input type="number" min="2" max="30" value={batchInterval} onChange={e => setBatchInterval(parseInt(e.target.value) || 5)} className="w-16" />
+                    <span className="text-sm">seg</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Switch checked={autoAdvance} onCheckedChange={setAutoAdvance} />
+                    <span className="text-sm">Auto-avançar</span>
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={generatePDF}>
+                    <FileText className="w-4 h-4 mr-1" /> Gerar PDF
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={markAllFormatValidAsVerified}>
+                    <CheckCheck className="w-4 h-4 mr-1" /> Marcar todos válidos
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={exportValid}>
+                    <Download className="w-4 h-4 mr-1" /> Exportar TXT
+                  </Button>
+                  <Button variant="whatsapp" size="sm" onClick={addValidToContacts}>
+                    <MessageCircle className="w-4 h-4 mr-1" /> Adicionar contatos
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={saveToDatabase}>
+                    Salvar histórico
+                  </Button>
+                </div>
+
+                {/* Table */}
+                <div className="glass rounded-xl overflow-hidden">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-10"></TableHead>
+                        <TableHead>Número</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Testar</TableHead>
+                        <TableHead className="w-20">Ação</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {results.slice(0, 150).map((result, idx) => (
+                        <TableRow key={idx} className={result.manuallyVerified === false ? "opacity-50" : ""}>
+                          <TableCell>
+                            {result.manuallyVerified === true ? (
+                              <CheckCircle className="w-4 h-4 text-green-500" />
+                            ) : result.manuallyVerified === false ? (
+                              <XCircle className="w-4 h-4 text-destructive" />
+                            ) : result.formatValid ? (
+                              <HelpCircle className="w-4 h-4 text-yellow-500" />
+                            ) : (
+                              <XCircle className="w-4 h-4 text-destructive" />
+                            )}
+                          </TableCell>
+                          <TableCell className="font-mono text-sm">
+                            {result.formatted ? formatPhoneDisplay(result.formatted) : result.phone}
+                          </TableCell>
+                          <TableCell>
+                            {result.manuallyVerified === true ? (
+                              <Badge className="bg-green-500">Válido</Badge>
+                            ) : result.manuallyVerified === false ? (
+                              <Badge variant="destructive">Inválido</Badge>
+                            ) : result.formatValid ? (
+                              <Badge variant="secondary">Pendente</Badge>
+                            ) : (
+                              <Badge variant="destructive">{result.error}</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {result.formatValid && (
+                              <Button size="sm" variant="ghost" onClick={() => window.open(result.waLink, "_blank")} className="text-whatsapp h-7 w-7 p-0">
+                                <ExternalLink className="w-3 h-3" />
+                              </Button>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {result.formatValid && (
+                              <div className="flex gap-1">
+                                <Button size="sm" variant={result.manuallyVerified === true ? "default" : "ghost"} className={`h-7 w-7 p-0 ${result.manuallyVerified === true ? "bg-green-500" : ""}`} onClick={() => markAsVerified(idx, true)}>
+                                  <CheckCircle className="w-3 h-3" />
+                                </Button>
+                                <Button size="sm" variant={result.manuallyVerified === false ? "destructive" : "ghost"} className="h-7 w-7 p-0" onClick={() => markAsVerified(idx, false)}>
+                                  <X className="w-3 h-3" />
+                                </Button>
+                              </div>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  {results.length > 150 && <div className="p-3 text-center text-sm text-muted-foreground">Mostrando 150 de {results.length}</div>}
+                </div>
+              </>
+            )}
+          </TabsContent>
+
+          <TabsContent value="history" className="space-y-6">
+            <div className="flex justify-between items-center">
+              <h2 className="font-display font-bold flex items-center gap-2">
+                <History className="w-5 h-5" /> Histórico de Validações
+              </h2>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={fetchHistory}>
+                  <RefreshCw className="w-4 h-4 mr-1" /> Atualizar
+                </Button>
+                {history.length > 0 && (
+                  <>
+                    <Button variant="outline" size="sm" onClick={() => reuseFromHistory(history.filter(h => h.is_valid).map(h => h.phone))}>
+                      <CheckCircle className="w-4 h-4 mr-1" /> Usar válidos ({history.filter(h => h.is_valid).length})
+                    </Button>
+                    <Button variant="destructive" size="sm" onClick={clearHistory}>
+                      <Trash2 className="w-4 h-4 mr-1" /> Limpar
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
 
-            {/* Actions */}
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={generatePDF}>
-                <FileText className="w-4 h-4 mr-1" /> Gerar PDF
-              </Button>
-              <Button variant="outline" size="sm" onClick={markAllFormatValidAsVerified}>
-                <CheckCheck className="w-4 h-4 mr-1" /> Marcar todos válidos
-              </Button>
-              <Button variant="outline" size="sm" onClick={exportValid}>
-                <Download className="w-4 h-4 mr-1" /> Exportar TXT
-              </Button>
-              <Button variant="whatsapp" size="sm" onClick={addValidToContacts}>
-                <MessageCircle className="w-4 h-4 mr-1" /> Adicionar contatos
-              </Button>
-              <Button variant="secondary" size="sm" onClick={saveToDatabase}>
-                Salvar histórico
-              </Button>
-            </div>
-
-            {/* Table */}
-            <div className="glass rounded-xl overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-10"></TableHead>
-                    <TableHead>Número</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Testar</TableHead>
-                    <TableHead className="w-20">Ação</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {results.slice(0, 150).map((result, idx) => (
-                    <TableRow key={idx} className={result.manuallyVerified === false ? "opacity-50" : ""}>
-                      <TableCell>
-                        {result.manuallyVerified === true ? (
-                          <CheckCircle className="w-4 h-4 text-green-500" />
-                        ) : result.manuallyVerified === false ? (
-                          <XCircle className="w-4 h-4 text-destructive" />
-                        ) : result.formatValid ? (
-                          <HelpCircle className="w-4 h-4 text-yellow-500" />
-                        ) : (
-                          <XCircle className="w-4 h-4 text-destructive" />
-                        )}
-                      </TableCell>
-                      <TableCell className="font-mono text-sm">
-                        {result.formatted ? formatPhoneDisplay(result.formatted) : result.phone}
-                      </TableCell>
-                      <TableCell>
-                        {result.manuallyVerified === true ? (
-                          <Badge className="bg-green-500">Válido</Badge>
-                        ) : result.manuallyVerified === false ? (
-                          <Badge variant="destructive">Inválido</Badge>
-                        ) : result.formatValid ? (
-                          <Badge variant="secondary">Pendente</Badge>
-                        ) : (
-                          <Badge variant="destructive">{result.error}</Badge>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {result.formatValid && (
-                          <Button size="sm" variant="ghost" onClick={() => window.open(result.waLink, "_blank")} className="text-whatsapp h-7 w-7 p-0">
-                            <ExternalLink className="w-3 h-3" />
-                          </Button>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {result.formatValid && (
-                          <div className="flex gap-1">
-                            <Button size="sm" variant={result.manuallyVerified === true ? "default" : "ghost"} className={`h-7 w-7 p-0 ${result.manuallyVerified === true ? "bg-green-500" : ""}`} onClick={() => markAsVerified(idx, true)}>
-                              <CheckCircle className="w-3 h-3" />
-                            </Button>
-                            <Button size="sm" variant={result.manuallyVerified === false ? "destructive" : "ghost"} className="h-7 w-7 p-0" onClick={() => markAsVerified(idx, false)}>
-                              <X className="w-3 h-3" />
-                            </Button>
-                          </div>
-                        )}
-                      </TableCell>
+            {historyLoading ? (
+              <div className="text-center py-8">
+                <Loader2 className="w-6 h-6 mx-auto animate-spin" />
+              </div>
+            ) : history.length === 0 ? (
+              <div className="glass p-8 rounded-xl text-center">
+                <History className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+                <p className="text-muted-foreground">Nenhuma validação no histórico</p>
+              </div>
+            ) : (
+              <div className="glass rounded-xl overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-10"></TableHead>
+                      <TableHead>Número</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Data</TableHead>
+                      <TableHead className="w-10"></TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              {results.length > 150 && <div className="p-3 text-center text-sm text-muted-foreground">Mostrando 150 de {results.length}</div>}
-            </div>
-          </>
-        )}
+                  </TableHeader>
+                  <TableBody>
+                    {history.slice(0, 200).map((item) => (
+                      <TableRow key={item.id}>
+                        <TableCell>
+                          {item.is_valid ? (
+                            <CheckCircle className="w-4 h-4 text-green-500" />
+                          ) : (
+                            <XCircle className="w-4 h-4 text-destructive" />
+                          )}
+                        </TableCell>
+                        <TableCell className="font-mono text-sm">{formatPhoneDisplay(item.phone)}</TableCell>
+                        <TableCell>
+                          {item.is_valid ? (
+                            <Badge className="bg-green-500">Válido</Badge>
+                          ) : (
+                            <Badge variant="destructive">{item.error_message || "Inválido"}</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {format(new Date(item.validation_date), "dd/MM/yy HH:mm", { locale: ptBR })}
+                        </TableCell>
+                        <TableCell>
+                          <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => deleteFromHistory(item.id)}>
+                            <Trash2 className="w-3 h-3" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                {history.length > 200 && <div className="p-3 text-center text-sm text-muted-foreground">Mostrando 200 de {history.length}</div>}
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
 
         {/* Bookmarklet Dialog */}
         <Dialog open={showBookmarklet} onOpenChange={setShowBookmarklet}>
