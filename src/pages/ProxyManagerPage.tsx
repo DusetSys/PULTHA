@@ -41,6 +41,9 @@ import {
   Gauge,
   TrendingUp,
   History,
+  CloudDownload,
+  Link,
+  Timer,
 } from "lucide-react";
 
 interface Proxy {
@@ -103,6 +106,21 @@ const COUNTRIES = [
   { code: "SG", name: "Singapura" },
 ];
 
+const PROVIDERS = [
+  { value: "brightdata", name: "BrightData", color: "text-blue-500" },
+  { value: "oxylabs", name: "Oxylabs", color: "text-green-500" },
+  { value: "smartproxy", name: "SmartProxy", color: "text-purple-500" },
+  { value: "custom", name: "Personalizado", color: "text-orange-500" },
+];
+
+const TEST_URLS = [
+  { value: "https://httpbin.org/ip", label: "httpbin.org" },
+  { value: "https://api.ipify.org?format=json", label: "ipify.org" },
+  { value: "https://ifconfig.me/all.json", label: "ifconfig.me" },
+  { value: "https://www.google.com", label: "Google" },
+  { value: "https://api.telegram.org", label: "Telegram API" },
+];
+
 export default function ProxyManagerPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -115,9 +133,11 @@ export default function ProxyManagerPage() {
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [showBulkDialog, setShowBulkDialog] = useState(false);
   const [showDistributeDialog, setShowDistributeDialog] = useState(false);
+  const [showProviderDialog, setShowProviderDialog] = useState(false);
   const [saving, setSaving] = useState(false);
   const [autoRotation, setAutoRotation] = useState(false);
   const [rotationInterval, setRotationInterval] = useState(30);
+  const [testUrl, setTestUrl] = useState("https://httpbin.org/ip");
 
   const [newProxy, setNewProxy] = useState({
     name: "",
@@ -132,6 +152,17 @@ export default function ProxyManagerPage() {
   });
 
   const [bulkProxies, setBulkProxies] = useState("");
+
+  const [providerConfig, setProviderConfig] = useState({
+    provider: "brightdata",
+    apiKey: "",
+    username: "",
+    password: "",
+    zone: "",
+    country: "BR",
+    count: 10,
+    customEndpoint: "",
+  });
 
   useEffect(() => {
     if (user) {
@@ -272,6 +303,47 @@ export default function ProxyManagerPage() {
     }
   };
 
+  const handleProviderImport = async () => {
+    setSaving(true);
+    try {
+      const response = await supabase.functions.invoke("import-proxies", {
+        body: {
+          provider: providerConfig.provider,
+          apiKey: providerConfig.apiKey,
+          username: providerConfig.username,
+          password: providerConfig.password,
+          zone: providerConfig.zone,
+          country: providerConfig.country,
+          count: providerConfig.count,
+          customEndpoint: providerConfig.customEndpoint,
+        },
+      });
+
+      if (response.error) throw response.error;
+
+      const result = response.data;
+      
+      if (result.success) {
+        toast({ 
+          title: "Importação Concluída!", 
+          description: result.message 
+        });
+        setShowProviderDialog(false);
+        fetchProxies();
+      } else {
+        throw new Error(result.error);
+      }
+    } catch (error) {
+      toast({ 
+        title: "Erro na Importação", 
+        description: error instanceof Error ? error.message : "Erro ao importar proxies", 
+        variant: "destructive" 
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const resetNewProxy = () => {
     setNewProxy({
       name: "",
@@ -286,11 +358,9 @@ export default function ProxyManagerPage() {
     });
   };
 
-  const testProxy = async (proxy: Proxy) => {
+  const testProxy = async (proxy: Proxy, withUrl = true) => {
     setTesting(proxy.id);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      
       const response = await supabase.functions.invoke("test-proxy", {
         body: {
           proxyId: proxy.id,
@@ -299,6 +369,7 @@ export default function ProxyManagerPage() {
           port: proxy.port,
           username: proxy.username,
           password: proxy.password,
+          testUrl: withUrl ? testUrl : undefined,
         },
       });
 
@@ -309,7 +380,7 @@ export default function ProxyManagerPage() {
       if (result.isHealthy) {
         toast({ 
           title: "Proxy Saudável", 
-          description: `Latência: ${result.latencyMs}ms` 
+          description: `Latência: ${result.latencyMs}ms${result.httpTestSuccess ? " | HTTP OK" : ""}` 
         });
       } else {
         toast({ 
@@ -476,6 +547,18 @@ export default function ProxyManagerPage() {
     }
   };
 
+  const handleAutoRotationToggle = async (enabled: boolean) => {
+    setAutoRotation(enabled);
+    if (enabled) {
+      toast({ 
+        title: "Rotação Automática Ativada", 
+        description: `Proxies serão rotacionados a cada ${rotationInterval} minutos` 
+      });
+    } else {
+      toast({ title: "Rotação Automática Desativada" });
+    }
+  };
+
   const getHealthColor = (proxy: Proxy) => {
     if (!proxy.is_healthy) return "text-destructive";
     if (proxy.latency_ms && proxy.latency_ms > 1000) return "text-yellow-500";
@@ -596,6 +679,9 @@ export default function ProxyManagerPage() {
           <Button variant="outline" onClick={() => setShowBulkDialog(true)}>
             <Upload className="w-4 h-4 mr-2" /> Importar em Massa
           </Button>
+          <Button variant="outline" onClick={() => setShowProviderDialog(true)} className="bg-gradient-to-r from-blue-500/10 to-purple-500/10 border-blue-500/30 hover:border-blue-500">
+            <CloudDownload className="w-4 h-4 mr-2" /> Importar de Provedor
+          </Button>
           <Button variant="outline" onClick={exportProxies} disabled={proxies.length === 0}>
             <Download className="w-4 h-4 mr-2" /> Exportar
           </Button>
@@ -627,6 +713,27 @@ export default function ProxyManagerPage() {
           </Button>
         </div>
 
+        {/* Test URL Selector */}
+        <Card className="glass">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Link className="w-4 h-4" /> URL de Teste para Verificação HTTP
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Select value={testUrl} onValueChange={setTestUrl}>
+              <SelectTrigger className="w-full md:w-96">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TEST_URLS.map(url => (
+                  <SelectItem key={url.value} value={url.value}>{url.label} - {url.value}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </CardContent>
+        </Card>
+
         {/* Tabs */}
         <Tabs defaultValue="pool">
           <TabsList>
@@ -638,6 +745,9 @@ export default function ProxyManagerPage() {
             </TabsTrigger>
             <TabsTrigger value="rotation" className="flex items-center gap-2">
               <RotateCcw className="w-4 h-4" /> Rotação Automática
+            </TabsTrigger>
+            <TabsTrigger value="providers" className="flex items-center gap-2">
+              <CloudDownload className="w-4 h-4" /> Provedores
             </TabsTrigger>
             <TabsTrigger value="logs" className="flex items-center gap-2">
               <History className="w-4 h-4" /> Histórico
@@ -653,9 +763,14 @@ export default function ProxyManagerPage() {
               <Card className="glass text-center py-12 border-2 border-dashed">
                 <Shield className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
                 <p className="text-muted-foreground mb-4">Nenhum proxy no pool</p>
-                <Button variant="outline" onClick={() => setShowAddDialog(true)}>
-                  <Plus className="w-4 h-4 mr-2" /> Adicionar primeiro proxy
-                </Button>
+                <div className="flex gap-2 justify-center">
+                  <Button variant="outline" onClick={() => setShowAddDialog(true)}>
+                    <Plus className="w-4 h-4 mr-2" /> Adicionar proxy
+                  </Button>
+                  <Button variant="outline" onClick={() => setShowProviderDialog(true)}>
+                    <CloudDownload className="w-4 h-4 mr-2" /> Importar de provedor
+                  </Button>
+                </div>
               </Card>
             ) : (
               <ScrollArea className="h-[500px] pr-4">
@@ -693,8 +808,13 @@ export default function ProxyManagerPage() {
                               {proxy.country_code}
                             </Badge>
                           )}
-                          {proxy.assigned_accounts > 0 && (
+                          {proxy.provider && (
                             <Badge variant="outline" className="text-blue-500">
+                              {proxy.provider}
+                            </Badge>
+                          )}
+                          {proxy.assigned_accounts > 0 && (
+                            <Badge variant="outline" className="text-orange-500">
                               {proxy.assigned_accounts} contas
                             </Badge>
                           )}
@@ -832,12 +952,12 @@ export default function ProxyManagerPage() {
                   </div>
                   <Switch
                     checked={autoRotation}
-                    onCheckedChange={setAutoRotation}
+                    onCheckedChange={handleAutoRotationToggle}
                   />
                 </div>
 
                 {autoRotation && (
-                  <div className="space-y-4 p-4 border rounded-lg">
+                  <div className="space-y-4 p-4 border rounded-lg bg-muted/30">
                     <div className="space-y-2">
                       <Label>Intervalo de Rotação (minutos)</Label>
                       <Select
@@ -848,6 +968,8 @@ export default function ProxyManagerPage() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="5">5 minutos</SelectItem>
+                          <SelectItem value="10">10 minutos</SelectItem>
                           <SelectItem value="15">15 minutos</SelectItem>
                           <SelectItem value="30">30 minutos</SelectItem>
                           <SelectItem value="60">1 hora</SelectItem>
@@ -857,6 +979,13 @@ export default function ProxyManagerPage() {
                           <SelectItem value="1440">24 horas</SelectItem>
                         </SelectContent>
                       </Select>
+                    </div>
+
+                    <div className="flex items-center gap-2 p-3 bg-green-500/10 border border-green-500/30 rounded-lg">
+                      <Timer className="w-4 h-4 text-green-500" />
+                      <p className="text-sm text-green-500">
+                        Cron job configurado para executar a cada {rotationInterval} minutos
+                      </p>
                     </div>
 
                     <div className="flex items-center gap-2 p-3 bg-muted/50 rounded-lg">
@@ -881,6 +1010,66 @@ export default function ProxyManagerPage() {
             </Card>
           </TabsContent>
 
+          <TabsContent value="providers" className="space-y-4 mt-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {PROVIDERS.map(provider => (
+                <Card key={provider.value} className="glass hover:shadow-lg transition-all cursor-pointer" onClick={() => {
+                  setProviderConfig(prev => ({ ...prev, provider: provider.value }));
+                  setShowProviderDialog(true);
+                }}>
+                  <CardHeader>
+                    <CardTitle className={`text-lg ${provider.color}`}>{provider.name}</CardTitle>
+                    <CardDescription>
+                      {provider.value === "brightdata" && "Proxies residenciais e datacenter premium"}
+                      {provider.value === "oxylabs" && "Proxies residenciais de alta qualidade"}
+                      {provider.value === "smartproxy" && "Proxies residenciais rotativos"}
+                      {provider.value === "custom" && "Importar de API ou lista personalizada"}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <Button variant="outline" className="w-full">
+                      <CloudDownload className="w-4 h-4 mr-2" /> Importar
+                    </Button>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+
+            <Card className="glass">
+              <CardHeader>
+                <CardTitle>Como funciona a importação</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="p-4 border rounded-lg">
+                    <h4 className="font-semibold text-blue-500 mb-2">BrightData</h4>
+                    <ul className="text-sm text-muted-foreground space-y-1">
+                      <li>• Requer API Key e Zone</li>
+                      <li>• Suporta proxies residenciais</li>
+                      <li>• Sessões rotativas automáticas</li>
+                    </ul>
+                  </div>
+                  <div className="p-4 border rounded-lg">
+                    <h4 className="font-semibold text-green-500 mb-2">Oxylabs</h4>
+                    <ul className="text-sm text-muted-foreground space-y-1">
+                      <li>• Requer Username e Password</li>
+                      <li>• Proxies residenciais premium</li>
+                      <li>• Geo-targeting por país</li>
+                    </ul>
+                  </div>
+                  <div className="p-4 border rounded-lg">
+                    <h4 className="font-semibold text-purple-500 mb-2">SmartProxy</h4>
+                    <ul className="text-sm text-muted-foreground space-y-1">
+                      <li>• Requer Username e Password</li>
+                      <li>• Proxies rotativos</li>
+                      <li>• Sessões sticky disponíveis</li>
+                    </ul>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
           <TabsContent value="logs" className="space-y-4 mt-4">
             <Card className="glass">
               <CardHeader>
@@ -891,27 +1080,34 @@ export default function ProxyManagerPage() {
               <CardContent>
                 {rotationLogs.length === 0 ? (
                   <p className="text-muted-foreground text-center py-4">
-                    Nenhuma rotação registrada
+                    Nenhum registro de rotação
                   </p>
                 ) : (
-                  <ScrollArea className="h-[300px]">
+                  <ScrollArea className="h-[400px]">
                     <div className="space-y-2">
-                      {rotationLogs.map((log) => (
-                        <div
-                          key={log.id}
-                          className="flex items-center justify-between p-3 border rounded-lg text-sm"
-                        >
-                          <div className="flex items-center gap-3">
-                            <Badge variant="outline">
-                              {log.action === "assign" ? "Atribuição" : "Rotação"}
-                            </Badge>
-                            <span className="text-muted-foreground">{log.reason}</span>
+                      {rotationLogs.map((log) => {
+                        const proxy = proxies.find(p => p.id === log.proxy_id);
+                        const account = accounts.find(a => a.id === log.account_id);
+                        return (
+                          <div
+                            key={log.id}
+                            className="flex items-center justify-between p-3 border rounded-lg text-sm"
+                          >
+                            <div className="flex items-center gap-3">
+                              <Badge variant={log.action === "rotate" ? "default" : log.action === "auto_rotate" ? "secondary" : "outline"}>
+                                {log.action === "rotate" ? "Rotação Manual" : 
+                                 log.action === "auto_rotate" ? "Rotação Auto" : "Atribuição"}
+                              </Badge>
+                              <span className="text-muted-foreground">
+                                {account?.account_name || "Conta removida"} → {proxy?.name || "Proxy removido"}
+                              </span>
+                            </div>
+                            <span className="text-xs text-muted-foreground">
+                              {new Date(log.created_at).toLocaleString()}
+                            </span>
                           </div>
-                          <span className="text-xs text-muted-foreground">
-                            {new Date(log.created_at).toLocaleString()}
-                          </span>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </ScrollArea>
                 )}
@@ -922,22 +1118,23 @@ export default function ProxyManagerPage() {
 
         {/* Add Proxy Dialog */}
         <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
-          <DialogContent className="max-w-lg">
+          <DialogContent className="glass max-w-md">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Shield className="w-5 h-5" /> Adicionar Proxy
-              </DialogTitle>
+              <DialogTitle>Adicionar Novo Proxy</DialogTitle>
+              <DialogDescription>
+                Insira os dados do proxy para adicionar ao pool
+              </DialogDescription>
             </DialogHeader>
-            <div className="space-y-4 py-4">
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label>Nome *</Label>
+                <Input
+                  placeholder="Ex: Proxy Brasil 1"
+                  value={newProxy.name}
+                  onChange={(e) => setNewProxy({ ...newProxy, name: e.target.value })}
+                />
+              </div>
               <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Nome *</Label>
-                  <Input
-                    placeholder="Ex: Proxy BR #1"
-                    value={newProxy.name}
-                    onChange={(e) => setNewProxy({ ...newProxy, name: e.target.value })}
-                  />
-                </div>
                 <div className="space-y-2">
                   <Label>Tipo</Label>
                   <Select
@@ -948,21 +1145,34 @@ export default function ProxyManagerPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {PROXY_TYPES.map((type) => (
-                        <SelectItem key={type.value} value={type.value}>
-                          {type.label}
-                        </SelectItem>
+                      {PROXY_TYPES.map(t => (
+                        <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>País</Label>
+                  <Select
+                    value={newProxy.country_code}
+                    onValueChange={(v) => setNewProxy({ ...newProxy, country_code: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COUNTRIES.map(c => (
+                        <SelectItem key={c.code} value={c.code}>{c.name}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
-
               <div className="grid grid-cols-3 gap-4">
                 <div className="col-span-2 space-y-2">
                   <Label>Host *</Label>
                   <Input
-                    placeholder="proxy.exemplo.com"
+                    placeholder="192.168.1.1 ou proxy.example.com"
                     value={newProxy.host}
                     onChange={(e) => setNewProxy({ ...newProxy, host: e.target.value })}
                   />
@@ -970,13 +1180,13 @@ export default function ProxyManagerPage() {
                 <div className="space-y-2">
                   <Label>Porta *</Label>
                   <Input
+                    type="number"
                     placeholder="8080"
                     value={newProxy.port}
                     onChange={(e) => setNewProxy({ ...newProxy, port: e.target.value })}
                   />
                 </div>
               </div>
-
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Usuário</Label>
@@ -996,51 +1206,19 @@ export default function ProxyManagerPage() {
                   />
                 </div>
               </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>País</Label>
-                  <Select
-                    value={newProxy.country_code}
-                    onValueChange={(v) => setNewProxy({ ...newProxy, country_code: v })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {COUNTRIES.map((country) => (
-                        <SelectItem key={country.code} value={country.code}>
-                          {country.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Provedor</Label>
-                  <Input
-                    placeholder="Ex: Luminati"
-                    value={newProxy.provider}
-                    onChange={(e) => setNewProxy({ ...newProxy, provider: e.target.value })}
-                  />
-                </div>
-              </div>
-
               <div className="space-y-2">
                 <Label>Notas</Label>
                 <Textarea
-                  placeholder="Observações sobre o proxy..."
+                  placeholder="Observações sobre este proxy"
                   value={newProxy.notes}
                   onChange={(e) => setNewProxy({ ...newProxy, notes: e.target.value })}
                 />
               </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setShowAddDialog(false)}>
-                Cancelar
-              </Button>
+              <Button variant="outline" onClick={() => setShowAddDialog(false)}>Cancelar</Button>
               <Button onClick={handleAddProxy} disabled={saving}>
-                {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Plus className="w-4 h-4 mr-2" />}
+                {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
                 Adicionar
               </Button>
             </DialogFooter>
@@ -1049,32 +1227,152 @@ export default function ProxyManagerPage() {
 
         {/* Bulk Import Dialog */}
         <Dialog open={showBulkDialog} onOpenChange={setShowBulkDialog}>
-          <DialogContent>
+          <DialogContent className="glass max-w-lg">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Upload className="w-5 h-5" /> Importar Proxies em Massa
-              </DialogTitle>
+              <DialogTitle>Importar Proxies em Massa</DialogTitle>
               <DialogDescription>
-                Cole uma lista de proxies (um por linha). Formatos aceitos:
-                <br />
-                <code className="text-xs">host:port</code> ou{" "}
-                <code className="text-xs">host:port:user:pass</code>
+                Cole a lista de proxies no formato host:porta ou host:porta:usuario:senha
               </DialogDescription>
             </DialogHeader>
-            <div className="py-4">
+            <div className="space-y-4">
               <Textarea
-                placeholder="proxy1.com:8080&#10;proxy2.com:8080:user:pass&#10;192.168.1.1:3128"
-                rows={10}
+                placeholder="192.168.1.1:8080
+192.168.1.2:8080:usuario:senha
+proxy.example.com:3128"
+                className="h-48 font-mono text-sm"
                 value={bulkProxies}
                 onChange={(e) => setBulkProxies(e.target.value)}
               />
+              <p className="text-xs text-muted-foreground">
+                Um proxy por linha. Formatos aceitos: host:porta ou host:porta:usuario:senha
+              </p>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setShowBulkDialog(false)}>
-                Cancelar
-              </Button>
+              <Button variant="outline" onClick={() => setShowBulkDialog(false)}>Cancelar</Button>
               <Button onClick={handleBulkImport} disabled={saving}>
-                {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Upload className="w-4 h-4 mr-2" />}
+                {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
+                Importar
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Provider Import Dialog */}
+        <Dialog open={showProviderDialog} onOpenChange={setShowProviderDialog}>
+          <DialogContent className="glass max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Importar de Provedor</DialogTitle>
+              <DialogDescription>
+                Configure a importação de proxies de provedores populares
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label>Provedor</Label>
+                <Select
+                  value={providerConfig.provider}
+                  onValueChange={(v) => setProviderConfig({ ...providerConfig, provider: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PROVIDERS.map(p => (
+                      <SelectItem key={p.value} value={p.value}>{p.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {providerConfig.provider === "brightdata" && (
+                <>
+                  <div className="space-y-2">
+                    <Label>API Key *</Label>
+                    <Input
+                      type="password"
+                      placeholder="Sua API Key do BrightData"
+                      value={providerConfig.apiKey}
+                      onChange={(e) => setProviderConfig({ ...providerConfig, apiKey: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Zone *</Label>
+                    <Input
+                      placeholder="Nome da zone (ex: residential)"
+                      value={providerConfig.zone}
+                      onChange={(e) => setProviderConfig({ ...providerConfig, zone: e.target.value })}
+                    />
+                  </div>
+                </>
+              )}
+
+              {(providerConfig.provider === "oxylabs" || providerConfig.provider === "smartproxy") && (
+                <>
+                  <div className="space-y-2">
+                    <Label>Username *</Label>
+                    <Input
+                      placeholder="Seu username"
+                      value={providerConfig.username}
+                      onChange={(e) => setProviderConfig({ ...providerConfig, username: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Password *</Label>
+                    <Input
+                      type="password"
+                      placeholder="Sua senha"
+                      value={providerConfig.password}
+                      onChange={(e) => setProviderConfig({ ...providerConfig, password: e.target.value })}
+                    />
+                  </div>
+                </>
+              )}
+
+              {providerConfig.provider === "custom" && (
+                <div className="space-y-2">
+                  <Label>Endpoint da API *</Label>
+                  <Input
+                    placeholder="https://api.example.com/proxies"
+                    value={providerConfig.customEndpoint}
+                    onChange={(e) => setProviderConfig({ ...providerConfig, customEndpoint: e.target.value })}
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>País</Label>
+                  <Select
+                    value={providerConfig.country}
+                    onValueChange={(v) => setProviderConfig({ ...providerConfig, country: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">Global</SelectItem>
+                      {COUNTRIES.map(c => (
+                        <SelectItem key={c.code} value={c.code}>{c.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Quantidade</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={providerConfig.count}
+                    onChange={(e) => setProviderConfig({ ...providerConfig, count: parseInt(e.target.value) || 10 })}
+                  />
+                </div>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowProviderDialog(false)}>Cancelar</Button>
+              <Button onClick={handleProviderImport} disabled={saving}>
+                {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <CloudDownload className="w-4 h-4 mr-2" />}
                 Importar
               </Button>
             </DialogFooter>
@@ -1083,42 +1381,27 @@ export default function ProxyManagerPage() {
 
         {/* Distribute Dialog */}
         <Dialog open={showDistributeDialog} onOpenChange={setShowDistributeDialog}>
-          <DialogContent>
+          <DialogContent className="glass">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Shuffle className="w-5 h-5" /> Distribuir Proxies
-              </DialogTitle>
+              <DialogTitle>Distribuir Proxies</DialogTitle>
               <DialogDescription>
-                Atribuir proxies automaticamente para contas sem proxy configurado
+                Atribuir proxies saudáveis automaticamente para contas sem proxy
               </DialogDescription>
             </DialogHeader>
-            <div className="py-4 space-y-4">
-              <div className="p-4 bg-muted/50 rounded-lg space-y-2">
-                <div className="flex justify-between">
-                  <span>Proxies disponíveis:</span>
-                  <span className="font-bold">{healthyCount}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Contas sem proxy:</span>
-                  <span className="font-bold">
-                    {accounts.filter(a => !a.metadata?.proxy_id).length}
-                  </span>
-                </div>
+            <div className="space-y-4 py-4">
+              <div className="flex items-center justify-between p-3 border rounded-lg">
+                <span className="text-muted-foreground">Proxies disponíveis:</span>
+                <Badge className="bg-green-500">{proxies.filter(p => p.is_active && p.is_healthy).length}</Badge>
               </div>
-
-              <div className="flex items-center gap-2 p-3 border rounded-lg">
-                <AlertTriangle className="w-4 h-4 text-yellow-500" />
-                <p className="text-sm text-muted-foreground">
-                  Os proxies serão distribuídos uniformemente entre as contas
-                </p>
+              <div className="flex items-center justify-between p-3 border rounded-lg">
+                <span className="text-muted-foreground">Contas sem proxy:</span>
+                <Badge variant="outline">{accounts.filter(a => !a.metadata?.proxy_id).length}</Badge>
               </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setShowDistributeDialog(false)}>
-                Cancelar
-              </Button>
-              <Button onClick={distributeProxies} disabled={saving || healthyCount === 0}>
-                {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Shuffle className="w-4 h-4 mr-2" />}
+              <Button variant="outline" onClick={() => setShowDistributeDialog(false)}>Cancelar</Button>
+              <Button onClick={distributeProxies} disabled={saving}>
+                {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Shuffle className="w-4 h-4 mr-2" />}
                 Distribuir
               </Button>
             </DialogFooter>

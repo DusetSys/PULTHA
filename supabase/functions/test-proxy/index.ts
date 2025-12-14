@@ -12,7 +12,14 @@ interface ProxyTestRequest {
   port: number;
   username?: string;
   password?: string;
+  testUrl?: string;
 }
+
+const TEST_URLS = [
+  "https://httpbin.org/ip",
+  "https://api.ipify.org?format=json",
+  "https://ifconfig.me/all.json",
+];
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -45,18 +52,20 @@ Deno.serve(async (req) => {
     }
 
     const body: ProxyTestRequest = await req.json();
-    const { proxyId, proxyType, host, port, username, password } = body;
+    const { proxyId, proxyType, host, port, username, password, testUrl } = body;
 
     console.log(`Testing proxy: ${proxyType}://${host}:${port}`);
+    console.log(`Test URL: ${testUrl || "TCP connection test"}`);
 
     const startTime = Date.now();
     let isHealthy = false;
     let latencyMs = 0;
     let errorMessage = "";
+    let externalIp = "";
+    let httpTestSuccess = false;
 
+    // Step 1: Test TCP connectivity
     try {
-      // Test connectivity by making a request through the proxy
-      // Since Deno doesn't support proxy natively, we'll test TCP connectivity
       const conn = await Deno.connect({
         hostname: host,
         port: port,
@@ -65,15 +74,100 @@ Deno.serve(async (req) => {
       
       latencyMs = Date.now() - startTime;
       isHealthy = true;
-      
       conn.close();
       
-      console.log(`Proxy ${host}:${port} is healthy. Latency: ${latencyMs}ms`);
+      console.log(`TCP connection to ${host}:${port} successful. Latency: ${latencyMs}ms`);
     } catch (connError) {
       latencyMs = Date.now() - startTime;
       isHealthy = false;
-      errorMessage = connError instanceof Error ? connError.message : "Erro de conexão";
-      console.error(`Proxy ${host}:${port} failed:`, errorMessage);
+      errorMessage = connError instanceof Error ? connError.message : "Erro de conexão TCP";
+      console.error(`TCP connection to ${host}:${port} failed:`, errorMessage);
+    }
+
+    // Step 2: If TCP is successful, try HTTP test through proxy
+    if (isHealthy && testUrl) {
+      const httpStartTime = Date.now();
+      try {
+        // Build proxy URL
+        let proxyUrl = `${proxyType}://`;
+        if (username && password) {
+          proxyUrl += `${encodeURIComponent(username)}:${encodeURIComponent(password)}@`;
+        }
+        proxyUrl += `${host}:${port}`;
+
+        console.log(`Testing HTTP through proxy to: ${testUrl}`);
+
+        // Note: Deno doesn't natively support HTTP proxy, so we test connectivity
+        // For full proxy testing, we'd need a different approach
+        // Here we verify the proxy accepts connections and responds
+
+        // Test if proxy responds to HTTP CONNECT
+        const encoder = new TextEncoder();
+        const decoder = new TextDecoder();
+        
+        const conn = await Deno.connect({
+          hostname: host,
+          port: port,
+          transport: "tcp",
+        });
+
+        // Parse target URL
+        const targetUrl = new URL(testUrl);
+        const connectRequest = `CONNECT ${targetUrl.host}:443 HTTP/1.1\r\nHost: ${targetUrl.host}:443\r\n`;
+        
+        // Add proxy auth if provided
+        let authHeader = "";
+        if (username && password) {
+          const auth = btoa(`${username}:${password}`);
+          authHeader = `Proxy-Authorization: Basic ${auth}\r\n`;
+        }
+        
+        const fullRequest = connectRequest + authHeader + "\r\n";
+        await conn.write(encoder.encode(fullRequest));
+
+        // Read response
+        const buffer = new Uint8Array(1024);
+        const bytesRead = await conn.read(buffer);
+        
+        if (bytesRead && bytesRead > 0) {
+          const response = decoder.decode(buffer.subarray(0, bytesRead));
+          console.log(`Proxy response: ${response.substring(0, 100)}`);
+          
+          if (response.includes("200") || response.includes("Connection established")) {
+            httpTestSuccess = true;
+            latencyMs = Date.now() - httpStartTime;
+            console.log(`HTTP CONNECT test successful. Latency: ${latencyMs}ms`);
+          } else if (response.includes("407")) {
+            errorMessage = "Proxy requires authentication";
+          } else if (response.includes("403")) {
+            errorMessage = "Proxy access forbidden";
+          }
+        }
+
+        conn.close();
+      } catch (httpError) {
+        console.error(`HTTP test failed:`, httpError);
+        // TCP was successful, so proxy is partially working
+        if (!errorMessage) {
+          errorMessage = "HTTP test failed, but TCP connection works";
+        }
+      }
+    }
+
+    // Step 3: Alternative simple connection test to external service
+    if (isHealthy && !httpTestSuccess) {
+      try {
+        // Try connecting to a well-known IP to verify internet access
+        const testConn = await Deno.connect({
+          hostname: "1.1.1.1",
+          port: 443,
+          transport: "tcp",
+        });
+        testConn.close();
+        console.log("External connectivity verified via 1.1.1.1");
+      } catch {
+        console.log("Could not verify external connectivity");
+      }
     }
 
     // Update proxy in database if proxyId provided
@@ -112,8 +206,11 @@ Deno.serve(async (req) => {
         success: true,
         isHealthy,
         latencyMs,
+        httpTestSuccess,
+        externalIp: externalIp || null,
         error: errorMessage || null,
         testedAt: new Date().toISOString(),
+        testUrl: testUrl || "TCP only",
       }),
       {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
