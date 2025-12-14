@@ -218,16 +218,38 @@ export default function BadaroChatProPlus({ onBack }: BadaroChatProPlusProps) {
         {/* Fullscreen Iframe */}
         <div className="flex-1 relative">
           {isLoading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-background/80 z-10">
-              <div className="flex flex-col items-center gap-3">
-                <div className="w-20 h-20 rounded-xl overflow-hidden animate-pulse">
-                  <img src={badaroBear} alt="BADARO" className="w-full h-full object-cover" />
+            <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-orange-500/10 z-10 backdrop-blur-sm">
+              <div className="flex flex-col items-center gap-4 p-8 rounded-2xl bg-background/80 border border-purple-500/20 shadow-xl">
+                {/* Animated bear with glow */}
+                <div className="relative">
+                  <div className="absolute inset-0 bg-gradient-to-r from-purple-500 via-pink-500 to-orange-500 rounded-2xl blur-xl opacity-50 animate-pulse" />
+                  <div className="relative w-24 h-24 rounded-2xl overflow-hidden border-2 border-purple-500/30 shadow-lg">
+                    <img src={badaroBear} alt="BADARO" className="w-full h-full object-cover animate-pulse" />
+                  </div>
+                  <Sparkles className="absolute -top-2 -right-2 w-6 h-6 text-purple-400 animate-bounce" />
                 </div>
-                <p className="text-sm text-muted-foreground font-semibold">Carregando BADARO PRO+...</p>
-                <div className="flex gap-1">
-                  <div className="w-2 h-2 bg-purple-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                  <div className="w-2 h-2 bg-pink-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                  <div className="w-2 h-2 bg-orange-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                
+                {/* Loading text with gradient */}
+                <div className="text-center">
+                  <h4 className="font-display font-bold text-lg bg-gradient-to-r from-purple-500 via-pink-500 to-orange-500 bg-clip-text text-transparent">
+                    BADARO IA PRO+
+                  </h4>
+                  <p className="text-sm text-muted-foreground font-semibold mt-1">
+                    Conectando ao MyHub AI...
+                  </p>
+                </div>
+                
+                {/* Progress bar */}
+                <div className="w-48 h-1.5 bg-muted rounded-full overflow-hidden">
+                  <div className="h-full bg-gradient-to-r from-purple-500 via-pink-500 to-orange-500 rounded-full animate-[loading_1.5s_ease-in-out_infinite]" 
+                       style={{ width: '60%', animation: 'loading 1.5s ease-in-out infinite' }} />
+                </div>
+                
+                {/* Animated dots */}
+                <div className="flex gap-2">
+                  <div className="w-3 h-3 bg-purple-500 rounded-full animate-bounce shadow-lg shadow-purple-500/50" style={{ animationDelay: '0ms' }} />
+                  <div className="w-3 h-3 bg-pink-500 rounded-full animate-bounce shadow-lg shadow-pink-500/50" style={{ animationDelay: '150ms' }} />
+                  <div className="w-3 h-3 bg-orange-500 rounded-full animate-bounce shadow-lg shadow-orange-500/50" style={{ animationDelay: '300ms' }} />
                 </div>
               </div>
             </div>
@@ -359,18 +381,38 @@ export default function BadaroChatProPlus({ onBack }: BadaroChatProPlusProps) {
       {/* Iframe Container */}
       <div className="flex-1 relative bg-background">
         {isLoading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/80 z-10">
-            <div className="flex flex-col items-center gap-3">
-              <div className="w-16 h-16 rounded-xl overflow-hidden animate-pulse">
-                <img src={badaroBear} alt="BADARO" className="w-full h-full object-cover" />
+          <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-orange-500/10 z-10 backdrop-blur-sm">
+            <div className="flex flex-col items-center gap-4 p-6 rounded-2xl bg-background/80 border border-purple-500/20 shadow-xl">
+              {/* Animated bear with glow */}
+              <div className="relative">
+                <div className="absolute inset-0 bg-gradient-to-r from-purple-500 via-pink-500 to-orange-500 rounded-xl blur-lg opacity-50 animate-pulse" />
+                <div className="relative w-20 h-20 rounded-xl overflow-hidden border-2 border-purple-500/30 shadow-lg">
+                  <img src={badaroBear} alt="BADARO" className="w-full h-full object-cover animate-pulse" />
+                </div>
+                <Sparkles className="absolute -top-2 -right-2 w-5 h-5 text-purple-400 animate-bounce" />
               </div>
-              <p className="text-sm text-muted-foreground font-semibold">
-                Carregando BADARO PRO+...
-              </p>
-              <div className="flex gap-1">
-                <div className="w-2 h-2 bg-purple-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                <div className="w-2 h-2 bg-pink-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                <div className="w-2 h-2 bg-orange-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+              
+              {/* Loading text with gradient */}
+              <div className="text-center">
+                <h4 className="font-display font-bold bg-gradient-to-r from-purple-500 via-pink-500 to-orange-500 bg-clip-text text-transparent">
+                  BADARO IA PRO+
+                </h4>
+                <p className="text-xs text-muted-foreground font-semibold mt-1">
+                  Conectando ao MyHub AI...
+                </p>
+              </div>
+              
+              {/* Progress bar */}
+              <div className="w-40 h-1 bg-muted rounded-full overflow-hidden">
+                <div className="h-full bg-gradient-to-r from-purple-500 via-pink-500 to-orange-500 rounded-full" 
+                     style={{ width: '60%', animation: 'loading 1.5s ease-in-out infinite' }} />
+              </div>
+              
+              {/* Animated dots */}
+              <div className="flex gap-1.5">
+                <div className="w-2.5 h-2.5 bg-purple-500 rounded-full animate-bounce shadow-lg shadow-purple-500/50" style={{ animationDelay: '0ms' }} />
+                <div className="w-2.5 h-2.5 bg-pink-500 rounded-full animate-bounce shadow-lg shadow-pink-500/50" style={{ animationDelay: '150ms' }} />
+                <div className="w-2.5 h-2.5 bg-orange-500 rounded-full animate-bounce shadow-lg shadow-orange-500/50" style={{ animationDelay: '300ms' }} />
               </div>
             </div>
           </div>
