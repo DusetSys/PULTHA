@@ -64,8 +64,8 @@ export default function DashboardLayout({ children, title, description }: Dashbo
   };
 
   const handleNavClick = (path: string) => {
-    if (path === "/settings") {
-      toast({ title: "Em breve", description: "Funcionalidade em desenvolvimento" });
+    if (path === "/settings" && !isAdmin) {
+      toast({ title: "Acesso negado", description: "Apenas administradores" });
       return;
     }
     navigate(path);
