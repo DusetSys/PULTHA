@@ -169,11 +169,6 @@ export default function BadaroChatInline() {
     }
   }, [messages, currentSessionId]);
 
-  // If using PRO+, render the iframe component (AFTER all hooks)
-  if (aiVersion === "proplus") {
-    return <BadaroChatProPlus onBack={() => setAiVersion("pro")} />;
-  }
-
   const loadChatSessions = async () => {
     try {
       const { data, error } = await supabase
@@ -677,6 +672,11 @@ export default function BadaroChatInline() {
     setCurrentSessionId(null);
     toast({ title: "Chat limpo", description: "Histórico de conversa apagado" });
   };
+
+  // If using PRO+, render the iframe component (AFTER all hooks and function definitions)
+  if (aiVersion === "proplus") {
+    return <BadaroChatProPlus onBack={() => setAiVersion("pro")} />;
+  }
 
   return (
     <div className={`glass rounded-2xl flex flex-col overflow-hidden border border-primary/20 transition-all duration-300 ${
