@@ -1703,6 +1703,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      get_storage_statistics: { Args: never; Returns: Json }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
