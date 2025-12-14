@@ -7,12 +7,13 @@ import {
   Send, Sparkles, Loader2, Copy, Check, 
   MessageCircle, Palette, Code, FileText, TrendingUp,
   Wand2, Image, Megaphone, Lightbulb, Trash2,
-  Download, RefreshCw, Maximize2, Minimize2, History, Plus
+  Download, RefreshCw, Maximize2, Minimize2, History, Plus, Zap
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import badaroBear from "@/assets/badaro-bear.png";
+import BadaroChatProPlus from "./BadaroChatProPlus";
 
 interface Message {
   role: "user" | "assistant";
@@ -89,8 +90,14 @@ export default function BadaroChatInline() {
   const [showHistory, setShowHistory] = useState(false);
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const [aiVersion, setAiVersion] = useState<"pro" | "proplus">("pro");
   const scrollRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
+
+  // If using PRO+, render the iframe component
+  if (aiVersion === "proplus") {
+    return <BadaroChatProPlus onBack={() => setAiVersion("pro")} />;
+  }
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -405,6 +412,17 @@ export default function BadaroChatInline() {
           </div>
         </div>
         <div className="flex items-center gap-1">
+          {/* PRO+ Switch Button */}
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={() => setAiVersion("proplus")}
+            className="text-xs font-bold bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-orange-500/10 border-purple-500/30 hover:border-purple-500/50 hover:bg-purple-500/20 gap-1"
+            title="Usar BADARO PRO+"
+          >
+            <Zap className="w-3 h-3 text-purple-500" />
+            PRO+
+          </Button>
           <Button 
             variant="ghost" 
             size="icon" 
