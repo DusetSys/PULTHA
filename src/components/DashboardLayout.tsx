@@ -44,8 +44,8 @@ const platforms = [
 const navItems = [
   { id: "dashboard", name: "Dashboard", icon: Home, path: "/dashboard" },
   { id: "contacts", name: "Contatos", icon: Users, path: "/contacts" },
-  { id: "scraping", name: "Raspagem", icon: Database, path: "/scraping" },
-  { id: "automation", name: "Automação", icon: Rocket, path: "/automation" },
+  { id: "lists", name: "Listas", icon: Database, path: "/lists" },
+  { id: "campaigns", name: "Campanhas", icon: Rocket, path: "/campaigns" },
   { id: "analytics", name: "Analytics", icon: BarChart3, path: "/analytics" },
   { id: "settings", name: "Configurações", icon: Settings, path: "/settings" },
 ];
@@ -64,7 +64,7 @@ export default function DashboardLayout({ children, title, description }: Dashbo
   };
 
   const handleNavClick = (path: string) => {
-    if (path === "/scraping" || path === "/automation" || path === "/analytics" || path === "/settings") {
+    if (path === "/analytics" || path === "/settings") {
       toast({ title: "Em breve", description: "Funcionalidade em desenvolvimento" });
       return;
     }
@@ -149,6 +149,19 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                   </button>
                 );
               })}
+              {isAdmin && (
+                <button
+                  onClick={() => navigate("/admin")}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
+                    location.pathname === "/admin"
+                      ? "bg-gradient-to-r from-whatsapp to-telegram text-foreground shadow-neon"
+                      : "hover:bg-muted text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Users className="w-5 h-5" />
+                  <span className="font-medium">Admin</span>
+                </button>
+              )}
             </div>
           </div>
 
