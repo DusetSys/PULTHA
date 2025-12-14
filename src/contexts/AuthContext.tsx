@@ -110,11 +110,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = async (userCode: string, password: string): Promise<{ error: Error | null }> => {
     try {
-      // Generate email from user code pattern
-      const email = `user_${userCode}@badaro.system`;
+      // Look up the email from profiles using user_code
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("email")
+        .eq("user_code", userCode)
+        .maybeSingle();
+
+      if (profileError) throw profileError;
+      
+      if (!profile || !profile.email) {
+        throw new Error("ID não encontrado");
+      }
 
       const { error } = await supabase.auth.signInWithPassword({
-        email,
+        email: profile.email,
         password,
       });
 
