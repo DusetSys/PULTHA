@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { useNavigate } from "react-router-dom";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +28,7 @@ import {
   Phone,
   Signal,
   Zap,
+  Settings2,
 } from "lucide-react";
 
 interface WhatsAppSession {
@@ -151,6 +153,7 @@ const PulseDot = ({ color = "whatsapp" }: { color?: string }) => (
 export default function SocialAccountsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [sessions, setSessions] = useState<WhatsAppSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [showQRDialog, setShowQRDialog] = useState(false);
@@ -315,14 +318,26 @@ export default function SocialAccountsPage() {
               Escaneie o QR Code com seu celular para conectar sua conta WhatsApp. 
               Funciona com WhatsApp normal ou Business.
             </p>
-            <Button 
-              variant="whatsapp" 
-              size="lg" 
-              onClick={startNewSession}
-              className="hover-scale shadow-lg shadow-whatsapp/30"
-            >
-              <QrCode className="w-5 h-5 mr-2" /> Conectar WhatsApp
-            </Button>
+            <div className="flex flex-wrap gap-3 justify-center">
+              <Button 
+                variant="whatsapp" 
+                size="lg" 
+                onClick={startNewSession}
+                className="hover-scale shadow-lg shadow-whatsapp/30"
+              >
+                <QrCode className="w-5 h-5 mr-2" /> Conectar WhatsApp
+              </Button>
+              {sessions.length > 0 && (
+                <Button 
+                  variant="outline" 
+                  size="lg" 
+                  onClick={() => navigate("/accounts/settings")}
+                  className="hover-scale"
+                >
+                  <Settings2 className="w-5 h-5 mr-2" /> Configurações
+                </Button>
+              )}
+            </div>
           </div>
         </div>
 
