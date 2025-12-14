@@ -6,7 +6,7 @@ const corsHeaders = {
 };
 
 interface ImportRequest {
-  provider: "brightdata" | "oxylabs" | "smartproxy" | "custom";
+  provider: "brightdata" | "oxylabs" | "smartproxy" | "webshare" | "custom";
   apiKey?: string;
   username?: string;
   password?: string;
@@ -24,6 +24,9 @@ const OXYLABS_API = "https://api.oxylabs.io/v1/proxies";
 
 // SmartProxy API endpoint
 const SMARTPROXY_API = "https://api.smartproxy.com/v1/endpoints";
+
+// Webshare API endpoint
+const WEBSHARE_API = "https://proxy.webshare.io/api/v2/proxy/list/";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -144,6 +147,52 @@ Deno.serve(async (req) => {
               proxy_type: "http",
               country_code: country?.toUpperCase(),
               provider: "smartproxy",
+            });
+          }
+          break;
+        }
+
+        case "webshare": {
+          // Use API key from environment or request
+          const webshareApiKey = apiKey || Deno.env.get("WEBSHARE_API_KEY");
+          
+          if (!webshareApiKey) {
+            throw new Error("Webshare requer API Key");
+          }
+
+          console.log("Fetching proxies from Webshare API...");
+
+          // Fetch proxy list from Webshare API
+          const webshareResponse = await fetch(`${WEBSHARE_API}?mode=direct&page=1&page_size=100`, {
+            headers: {
+              "Authorization": `Token ${webshareApiKey}`,
+            },
+          });
+
+          if (!webshareResponse.ok) {
+            const errorText = await webshareResponse.text();
+            console.error("Webshare API error:", errorText);
+            throw new Error(`Erro na API Webshare: ${webshareResponse.status}`);
+          }
+
+          const webshareData = await webshareResponse.json();
+          console.log(`Webshare returned ${webshareData.results?.length || 0} proxies`);
+
+          if (!webshareData.results || webshareData.results.length === 0) {
+            throw new Error("Nenhum proxy encontrado na conta Webshare");
+          }
+
+          // Process each proxy from Webshare
+          for (const wsProxy of webshareData.results) {
+            proxies.push({
+              name: `Webshare-${wsProxy.country_code || 'global'}-${wsProxy.id?.slice(-6) || Math.random().toString(36).slice(-6)}`,
+              host: wsProxy.proxy_address,
+              port: wsProxy.port || wsProxy.ports?.http || 80,
+              username: wsProxy.username,
+              password: wsProxy.password,
+              proxy_type: "http",
+              country_code: wsProxy.country_code?.toUpperCase() || null,
+              provider: "webshare",
             });
           }
           break;
