@@ -46,6 +46,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { validatePhoneNumber, validateTelegramContact, formatPhoneDisplay } from "@/lib/phoneValidation";
+import ContactsCleaner from "./ContactsCleaner";
 
 interface Contact {
   id: string;
@@ -372,6 +373,8 @@ export default function ContactsManager() {
         </div>
 
         <div className="flex gap-2">
+          <ContactsCleaner contacts={contacts} onCleaningComplete={fetchContacts} />
+          
           <Button variant="outline" onClick={exportToCSV}>
             <Download className="w-4 h-4 mr-2" />
             Exportar
