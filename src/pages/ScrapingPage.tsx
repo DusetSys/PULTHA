@@ -141,7 +141,14 @@ export default function ScrapingPage() {
   const [mtprotoSession, setMtprotoSession] = useState<string | null>(null);
   const [mtprotoPhone, setMtprotoPhone] = useState("");
   const [mtprotoCode, setMtprotoCode] = useState("");
-  const [mtprotoStatus, setMtprotoStatus] = useState<string>("");
+  const [mtprotoPassword, setMtprotoPassword] = useState("");
+  const [mtprotoStatus, setMtprotoStatus] = useState<'idle' | 'awaiting_code' | 'awaiting_password' | 'authorized' | 'loading'>('idle');
+  const [mtprotoMessage, setMtprotoMessage] = useState<string>("");
+  const [mtprotoTarget, setMtprotoTarget] = useState("");
+  const [mtprotoDialogs, setMtprotoDialogs] = useState<any[]>([]);
+  const [mtprotoParticipants, setMtprotoParticipants] = useState<any[]>([]);
+  const [mtprotoMessages, setMtprotoMessages] = useState<any[]>([]);
+  const [mtprotoLoading, setMtprotoLoading] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -372,7 +379,9 @@ export default function ScrapingPage() {
     }
 
     try {
-      setMtprotoStatus("Iniciando autenticação...");
+      setMtprotoLoading(true);
+      setMtprotoStatus('loading');
+      
       const { data, error } = await supabase.functions.invoke('telegram-mtproto', {
         body: {
           action: 'init_auth',
@@ -382,12 +391,170 @@ export default function ScrapingPage() {
       });
 
       if (error) throw error;
+      if (!data.success) throw new Error(data.error);
 
       setMtprotoSession(data.data.sessionId);
-      setMtprotoStatus(data.data.message);
-      toast.info(data.data.note);
+      setMtprotoStatus('awaiting_code');
+      setMtprotoMessage(data.data.message);
+      toast.success("Código enviado para seu Telegram!");
     } catch (error) {
-      toast.error("Erro na autenticação MTProto");
+      setMtprotoStatus('idle');
+      toast.error(error instanceof Error ? error.message : "Erro na autenticação MTProto");
+    } finally {
+      setMtprotoLoading(false);
+    }
+  };
+
+  const handleMTProtoVerify = async () => {
+    if (!user || !mtprotoSession || !mtprotoCode) {
+      toast.error("Informe o código de verificação");
+      return;
+    }
+
+    try {
+      setMtprotoLoading(true);
+      
+      const { data, error } = await supabase.functions.invoke('telegram-mtproto', {
+        body: {
+          action: 'verify_code',
+          sessionId: mtprotoSession,
+          code: mtprotoCode,
+          password: mtprotoPassword || undefined,
+          userId: user.id
+        }
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error);
+
+      if (data.data.status === 'awaiting_password') {
+        setMtprotoStatus('awaiting_password');
+        setMtprotoMessage('Verificação em duas etapas ativada. Digite sua senha.');
+      } else {
+        setMtprotoStatus('authorized');
+        setMtprotoMessage(data.data.message);
+        toast.success("Autenticação realizada com sucesso!");
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro na verificação");
+    } finally {
+      setMtprotoLoading(false);
+    }
+  };
+
+  const handleMTProtoGetDialogs = async () => {
+    if (!user || !mtprotoSession) return;
+
+    try {
+      setMtprotoLoading(true);
+      
+      const { data, error } = await supabase.functions.invoke('telegram-mtproto', {
+        body: {
+          action: 'get_dialogs',
+          sessionId: mtprotoSession,
+          limit: 50,
+          userId: user.id
+        }
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error);
+
+      setMtprotoDialogs(data.data.dialogs || []);
+      toast.success(`${data.data.dialogs?.length || 0} grupos/canais encontrados`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao buscar diálogos");
+    } finally {
+      setMtprotoLoading(false);
+    }
+  };
+
+  const handleMTProtoGetParticipants = async () => {
+    if (!user || !mtprotoSession || !mtprotoTarget) {
+      toast.error("Selecione um grupo/canal");
+      return;
+    }
+
+    try {
+      setMtprotoLoading(true);
+      
+      const { data, error } = await supabase.functions.invoke('telegram-mtproto', {
+        body: {
+          action: 'get_participants',
+          sessionId: mtprotoSession,
+          target: mtprotoTarget,
+          limit: 200,
+          userId: user.id
+        }
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error);
+
+      setMtprotoParticipants(data.data.participants || []);
+      toast.success(`${data.data.savedCount || 0} contatos salvos!`);
+      loadFilteredContacts();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao buscar participantes");
+    } finally {
+      setMtprotoLoading(false);
+    }
+  };
+
+  const handleMTProtoGetMessages = async () => {
+    if (!user || !mtprotoSession || !mtprotoTarget) {
+      toast.error("Selecione um grupo/canal");
+      return;
+    }
+
+    try {
+      setMtprotoLoading(true);
+      
+      const { data, error } = await supabase.functions.invoke('telegram-mtproto', {
+        body: {
+          action: 'get_messages',
+          sessionId: mtprotoSession,
+          target: mtprotoTarget,
+          limit: 100,
+          userId: user.id
+        }
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error);
+
+      setMtprotoMessages(data.data.messages || []);
+      toast.success(`${data.data.totalMessages || 0} mensagens, ${data.data.uniqueSenders || 0} participantes únicos`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao buscar mensagens");
+    } finally {
+      setMtprotoLoading(false);
+    }
+  };
+
+  const handleMTProtoLogout = async () => {
+    if (!user || !mtprotoSession) return;
+
+    try {
+      await supabase.functions.invoke('telegram-mtproto', {
+        body: {
+          action: 'logout',
+          sessionId: mtprotoSession,
+          userId: user.id
+        }
+      });
+
+      setMtprotoSession(null);
+      setMtprotoStatus('idle');
+      setMtprotoMessage('');
+      setMtprotoCode('');
+      setMtprotoPassword('');
+      setMtprotoDialogs([]);
+      setMtprotoParticipants([]);
+      setMtprotoMessages([]);
+      toast.success("Sessão encerrada");
+    } catch (error) {
+      toast.error("Erro ao encerrar sessão");
     }
   };
 
@@ -1069,6 +1236,7 @@ export default function ScrapingPage() {
           {/* MTProto Tab */}
           <TabsContent value="mtproto">
             <div className="grid gap-6 md:grid-cols-2">
+              {/* Authentication Card */}
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
@@ -1080,107 +1248,295 @@ export default function ScrapingPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="p-4 bg-muted rounded-lg">
-                    <div className="flex items-center gap-2 text-sm font-medium mb-2">
-                      <Shield className="h-4 w-4" />
-                      Autenticação Necessária
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      O MTProto requer autenticação com seu número de telefone do Telegram.
-                      Isso permite acesso a TODOS os membros de grupos, não apenas administradores.
-                    </p>
-                  </div>
+                  {mtprotoStatus === 'idle' && (
+                    <>
+                      <div className="p-4 bg-muted rounded-lg">
+                        <div className="flex items-center gap-2 text-sm font-medium mb-2">
+                          <Shield className="h-4 w-4" />
+                          Autenticação Necessária
+                        </div>
+                        <p className="text-sm text-muted-foreground">
+                          O MTProto requer autenticação com seu número de telefone do Telegram.
+                          Isso permite acesso a TODOS os membros de grupos, não apenas administradores.
+                        </p>
+                      </div>
 
-                  <div className="space-y-2">
-                    <Label>Número de Telefone</Label>
-                    <Input
-                      placeholder="+5511999999999"
-                      value={mtprotoPhone}
-                      onChange={(e) => setMtprotoPhone(e.target.value)}
-                    />
-                  </div>
+                      <div className="space-y-2">
+                        <Label>Número de Telefone (com código do país)</Label>
+                        <Input
+                          placeholder="+5511999999999"
+                          value={mtprotoPhone}
+                          onChange={(e) => setMtprotoPhone(e.target.value)}
+                        />
+                      </div>
 
-                  {mtprotoSession && (
-                    <div className="space-y-2">
-                      <Label>Código de Verificação</Label>
-                      <Input
-                        placeholder="12345"
-                        value={mtprotoCode}
-                        onChange={(e) => setMtprotoCode(e.target.value)}
-                      />
-                    </div>
+                      <Button 
+                        className="w-full" 
+                        onClick={handleMTProtoAuth}
+                        disabled={!mtprotoPhone || mtprotoLoading}
+                      >
+                        {mtprotoLoading ? (
+                          <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Enviando...</>
+                        ) : (
+                          <>Iniciar Autenticação</>
+                        )}
+                      </Button>
+                    </>
                   )}
 
-                  {mtprotoStatus && (
-                    <div className="p-3 bg-primary/10 rounded-lg">
-                      <p className="text-sm">{mtprotoStatus}</p>
-                    </div>
+                  {mtprotoStatus === 'awaiting_code' && (
+                    <>
+                      <div className="p-4 bg-primary/10 rounded-lg">
+                        <p className="text-sm">{mtprotoMessage}</p>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>Código de Verificação (5 dígitos)</Label>
+                        <Input
+                          placeholder="12345"
+                          value={mtprotoCode}
+                          onChange={(e) => setMtprotoCode(e.target.value)}
+                          maxLength={5}
+                        />
+                      </div>
+
+                      <Button 
+                        className="w-full" 
+                        onClick={handleMTProtoVerify}
+                        disabled={!mtprotoCode || mtprotoLoading}
+                      >
+                        {mtprotoLoading ? (
+                          <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Verificando...</>
+                        ) : (
+                          <>Verificar Código</>
+                        )}
+                      </Button>
+                    </>
                   )}
 
-                  <Button 
-                    className="w-full" 
-                    onClick={handleMTProtoAuth}
-                    disabled={!mtprotoPhone}
-                  >
-                    {mtprotoSession ? 'Verificar Código' : 'Iniciar Autenticação'}
-                  </Button>
+                  {mtprotoStatus === 'awaiting_password' && (
+                    <>
+                      <div className="p-4 bg-yellow-500/10 rounded-lg border border-yellow-500/20">
+                        <p className="text-sm">{mtprotoMessage}</p>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>Senha de Verificação em Duas Etapas</Label>
+                        <Input
+                          type="password"
+                          placeholder="Sua senha 2FA"
+                          value={mtprotoPassword}
+                          onChange={(e) => setMtprotoPassword(e.target.value)}
+                        />
+                      </div>
+
+                      <Button 
+                        className="w-full" 
+                        onClick={handleMTProtoVerify}
+                        disabled={!mtprotoPassword || mtprotoLoading}
+                      >
+                        {mtprotoLoading ? (
+                          <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Verificando...</>
+                        ) : (
+                          <>Confirmar Senha</>
+                        )}
+                      </Button>
+                    </>
+                  )}
+
+                  {mtprotoStatus === 'authorized' && (
+                    <>
+                      <div className="p-4 bg-green-500/10 rounded-lg border border-green-500/20">
+                        <div className="flex items-center gap-2 text-green-500 font-medium">
+                          <CheckCircle className="h-4 w-4" />
+                          Autenticado com Sucesso
+                        </div>
+                        <p className="text-sm text-muted-foreground mt-1">{mtprotoMessage}</p>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>Grupo/Canal (ID ou @username)</Label>
+                        <Input
+                          placeholder="@grupo ou -1001234567890"
+                          value={mtprotoTarget}
+                          onChange={(e) => setMtprotoTarget(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button 
+                          onClick={handleMTProtoGetDialogs}
+                          disabled={mtprotoLoading}
+                          variant="outline"
+                        >
+                          {mtprotoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageSquare className="mr-2 h-4 w-4" />}
+                          Listar Grupos
+                        </Button>
+                        <Button 
+                          onClick={handleMTProtoGetParticipants}
+                          disabled={mtprotoLoading || !mtprotoTarget}
+                        >
+                          {mtprotoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Users className="mr-2 h-4 w-4" />}
+                          Raspar Membros
+                        </Button>
+                      </div>
+
+                      <Button 
+                        onClick={handleMTProtoGetMessages}
+                        disabled={mtprotoLoading || !mtprotoTarget}
+                        variant="secondary"
+                        className="w-full"
+                      >
+                        {mtprotoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                        Extrair de Mensagens
+                      </Button>
+
+                      <Button 
+                        onClick={handleMTProtoLogout}
+                        variant="ghost"
+                        className="w-full text-destructive"
+                      >
+                        Encerrar Sessão
+                      </Button>
+                    </>
+                  )}
                 </CardContent>
               </Card>
 
+              {/* Results Card */}
               <Card>
                 <CardHeader>
-                  <CardTitle>Capacidades do MTProto</CardTitle>
+                  <CardTitle>Resultados MTProto</CardTitle>
+                  <CardDescription>
+                    Dados extraídos via API completa
+                  </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-4">
-                    <div className="flex items-start gap-3">
-                      <CheckCircle className="h-5 w-5 text-green-500 mt-0.5" />
-                      <div>
-                        <p className="font-medium">Todos os Membros</p>
-                        <p className="text-sm text-muted-foreground">
-                          Acesso a TODOS os membros do grupo, não apenas admins
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-3">
-                      <CheckCircle className="h-5 w-5 text-green-500 mt-0.5" />
-                      <div>
-                        <p className="font-medium">Perfis Detalhados</p>
-                        <p className="text-sm text-muted-foreground">
-                          Nome completo, bio, foto, último acesso
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-3">
-                      <CheckCircle className="h-5 w-5 text-green-500 mt-0.5" />
-                      <div>
-                        <p className="font-medium">Histórico Completo</p>
-                        <p className="text-sm text-muted-foreground">
-                          Todas as mensagens e interações do grupo
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-3">
-                      <CheckCircle className="h-5 w-5 text-green-500 mt-0.5" />
-                      <div>
-                        <p className="font-medium">Contatos Privados</p>
-                        <p className="text-sm text-muted-foreground">
-                          Acesso aos seus contatos e conversas privadas
-                        </p>
-                      </div>
-                    </div>
+                  <Tabs defaultValue="dialogs">
+                    <TabsList className="mb-4">
+                      <TabsTrigger value="dialogs">
+                        Grupos ({mtprotoDialogs.length})
+                      </TabsTrigger>
+                      <TabsTrigger value="participants">
+                        Membros ({mtprotoParticipants.length})
+                      </TabsTrigger>
+                      <TabsTrigger value="messages">
+                        Mensagens ({mtprotoMessages.length})
+                      </TabsTrigger>
+                    </TabsList>
 
-                    <div className="mt-6 p-4 bg-yellow-500/10 rounded-lg border border-yellow-500/20">
-                      <div className="flex items-center gap-2 text-yellow-500 font-medium mb-2">
-                        <AlertCircle className="h-4 w-4" />
-                        Implementação Estrutural
+                    <TabsContent value="dialogs">
+                      {mtprotoDialogs.length === 0 ? (
+                        <div className="text-center py-8 text-muted-foreground">
+                          <MessageSquare className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                          <p>Clique em "Listar Grupos" para ver seus grupos</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-2 max-h-96 overflow-y-auto">
+                          {mtprotoDialogs.map((dialog) => (
+                            <div 
+                              key={dialog.id}
+                              className="flex items-center justify-between p-3 bg-muted/50 rounded-lg cursor-pointer hover:bg-muted transition-colors"
+                              onClick={() => setMtprotoTarget(dialog.username ? `@${dialog.username}` : dialog.id.toString())}
+                            >
+                              <div>
+                                <p className="font-medium">{dialog.title}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {dialog.type} • {dialog.memberCount?.toLocaleString()} membros
+                                </p>
+                              </div>
+                              <Badge variant="outline">{dialog.type}</Badge>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </TabsContent>
+
+                    <TabsContent value="participants">
+                      {mtprotoParticipants.length === 0 ? (
+                        <div className="text-center py-8 text-muted-foreground">
+                          <Users className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                          <p>Selecione um grupo e clique em "Raspar Membros"</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-2 max-h-96 overflow-y-auto">
+                          {mtprotoParticipants.map((p) => (
+                            <div key={p.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                              <div>
+                                <p className="font-medium">{p.firstName} {p.lastName}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {p.username ? `@${p.username}` : p.phone || 'Sem username'}
+                                </p>
+                              </div>
+                              <Badge variant={p.status === 'online' ? 'default' : 'secondary'}>
+                                {p.status}
+                              </Badge>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </TabsContent>
+
+                    <TabsContent value="messages">
+                      {mtprotoMessages.length === 0 ? (
+                        <div className="text-center py-8 text-muted-foreground">
+                          <Send className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                          <p>Selecione um grupo e clique em "Extrair de Mensagens"</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-2 max-h-96 overflow-y-auto">
+                          {mtprotoMessages.map((msg) => (
+                            <div key={msg.id} className="p-3 bg-muted/50 rounded-lg">
+                              <div className="flex items-center justify-between mb-1">
+                                <span className="font-medium text-sm">
+                                  {msg.sender.firstName} {msg.sender.username ? `(@${msg.sender.username})` : ''}
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                  {format(new Date(msg.date), "dd/MM HH:mm")}
+                                </span>
+                              </div>
+                              <p className="text-sm text-muted-foreground line-clamp-2">{msg.text}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </TabsContent>
+                  </Tabs>
+
+                  {mtprotoStatus !== 'authorized' && (
+                    <div className="mt-6 space-y-4">
+                      <h4 className="font-medium">Capacidades do MTProto</h4>
+                      <div className="space-y-3">
+                        <div className="flex items-start gap-3">
+                          <CheckCircle className="h-5 w-5 text-green-500 mt-0.5" />
+                          <div>
+                            <p className="font-medium">Todos os Membros</p>
+                            <p className="text-sm text-muted-foreground">
+                              Acesso a TODOS os membros do grupo, não apenas admins
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-start gap-3">
+                          <CheckCircle className="h-5 w-5 text-green-500 mt-0.5" />
+                          <div>
+                            <p className="font-medium">Perfis Detalhados</p>
+                            <p className="text-sm text-muted-foreground">
+                              Nome, bio, foto, último acesso, telefone
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-start gap-3">
+                          <CheckCircle className="h-5 w-5 text-green-500 mt-0.5" />
+                          <div>
+                            <p className="font-medium">Histórico Completo</p>
+                            <p className="text-sm text-muted-foreground">
+                              Todas as mensagens e extração de participantes ativos
+                            </p>
+                          </div>
+                        </div>
                       </div>
-                      <p className="text-sm text-muted-foreground">
-                        Esta é uma implementação estrutural. A integração completa com MTProto 
-                        requer bibliotecas especializadas (gramjs) e gerenciamento de sessão persistente.
-                      </p>
                     </div>
-                  </div>
+                  )}
                 </CardContent>
               </Card>
             </div>
