@@ -62,6 +62,7 @@ export default {
         twitter: "hsl(var(--twitter))",
         youtube: "hsl(var(--youtube))",
         tiktok: "hsl(var(--tiktok))",
+        linkedin: "hsl(var(--linkedin))",
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",

@@ -40,6 +40,7 @@ const SOCIAL_PLATFORMS = [
   { id: "twitter", name: "Twitter/X", icon: Twitter, color: "twitter" },
   { id: "youtube", name: "YouTube", icon: Youtube, color: "youtube" },
   { id: "tiktok", name: "TikTok", icon: Music, color: "tiktok" },
+  { id: "linkedin", name: "LinkedIn", icon: UserPlus, color: "linkedin" },
 ];
 
 export default function UnifiedScrapingPage() {
@@ -354,6 +355,17 @@ export default function UnifiedScrapingPage() {
                         <SelectItem value="post_comments">Comentários em Post</SelectItem>
                         <SelectItem value="hashtag">Hashtag</SelectItem>
                         <SelectItem value="search">Busca por Palavra-chave</SelectItem>
+                        {selectedPlatform === "linkedin" && (
+                          <>
+                            <SelectItem value="linkedin_connections">Conexões do Perfil</SelectItem>
+                            <SelectItem value="linkedin_profile">Dados do Perfil</SelectItem>
+                            <SelectItem value="linkedin_company_employees">Funcionários de Empresa</SelectItem>
+                            <SelectItem value="linkedin_post_reactions">Reações em Post</SelectItem>
+                            <SelectItem value="linkedin_group">Membros de Grupo LinkedIn</SelectItem>
+                            <SelectItem value="linkedin_search_people">Buscar Pessoas</SelectItem>
+                            <SelectItem value="linkedin_search_companies">Buscar Empresas</SelectItem>
+                          </>
+                        )}
                       </SelectContent>
                     </Select>
                   </div>
