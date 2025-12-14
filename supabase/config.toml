@@ -29,3 +29,6 @@ verify_jwt = false
 
 [functions.validate-emails]
 verify_jwt = false
+
+[functions.validate-phones]
+verify_jwt = false

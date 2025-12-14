@@ -1,75 +1,152 @@
-// Phone number validation utilities
+// Phone number validation utilities - INTERNATIONAL
+
+// Country code patterns
+const COUNTRY_PATTERNS: Record<string, { name: string; mobile: RegExp; lengths: number[] }> = {
+  '1': { name: 'USA/Canadá', mobile: /^[2-9]\d{9}$/, lengths: [10] },
+  '7': { name: 'Rússia', mobile: /^9\d{9}$/, lengths: [10] },
+  '27': { name: 'África do Sul', mobile: /^[6-8]\d{8}$/, lengths: [9] },
+  '33': { name: 'França', mobile: /^[67]\d{8}$/, lengths: [9] },
+  '34': { name: 'Espanha', mobile: /^[67]\d{8}$/, lengths: [9] },
+  '39': { name: 'Itália', mobile: /^3\d{9}$/, lengths: [10] },
+  '44': { name: 'Reino Unido', mobile: /^7[1-9]\d{8}$/, lengths: [10] },
+  '49': { name: 'Alemanha', mobile: /^1[5-7]\d{8,9}$/, lengths: [10, 11] },
+  '52': { name: 'México', mobile: /^[1-9]\d{9}$/, lengths: [10] },
+  '54': { name: 'Argentina', mobile: /^9?\d{10}$/, lengths: [10, 11] },
+  '55': { name: 'Brasil', mobile: /^[1-9][1-9]9?\d{8}$/, lengths: [10, 11] },
+  '56': { name: 'Chile', mobile: /^9\d{8}$/, lengths: [9] },
+  '57': { name: 'Colômbia', mobile: /^3\d{9}$/, lengths: [10] },
+  '58': { name: 'Venezuela', mobile: /^4\d{9}$/, lengths: [10] },
+  '61': { name: 'Austrália', mobile: /^4\d{8}$/, lengths: [9] },
+  '81': { name: 'Japão', mobile: /^[789]0\d{8}$/, lengths: [10] },
+  '82': { name: 'Coreia do Sul', mobile: /^1[0-9]\d{7,8}$/, lengths: [9, 10] },
+  '86': { name: 'China', mobile: /^1[3-9]\d{9}$/, lengths: [11] },
+  '91': { name: 'Índia', mobile: /^[6-9]\d{9}$/, lengths: [10] },
+  '351': { name: 'Portugal', mobile: /^9[1236]\d{7}$/, lengths: [9] },
+  '966': { name: 'Arábia Saudita', mobile: /^5\d{8}$/, lengths: [9] },
+  '971': { name: 'Emirados Árabes', mobile: /^5[024568]\d{7}$/, lengths: [9] },
+};
 
 /**
- * Validates a phone number format for WhatsApp/SMS
- * Accepts formats: +5511999999999, 5511999999999, 11999999999, (11)99999-9999
- * Returns cleaned number (only digits with country code) or null if invalid
+ * Validates an international phone number
+ * Supports multiple country formats
  */
-export function validatePhoneNumber(phone: string): { valid: boolean; cleaned: string; error?: string } {
+export function validatePhoneNumber(phone: string): { valid: boolean; cleaned: string; error?: string; country?: string } {
   if (!phone || phone.trim() === '') {
     return { valid: false, cleaned: '', error: 'Telefone é obrigatório' };
   }
 
-  // Remove all non-digit characters
-  const cleaned = phone.replace(/\D/g, '');
-
-  // Check minimum length (at least 10 digits for Brazilian numbers)
-  if (cleaned.length < 10) {
-    return { valid: false, cleaned, error: 'Telefone muito curto (mínimo 10 dígitos)' };
+  // Remove all non-digit characters except +
+  let cleaned = phone.replace(/[^\d+]/g, '');
+  
+  // Remove + if present
+  if (cleaned.startsWith('+')) {
+    cleaned = cleaned.substring(1);
   }
 
-  // Check maximum length (max 15 digits for international)
+  // Check minimum length
+  if (cleaned.length < 7) {
+    return { valid: false, cleaned, error: 'Número muito curto (mínimo 7 dígitos)' };
+  }
+
+  // Check maximum length
   if (cleaned.length > 15) {
-    return { valid: false, cleaned, error: 'Telefone muito longo (máximo 15 dígitos)' };
+    return { valid: false, cleaned, error: 'Número muito longo (máximo 15 dígitos)' };
   }
 
-  // If it's a Brazilian number without country code, add it
-  let finalNumber = cleaned;
-  if (cleaned.length === 10 || cleaned.length === 11) {
-    // Brazilian number without country code
-    finalNumber = '55' + cleaned;
-  }
+  // Try to detect country code
+  let countryCode: string | null = null;
+  let nationalNumber = cleaned;
+  let countryName = '';
 
-  // Validate Brazilian number format (55 + DDD + number)
-  if (finalNumber.startsWith('55')) {
-    const ddd = finalNumber.substring(2, 4);
-    const dddNum = parseInt(ddd, 10);
-    
-    // Valid Brazilian DDDs are between 11 and 99
-    if (dddNum < 11 || dddNum > 99) {
-      return { valid: false, cleaned: finalNumber, error: `DDD inválido: ${ddd}` };
-    }
-
-    // Check if it's a mobile number (9 digits starting with 9)
-    const localNumber = finalNumber.substring(4);
-    if (localNumber.length === 9 && !localNumber.startsWith('9')) {
-      return { valid: false, cleaned: finalNumber, error: 'Número de celular deve começar com 9' };
+  // Try 3, 2, 1 digit codes
+  for (const len of [3, 2, 1]) {
+    const potentialCode = cleaned.substring(0, len);
+    if (COUNTRY_PATTERNS[potentialCode]) {
+      countryCode = potentialCode;
+      nationalNumber = cleaned.substring(len);
+      countryName = COUNTRY_PATTERNS[potentialCode].name;
+      break;
     }
   }
 
-  return { valid: true, cleaned: finalNumber };
+  // If no country code detected, accept as valid (international flexibility)
+  if (!countryCode) {
+    // For short numbers, might be local - still accept
+    if (cleaned.length >= 8) {
+      return { valid: true, cleaned, country: 'Internacional' };
+    }
+    return { valid: false, cleaned, error: 'Formato não reconhecido' };
+  }
+
+  // Validate against country pattern
+  const countryInfo = COUNTRY_PATTERNS[countryCode];
+  if (countryInfo) {
+    const validLength = countryInfo.lengths.some(len => nationalNumber.length === len);
+    if (!validLength) {
+      return { 
+        valid: false, 
+        cleaned, 
+        error: `Tamanho inválido para ${countryName}`,
+        country: countryName 
+      };
+    }
+  }
+
+  return { valid: true, cleaned, country: countryName };
 }
 
 /**
- * Formats a phone number for display
+ * Formats a phone number for display - international support
  */
 export function formatPhoneDisplay(phone: string): string {
   const cleaned = phone.replace(/\D/g, '');
   
+  // Brazilian format
   if (cleaned.startsWith('55') && cleaned.length >= 12) {
-    // Brazilian format: +55 (11) 99999-9999
     const ddd = cleaned.substring(2, 4);
     const part1 = cleaned.substring(4, 9);
     const part2 = cleaned.substring(9);
     return `+55 (${ddd}) ${part1}-${part2}`;
   }
   
+  // US/Canada format
+  if (cleaned.startsWith('1') && cleaned.length === 11) {
+    const area = cleaned.substring(1, 4);
+    const part1 = cleaned.substring(4, 7);
+    const part2 = cleaned.substring(7);
+    return `+1 (${area}) ${part1}-${part2}`;
+  }
+  
+  // UK format
+  if (cleaned.startsWith('44') && cleaned.length === 12) {
+    const mobile = cleaned.substring(2, 6);
+    const part1 = cleaned.substring(6, 9);
+    const part2 = cleaned.substring(9);
+    return `+44 ${mobile} ${part1} ${part2}`;
+  }
+  
   // Generic international format
-  if (cleaned.length > 10) {
+  if (cleaned.length > 8) {
     return `+${cleaned}`;
   }
   
   return phone;
+}
+
+/**
+ * Detects the country from a phone number
+ */
+export function detectCountry(phone: string): string {
+  const cleaned = phone.replace(/\D/g, '');
+  
+  for (const len of [3, 2, 1]) {
+    const code = cleaned.substring(0, len);
+    if (COUNTRY_PATTERNS[code]) {
+      return COUNTRY_PATTERNS[code].name;
+    }
+  }
+  
+  return 'Desconhecido';
 }
 
 /**

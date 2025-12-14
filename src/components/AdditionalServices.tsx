@@ -851,6 +851,13 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
   const [emailValidationSummary, setEmailValidationSummary] = useState<any>(null);
   const [validationProgress, setValidationProgress] = useState(0);
 
+  // Phone validation states
+  const [phoneInput, setPhoneInput] = useState("");
+  const [validatingPhones, setValidatingPhones] = useState(false);
+  const [phoneValidationResults, setPhoneValidationResults] = useState<any[]>([]);
+  const [phoneValidationSummary, setPhoneValidationSummary] = useState<any>(null);
+  const [phoneValidationProgress, setPhoneValidationProgress] = useState(0);
+
   // ========== FORMATTERS ==========
 
   const formatPhones = () => {
@@ -1265,24 +1272,99 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
     URL.revokeObjectURL(url);
   };
 
+  // ========== PHONE VALIDATION ==========
+
+  const handlePhoneValidation = async () => {
+    const phones = phoneInput.split("\n").filter((p) => p.trim());
+    if (phones.length === 0) {
+      toast({ title: "Insira telefones para validar", variant: "destructive" });
+      return;
+    }
+
+    setValidatingPhones(true);
+    setPhoneValidationResults([]);
+    setPhoneValidationSummary(null);
+    setPhoneValidationProgress(10);
+
+    try {
+      setPhoneValidationProgress(30);
+      
+      const response = await supabase.functions.invoke("validate-phones", {
+        body: { phones },
+      });
+
+      setPhoneValidationProgress(80);
+
+      if (response.error) throw response.error;
+
+      const { results, summary } = response.data;
+      setPhoneValidationResults(results);
+      setPhoneValidationSummary(summary);
+      setPhoneValidationProgress(100);
+
+      toast({
+        title: "Validação concluída!",
+        description: `${summary.valid} válidos, ${summary.invalid} inválidos`,
+      });
+    } catch (error) {
+      console.error("Phone validation error:", error);
+      toast({ title: "Erro na validação", variant: "destructive" });
+    } finally {
+      setValidatingPhones(false);
+    }
+  };
+
+  const exportValidPhones = () => {
+    const validPhones = phoneValidationResults
+      .filter((r) => r.isValid)
+      .map((r) => r.formatted)
+      .join("\n");
+    
+    const blob = new Blob([validPhones], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `valid_phones_${Date.now()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportInvalidPhones = () => {
+    const invalidPhones = phoneValidationResults
+      .filter((r) => !r.isValid)
+      .map((r) => `${r.phone} - ${r.reason}`)
+      .join("\n");
+    
+    const blob = new Blob([invalidPhones], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `invalid_phones_${Date.now()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
       <Tabs defaultValue="formatter" className="w-full">
-        <TabsList className="grid grid-cols-2 md:grid-cols-5 w-full">
-          <TabsTrigger value="formatter" className="gap-2">
-            <Hash className="w-4 h-4" /> Formatação
+        <TabsList className="grid grid-cols-3 md:grid-cols-6 w-full">
+          <TabsTrigger value="formatter" className="gap-1 text-xs md:text-sm">
+            <Hash className="w-3 h-3 md:w-4 md:h-4" /> Formatação
           </TabsTrigger>
-          <TabsTrigger value="validator" className="gap-2">
-            <ShieldCheck className="w-4 h-4" /> Validador
+          <TabsTrigger value="validator" className="gap-1 text-xs md:text-sm">
+            <Mail className="w-3 h-3 md:w-4 md:h-4" /> Emails
           </TabsTrigger>
-          <TabsTrigger value="generator" className="gap-2">
-            <Sparkles className="w-4 h-4" /> Gerador
+          <TabsTrigger value="phones" className="gap-1 text-xs md:text-sm">
+            <Phone className="w-3 h-3 md:w-4 md:h-4" /> Telefones
           </TabsTrigger>
-          <TabsTrigger value="translator" className="gap-2">
-            <Languages className="w-4 h-4" /> Tradutor
+          <TabsTrigger value="generator" className="gap-1 text-xs md:text-sm">
+            <Sparkles className="w-3 h-3 md:w-4 md:h-4" /> Gerador
           </TabsTrigger>
-          <TabsTrigger value="ai" className="gap-2">
-            <Wand2 className="w-4 h-4" /> BADARO IA
+          <TabsTrigger value="translator" className="gap-1 text-xs md:text-sm">
+            <Languages className="w-3 h-3 md:w-4 md:h-4" /> Tradutor
+          </TabsTrigger>
+          <TabsTrigger value="ai" className="gap-1 text-xs md:text-sm">
+            <Wand2 className="w-3 h-3 md:w-4 md:h-4" /> BADARO IA
           </TabsTrigger>
         </TabsList>
 
@@ -1553,6 +1635,179 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
                   <li>✓ <strong>Verificação SMTP</strong> (servidor acessível)</li>
                   <li>✓ Detecção de emails descartáveis/temporários</li>
                   <li>✓ Detecção de domínios catch-all</li>
+                  <li>✓ Score de qualidade (0-100%)</li>
+                </ul>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* PHONE VALIDATOR TAB */}
+        <TabsContent value="phones" className="space-y-4 mt-4">
+          <Card className="glass">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Phone className="w-5 h-5 text-blue-500" />
+                Validador de Telefones Internacional
+              </CardTitle>
+              <CardDescription>
+                Valide números de telefone de qualquer país com detecção de operadora e tipo de linha
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Telefones para Validar (um por linha)</Label>
+                  <Textarea
+                    placeholder="+5511999999999&#10;+1 202 555 0123&#10;+44 7911 123456&#10;+49 151 12345678"
+                    value={phoneInput}
+                    onChange={(e) => setPhoneInput(e.target.value)}
+                    className="min-h-[200px] font-mono text-sm"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {phoneInput.split("\n").filter((l) => l.trim()).length} números • Suporta 100+ países
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Resultado da Validação</Label>
+                  <ScrollArea className="h-[200px] border rounded-md p-2 bg-muted/50">
+                    {phoneValidationResults.length === 0 ? (
+                      <p className="text-sm text-muted-foreground text-center py-8">
+                        Os resultados aparecerão aqui
+                      </p>
+                    ) : (
+                      <div className="space-y-1">
+                        {phoneValidationResults.slice(0, 100).map((result, i) => (
+                          <div
+                            key={i}
+                            className={`flex items-center gap-2 text-xs p-1 rounded ${
+                              result.isValid
+                                ? "bg-green-500/10 text-green-600"
+                                : "bg-red-500/10 text-red-600"
+                            }`}
+                          >
+                            {result.isValid ? (
+                              <CheckCircle className="w-3 h-3 flex-shrink-0" />
+                            ) : (
+                              <XCircle className="w-3 h-3 flex-shrink-0" />
+                            )}
+                            <span className="font-mono truncate">{result.formatted || result.phone}</span>
+                            <Badge variant="outline" className="text-[9px] px-1">
+                              {result.countryName || 'N/A'}
+                            </Badge>
+                            <Badge variant={result.lineType === 'mobile' ? 'default' : 'secondary'} className="text-[9px] px-1">
+                              {result.lineType === 'mobile' ? 'Móvel' : result.lineType === 'landline' ? 'Fixo' : result.lineType}
+                            </Badge>
+                            {result.carrier !== 'Desconhecida' && (
+                              <span className="text-muted-foreground">{result.carrier}</span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </ScrollArea>
+                </div>
+              </div>
+
+              {validatingPhones && (
+                <div className="space-y-2">
+                  <Progress value={phoneValidationProgress} className="h-2" />
+                  <p className="text-xs text-muted-foreground text-center">
+                    Validando telefones... {phoneValidationProgress}%
+                  </p>
+                </div>
+              )}
+
+              {phoneValidationSummary && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                    <Card className="bg-muted/50">
+                      <CardContent className="p-3 text-center">
+                        <p className="text-2xl font-bold">{phoneValidationSummary.total}</p>
+                        <p className="text-xs text-muted-foreground">Total</p>
+                      </CardContent>
+                    </Card>
+                    <Card className="bg-green-500/10 border-green-500/30">
+                      <CardContent className="p-3 text-center">
+                        <p className="text-2xl font-bold text-green-600">{phoneValidationSummary.valid}</p>
+                        <p className="text-xs text-muted-foreground">Válidos</p>
+                      </CardContent>
+                    </Card>
+                    <Card className="bg-red-500/10 border-red-500/30">
+                      <CardContent className="p-3 text-center">
+                        <p className="text-2xl font-bold text-red-600">{phoneValidationSummary.invalid}</p>
+                        <p className="text-xs text-muted-foreground">Inválidos</p>
+                      </CardContent>
+                    </Card>
+                    <Card className="bg-blue-500/10 border-blue-500/30">
+                      <CardContent className="p-3 text-center">
+                        <p className="text-2xl font-bold text-blue-600">{phoneValidationSummary.mobile}</p>
+                        <p className="text-xs text-muted-foreground">Móvel</p>
+                      </CardContent>
+                    </Card>
+                    <Card className="bg-purple-500/10 border-purple-500/30">
+                      <CardContent className="p-3 text-center">
+                        <p className="text-2xl font-bold text-purple-600">{phoneValidationSummary.averageScore}%</p>
+                        <p className="text-xs text-muted-foreground">Score</p>
+                      </CardContent>
+                    </Card>
+                  </div>
+                  
+                  {phoneValidationSummary.byCountry && Object.keys(phoneValidationSummary.byCountry).length > 0 && (
+                    <div className="p-3 bg-muted/30 rounded-lg">
+                      <p className="text-xs font-medium mb-2">Distribuição por País:</p>
+                      <div className="flex flex-wrap gap-2">
+                        {Object.entries(phoneValidationSummary.byCountry).slice(0, 10).map(([country, count]) => (
+                          <Badge key={country} variant="outline" className="text-xs">
+                            {country}: {String(count)}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  onClick={handlePhoneValidation}
+                  disabled={validatingPhones || !phoneInput.trim()}
+                  className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                >
+                  {validatingPhones ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Phone className="w-4 h-4 mr-2" />
+                  )}
+                  Validar Telefones
+                </Button>
+
+                {phoneValidationResults.length > 0 && (
+                  <>
+                    <Button variant="outline" onClick={exportValidPhones}>
+                      <Download className="w-4 h-4 mr-1" />
+                      Exportar Válidos ({phoneValidationSummary?.valid || 0})
+                    </Button>
+                    <Button variant="outline" onClick={exportInvalidPhones}>
+                      <Download className="w-4 h-4 mr-1" />
+                      Exportar Inválidos ({phoneValidationSummary?.invalid || 0})
+                    </Button>
+                  </>
+                )}
+              </div>
+
+              <div className="p-4 bg-muted/50 rounded-lg space-y-2">
+                <h4 className="font-medium flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-blue-500" />
+                  Verificações Realizadas
+                </h4>
+                <ul className="text-sm text-muted-foreground space-y-1">
+                  <li>✓ Formato internacional (E.164)</li>
+                  <li>✓ Código de país (100+ países suportados)</li>
+                  <li>✓ Tipo de linha (móvel, fixo, VoIP, premium)</li>
+                  <li>✓ Detecção de operadora/carrier</li>
+                  <li>✓ Validação de tamanho por país</li>
                   <li>✓ Score de qualidade (0-100%)</li>
                 </ul>
               </div>

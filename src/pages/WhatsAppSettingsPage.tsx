@@ -90,6 +90,29 @@ export default function WhatsAppSettingsPage() {
     if (user) fetchSessions();
   }, [user]);
 
+  // Check for 80% limit alerts
+  useEffect(() => {
+    sessions.forEach((session) => {
+      const dailyUsage = (session.sends_today / session.daily_limit) * 100;
+      const hourlyUsage = (session.sends_this_hour / session.hourly_limit) * 100;
+      
+      if (dailyUsage >= 80 && dailyUsage < 100) {
+        toast({
+          title: `⚠️ Alerta de Limite - ${session.account_name}`,
+          description: `${Math.round(dailyUsage)}% do limite diário atingido (${session.sends_today}/${session.daily_limit})`,
+          variant: "destructive",
+        });
+      }
+      
+      if (hourlyUsage >= 80 && hourlyUsage < 100) {
+        toast({
+          title: `⚠️ Limite por Hora - ${session.account_name}`,
+          description: `${Math.round(hourlyUsage)}% do limite horário atingido`,
+        });
+      }
+    });
+  }, [sessions]);
+
   const fetchSessions = async () => {
     setLoading(true);
     const { data, error } = await supabase
