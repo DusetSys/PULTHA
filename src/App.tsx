@@ -46,6 +46,8 @@ import CloudAccountsScrapingPage from "./pages/CloudAccountsScrapingPage";
 import FormattingPage from "./pages/FormattingPage";
 import AdminDataRetentionPage from "./pages/AdminDataRetentionPage";
 import AdminUserApprovalsPage from "./pages/AdminUserApprovalsPage";
+import AdminUsersPage from "./pages/AdminUsersPage";
+import MyReferralsPage from "./pages/MyReferralsPage";
 import PendingApprovalPage from "./pages/PendingApprovalPage";
 import NotFound from "./pages/NotFound";
 
@@ -317,6 +319,9 @@ function AppRoutes() {
       <Route path="/formatting" element={<ProtectedRoute><FormattingPage /></ProtectedRoute>} />
       <Route path="/admin/data-retention" element={<AdminRoute><AdminDataRetentionPage /></AdminRoute>} />
       <Route path="/admin/user-approvals" element={<AdminRoute><AdminUserApprovalsPage /></AdminRoute>} />
+      <Route path="/admin/users" element={<AdminRoute><AdminUsersPage /></AdminRoute>} />
+      <Route path="/my-referrals" element={<ProtectedRoute><MyReferralsPage /></ProtectedRoute>} />
+      <Route path="*" element={<NotFound />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

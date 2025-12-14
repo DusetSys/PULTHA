@@ -33,6 +33,7 @@ import {
   Activity,
   ChevronDown,
   UserCheck,
+  Link2,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 import NotificationsPopover from "@/components/NotificationsPopover";
@@ -77,6 +78,7 @@ const navItems = [
   { id: "scraping-central", name: "Central Scraping", icon: ScanSearch, path: "/scraping-central", highlight: true },
   { id: "keyword-monitor", name: "Monitoramento", icon: Globe, path: "/keyword-monitor" },
   { id: "analytics", name: "Analytics", icon: BarChart3, path: "/analytics" },
+  { id: "my-referrals", name: "Meus Convites", icon: Link2, path: "/my-referrals" },
   { id: "credits", name: "Créditos", icon: Wallet, path: "/credits" },
   { id: "plans", name: "Planos", icon: CreditCard, path: "/plans" },
 ];
@@ -186,6 +188,10 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                   <DropdownMenuItem onClick={() => navigate("/admin/user-approvals")} className="gap-2">
                     <UserCheck className="w-4 h-4" />
                     Aprovação de Usuários
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate("/admin/users")} className="gap-2">
+                    <Users className="w-4 h-4" />
+                    Gerenciar Usuários
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => navigate("/admin/data-retention")} className="gap-2">
                     <Database className="w-4 h-4" />
