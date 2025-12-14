@@ -12,18 +12,31 @@ import {
   Music2,
   LogOut,
   Zap,
-  Bot,
   Database,
   Rocket,
   Users,
   BarChart3,
   Menu,
   X,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Settings,
+  Package,
+  CreditCard,
+  Wallet,
+  ChevronDown,
+  Shield,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
 import BadaroChatInline from "@/components/BadaroChatInline";
+import NotificationsPopover from "@/components/NotificationsPopover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 interface SocialPlatform {
   id: string;
@@ -42,18 +55,18 @@ interface DashboardStats {
 }
 
 const platforms: SocialPlatform[] = [
-  { id: "whatsapp", name: "WhatsApp", icon: <MessageCircle className="w-6 h-6" />, color: "whatsapp", bgClass: "bg-whatsapp", route: "/whatsapp-settings" },
-  { id: "telegram", name: "Telegram", icon: <Send className="w-6 h-6" />, color: "telegram", bgClass: "bg-telegram", route: "/telegram-accounts" },
-  { id: "instagram", name: "Instagram", icon: <Instagram className="w-6 h-6" />, color: "instagram-pink", bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange", route: "/instagram-accounts" },
-  { id: "facebook", name: "Facebook", icon: <Facebook className="w-6 h-6" />, color: "facebook", bgClass: "bg-facebook", route: "/facebook-accounts" },
-  { id: "twitter", name: "X (Twitter)", icon: <Twitter className="w-6 h-6" />, color: "foreground", bgClass: "bg-foreground/10", route: "/twitter-accounts" },
-  { id: "youtube", name: "YouTube", icon: <Youtube className="w-6 h-6" />, color: "youtube", bgClass: "bg-youtube", route: "/youtube-accounts" },
-  { id: "tiktok", name: "TikTok", icon: <Music2 className="w-6 h-6" />, color: "tiktok", bgClass: "bg-tiktok", route: "/tiktok-accounts" },
+  { id: "whatsapp", name: "WhatsApp", icon: <MessageCircle className="w-6 h-6" />, color: "whatsapp", bgClass: "bg-whatsapp", route: "/accounts" },
+  { id: "telegram", name: "Telegram", icon: <Send className="w-6 h-6" />, color: "telegram", bgClass: "bg-telegram", route: "/platform/telegram" },
+  { id: "instagram", name: "Instagram", icon: <Instagram className="w-6 h-6" />, color: "instagram-pink", bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange", route: "/platform/instagram" },
+  { id: "facebook", name: "Facebook", icon: <Facebook className="w-6 h-6" />, color: "facebook", bgClass: "bg-facebook", route: "/platform/facebook" },
+  { id: "twitter", name: "X (Twitter)", icon: <Twitter className="w-6 h-6" />, color: "foreground", bgClass: "bg-foreground/10", route: "/platform/twitter" },
+  { id: "youtube", name: "YouTube", icon: <Youtube className="w-6 h-6" />, color: "youtube", bgClass: "bg-youtube", route: "/platform/youtube" },
+  { id: "tiktok", name: "TikTok", icon: <Music2 className="w-6 h-6" />, color: "tiktok", bgClass: "bg-tiktok", route: "/platform/tiktok" },
 ];
 
 const features = [
-  { id: "scraping", name: "Raspagem", icon: <Database className="w-5 h-5" />, description: "Coletar dados de redes sociais", route: "/scraping" },
-  { id: "formatting", name: "Formatação", icon: <FileSpreadsheet className="w-5 h-5" />, description: "Formatar e organizar dados", route: "/contacts-cleaner" },
+  { id: "scraping", name: "Raspagem", icon: <Database className="w-5 h-5" />, description: "Coletar dados de redes sociais", route: "/scraping-central" },
+  { id: "formatting", name: "Formatação", icon: <FileSpreadsheet className="w-5 h-5" />, description: "Formatar e organizar dados", route: "/contacts" },
   { id: "automation", name: "Automação", icon: <Rocket className="w-5 h-5" />, description: "Disparos em massa automatizados", route: "/campaigns" },
   { id: "analytics", name: "Analytics", icon: <BarChart3 className="w-5 h-5" />, description: "Análise de resultados", route: "/analytics" },
   { id: "contacts", name: "Contatos", icon: <Users className="w-5 h-5" />, description: "Gerenciar lista de contatos", route: "/contacts" },
@@ -123,13 +136,6 @@ export default function Dashboard() {
     }
   };
 
-  const handleQuickAction = (platformId: string) => {
-    const platform = platforms.find(p => p.id === platformId);
-    if (platform?.route) {
-      navigate(platform.route);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-background">
       {/* Background effects */}
@@ -161,14 +167,51 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* User info */}
+          {/* User info with Admin dropdown */}
           <div className="mb-8 p-4 rounded-lg bg-muted/50">
-            <p className="text-xs text-muted-foreground mb-1">SEU ID</p>
+            <div className="flex items-center justify-between mb-1">
+              <p className="text-xs text-muted-foreground">SEU ID</p>
+              <NotificationsPopover />
+            </div>
             <p className="text-lg font-display font-bold text-primary tracking-widest">{userCode}</p>
             {isAdmin && (
-              <span className="inline-block mt-2 px-2 py-1 text-xs font-bold bg-gradient-to-r from-whatsapp to-telegram rounded text-foreground">
-                ADMIN
-              </span>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button className="inline-flex items-center gap-1 mt-2 px-2 py-1 text-xs font-bold bg-gradient-to-r from-whatsapp to-telegram rounded text-foreground hover:opacity-90 transition-opacity cursor-pointer">
+                    <Shield className="w-3 h-3" />
+                    ADMIN
+                    <ChevronDown className="w-3 h-3" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-56">
+                  <DropdownMenuItem onClick={() => navigate("/admin")} className="gap-2">
+                    <Users className="w-4 h-4" />
+                    Painel Admin
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => navigate("/admin/plans")} className="gap-2">
+                    <Package className="w-4 h-4" />
+                    Gerenciar Planos
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate("/admin/finance")} className="gap-2">
+                    <CreditCard className="w-4 h-4" />
+                    Financeiro
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate("/admin/pricing")} className="gap-2">
+                    <Wallet className="w-4 h-4" />
+                    Preços
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate("/admin/payments")} className="gap-2">
+                    <CreditCard className="w-4 h-4" />
+                    Métodos de Pagamento
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => navigate("/settings")} className="gap-2">
+                    <Settings className="w-4 h-4" />
+                    Configurações
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </div>
 
@@ -194,21 +237,6 @@ export default function Dashboard() {
               ))}
             </div>
           </div>
-
-          {/* BADARO AI */}
-          <button
-            onClick={() => {
-              const chatButton = document.querySelector('[data-badaro-chat]') as HTMLButtonElement;
-              if (chatButton) chatButton.click();
-            }}
-            className="w-full flex items-center gap-3 px-4 py-3 rounded-lg bg-gradient-to-r from-primary/20 to-secondary/20 border border-primary/30 text-foreground hover:shadow-neon transition-all duration-300 mb-6"
-          >
-            <Bot className="w-6 h-6 text-primary" />
-            <div className="text-left">
-              <span className="font-display font-bold block">BADARO IA</span>
-              <span className="text-xs text-muted-foreground">Assistente Inteligente</span>
-            </div>
-          </button>
 
           {/* Logout */}
           <Button
@@ -261,7 +289,7 @@ export default function Dashboard() {
           {/* Stats */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
             <div className="glass p-5 rounded-xl text-center cursor-pointer hover:shadow-neon transition-all" onClick={() => navigate("/contacts")}>
-              <p className="text-4xl font-display font-bold text-whatsapp">{stats.contacts}</p>
+              <p className="text-4xl font-display font-bold text-whatsapp">{stats.contacts.toLocaleString()}</p>
               <p className="text-sm text-muted-foreground uppercase font-bold">Contatos</p>
             </div>
             <div className="glass p-5 rounded-xl text-center cursor-pointer hover:shadow-neon transition-all" onClick={() => navigate("/campaigns")}>
@@ -290,7 +318,6 @@ export default function Dashboard() {
           onClick={() => setIsSidebarOpen(false)}
         />
       )}
-
     </div>
   );
 }

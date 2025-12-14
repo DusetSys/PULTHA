@@ -13,7 +13,6 @@ import {
   Music2,
   LogOut,
   Zap,
-  Bot,
   Database,
   Rocket,
   Settings,
@@ -32,9 +31,17 @@ import {
   Smartphone,
   Shield,
   Activity,
+  ChevronDown,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 import NotificationsPopover from "@/components/NotificationsPopover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -50,11 +57,9 @@ const platforms = [
   { id: "twitter", name: "X (Twitter)", icon: Twitter, color: "foreground", bgClass: "bg-foreground/10" },
   { id: "youtube", name: "YouTube", icon: Youtube, color: "youtube", bgClass: "bg-youtube" },
   { id: "tiktok", name: "TikTok", icon: Music2, color: "tiktok", bgClass: "bg-tiktok" },
-  { id: "google", name: "Google", icon: Globe, color: "primary", bgClass: "bg-gradient-to-r from-blue-500 via-red-500 to-yellow-500" },
-  { id: "microsoft", name: "Microsoft", icon: Shield, color: "primary", bgClass: "bg-gradient-to-r from-blue-600 to-cyan-500" },
 ];
 
-// Organized nav items - removed duplicates and grouped similar functions
+// User nav items - operational tools only
 const navItems = [
   { id: "dashboard", name: "Dashboard", icon: Home, path: "/dashboard" },
   { id: "monitor", name: "Monitor", icon: Activity, path: "/monitor", highlight: true },
@@ -67,13 +72,11 @@ const navItems = [
   { id: "leads", name: "Leads & Opt-in", icon: UserPlus, path: "/leads" },
   { id: "lists", name: "Listas", icon: Database, path: "/lists" },
   { id: "campaigns", name: "Campanhas", icon: Rocket, path: "/campaigns" },
-  { id: "retries", name: "Retries", icon: Zap, path: "/retries" },
   { id: "scraping-central", name: "Central Scraping", icon: ScanSearch, path: "/scraping-central", highlight: true },
   { id: "keyword-monitor", name: "Monitoramento", icon: Globe, path: "/keyword-monitor" },
   { id: "analytics", name: "Analytics", icon: BarChart3, path: "/analytics" },
   { id: "credits", name: "Créditos", icon: Wallet, path: "/credits" },
   { id: "plans", name: "Planos", icon: CreditCard, path: "/plans" },
-  { id: "settings", name: "Configurações", icon: Settings, path: "/settings" },
 ];
 
 export default function DashboardLayout({ children, title, description }: DashboardLayoutProps) {
@@ -90,10 +93,6 @@ export default function DashboardLayout({ children, title, description }: Dashbo
   };
 
   const handleNavClick = (path: string) => {
-    if (path === "/settings" && !isAdmin) {
-      toast({ title: "Acesso negado", description: "Apenas administradores" });
-      return;
-    }
     navigate(path);
     setIsSidebarOpen(false);
   };
@@ -101,8 +100,6 @@ export default function DashboardLayout({ children, title, description }: Dashbo
   const handlePlatformClick = (platformId: string) => {
     if (platformId === "whatsapp") {
       navigate("/accounts");
-    } else if (platformId === "google" || platformId === "microsoft") {
-      navigate("/cloud-scraping");
     } else {
       navigate(`/platform/${platformId}`);
     }
@@ -144,7 +141,7 @@ export default function DashboardLayout({ children, title, description }: Dashbo
             </div>
           </div>
 
-          {/* User info */}
+          {/* User info with Admin dropdown */}
           <div className="mb-6 p-4 rounded-lg bg-muted/50">
             <div className="flex items-center justify-between mb-1">
               <p className="text-xs text-muted-foreground">SEU ID</p>
@@ -152,18 +149,52 @@ export default function DashboardLayout({ children, title, description }: Dashbo
             </div>
             <p className="text-lg font-display font-bold text-primary tracking-widest">{userCode}</p>
             {isAdmin && (
-              <span className="inline-block mt-2 px-2 py-1 text-xs font-bold bg-gradient-to-r from-whatsapp to-telegram rounded text-foreground">
-                ADMIN
-              </span>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button className="inline-flex items-center gap-1 mt-2 px-2 py-1 text-xs font-bold bg-gradient-to-r from-whatsapp to-telegram rounded text-foreground hover:opacity-90 transition-opacity cursor-pointer">
+                    <Shield className="w-3 h-3" />
+                    ADMIN
+                    <ChevronDown className="w-3 h-3" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-56">
+                  <DropdownMenuItem onClick={() => navigate("/admin")} className="gap-2">
+                    <Users className="w-4 h-4" />
+                    Painel Admin
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => navigate("/admin/plans")} className="gap-2">
+                    <Package className="w-4 h-4" />
+                    Gerenciar Planos
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate("/admin/finance")} className="gap-2">
+                    <CreditCard className="w-4 h-4" />
+                    Financeiro
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate("/admin/pricing")} className="gap-2">
+                    <Wallet className="w-4 h-4" />
+                    Preços
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate("/admin/payments")} className="gap-2">
+                    <CreditCard className="w-4 h-4" />
+                    Métodos de Pagamento
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => navigate("/settings")} className="gap-2">
+                    <Settings className="w-4 h-4" />
+                    Configurações
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </div>
 
-          {/* Navigation */}
+          {/* Navigation - Operational tools only */}
           <div className="mb-6">
             <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
               Menu
             </h2>
-            <div className="space-y-1">
+            <div className="space-y-1 max-h-[280px] overflow-y-auto">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = location.pathname === item.path;
@@ -172,7 +203,7 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                   <button
                     key={item.id}
                     onClick={() => handleNavClick(item.path)}
-                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
+                    className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all duration-300 ${
                       isActive
                         ? "bg-primary text-primary-foreground shadow-neon"
                         : isHighlighted
@@ -180,73 +211,14 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                         : "hover:bg-muted text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    <Icon className="w-5 h-5" />
-                    <span className="font-bold text-base">{item.name}</span>
+                    <Icon className="w-4 h-4" />
+                    <span className="font-medium text-sm">{item.name}</span>
                     {isHighlighted && !isActive && (
                       <span className="ml-auto px-1.5 py-0.5 text-[10px] bg-telegram text-white rounded font-bold">NEW</span>
                     )}
                   </button>
                 );
               })}
-              {isAdmin && (
-                <>
-                  <button
-                    onClick={() => navigate("/admin")}
-                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
-                      location.pathname === "/admin"
-                        ? "bg-gradient-to-r from-whatsapp to-telegram text-foreground shadow-neon"
-                        : "hover:bg-muted text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    <Users className="w-5 h-5" />
-                    <span className="font-medium">Admin</span>
-                  </button>
-                  <button
-                    onClick={() => navigate("/admin/plans")}
-                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
-                      location.pathname === "/admin/plans"
-                        ? "bg-gradient-to-r from-whatsapp to-telegram text-foreground shadow-neon"
-                        : "hover:bg-muted text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    <Package className="w-5 h-5" />
-                    <span className="font-medium">Gerenciar Planos</span>
-                  </button>
-                  <button
-                    onClick={() => navigate("/admin/finance")}
-                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
-                      location.pathname === "/admin/finance"
-                        ? "bg-gradient-to-r from-whatsapp to-telegram text-foreground shadow-neon"
-                        : "hover:bg-muted text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    <CreditCard className="w-5 h-5" />
-                    <span className="font-medium">Financeiro</span>
-                  </button>
-                  <button
-                    onClick={() => navigate("/admin/pricing")}
-                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
-                      location.pathname === "/admin/pricing"
-                        ? "bg-gradient-to-r from-whatsapp to-telegram text-foreground shadow-neon"
-                        : "hover:bg-muted text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    <Wallet className="w-5 h-5" />
-                    <span className="font-medium">Preços</span>
-                  </button>
-                  <button
-                    onClick={() => navigate("/admin/payments")}
-                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
-                      location.pathname === "/admin/payments"
-                        ? "bg-gradient-to-r from-whatsapp to-telegram text-foreground shadow-neon"
-                        : "hover:bg-muted text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    <CreditCard className="w-5 h-5" />
-                    <span className="font-medium">Pagamentos</span>
-                  </button>
-                </>
-              )}
             </div>
           </div>
 
@@ -271,18 +243,6 @@ export default function DashboardLayout({ children, title, description }: Dashbo
               })}
             </div>
           </div>
-
-          {/* BADARO AI */}
-          <button
-            onClick={() => toast({ title: "BADARO IA", description: "Clique no ícone flutuante" })}
-            className="w-full flex items-center gap-3 px-4 py-3 rounded-lg bg-gradient-to-r from-primary/20 to-secondary/20 border border-primary/30 text-foreground hover:shadow-neon transition-all duration-300 mb-4"
-          >
-            <Bot className="w-6 h-6 text-primary" />
-            <div className="text-left">
-              <span className="font-display font-bold block">BADARO IA</span>
-              <span className="text-xs text-muted-foreground">Assistente Inteligente</span>
-            </div>
-          </button>
 
           {/* Logout */}
           <Button
