@@ -45,6 +45,13 @@ const VOICES = [
   { id: 'VR6AewLTigWG4xSOukaG', name: 'Arnold (PT-BR)', lang: 'pt' },
   { id: 'pNInz6obpgDQGcFmaJgB', name: 'Adam (PT-BR)', lang: 'pt' },
   { id: 'yoZ06aMxZJJ28mfd3POQ', name: 'Sam (PT-BR)', lang: 'pt' },
+  // Español
+  { id: 'ErXwobaYiN019PkySvjV', name: 'Antoni (ES)', lang: 'es' },
+  { id: 'GBv7mTt0atIp3Br8iCZE', name: 'Thomas (ES)', lang: 'es' },
+  { id: 'Zlb1dXrM653N07WRdFW3', name: 'Joseph (ES)', lang: 'es' },
+  { id: 'g5CIjZEefAph4nQFvHAz', name: 'Ethan (ES)', lang: 'es' },
+  { id: 'oWAxZDx7w5VEj9dCyTzz', name: 'Grace (ES)', lang: 'es' },
+  { id: 'SOYHLrjzK2X1ezoPC6cr', name: 'Harry (ES)', lang: 'es' },
   // English
   { id: 'nPczCjzI2devNBz1zQrb', name: 'Brian (EN)', lang: 'en' },
   { id: 'EXAVITQu4vr4xnSDxMaL', name: 'Bella (EN)', lang: 'en' },
