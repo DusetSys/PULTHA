@@ -227,14 +227,14 @@ export default function LeadsPage() {
     }
 
     const { error } = await supabase.from("opt_in_forms").insert({
-      user_id: user?.id,
+      user_id: user?.id as string,
       name: formData.name,
       slug: formData.slug,
       title: formData.title,
       description: formData.description,
       platform: formData.platform,
       thank_you_message: formData.thank_you_message,
-      custom_fields: formData.custom_fields as unknown as Record<string, unknown>[],
+      custom_fields: JSON.parse(JSON.stringify(formData.custom_fields)),
       welcome_email_enabled: formData.welcome_email_enabled,
       welcome_email_subject: formData.welcome_email_subject,
       welcome_email_body: formData.welcome_email_body,
@@ -268,7 +268,7 @@ export default function LeadsPage() {
         description: formData.description,
         platform: formData.platform,
         thank_you_message: formData.thank_you_message,
-        custom_fields: formData.custom_fields as unknown as Record<string, unknown>[],
+        custom_fields: JSON.parse(JSON.stringify(formData.custom_fields)),
         welcome_email_enabled: formData.welcome_email_enabled,
         welcome_email_subject: formData.welcome_email_subject,
         welcome_email_body: formData.welcome_email_body,
