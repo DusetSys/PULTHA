@@ -14,6 +14,51 @@ export type Database = {
   }
   public: {
     Tables: {
+      campaign_account_rules: {
+        Row: {
+          account_id: string
+          campaign_id: string
+          created_at: string
+          id: string
+          is_active: boolean | null
+          max_messages: number | null
+          weight: number | null
+        }
+        Insert: {
+          account_id: string
+          campaign_id: string
+          created_at?: string
+          id?: string
+          is_active?: boolean | null
+          max_messages?: number | null
+          weight?: number | null
+        }
+        Update: {
+          account_id?: string
+          campaign_id?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean | null
+          max_messages?: number | null
+          weight?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_account_rules_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_account_rules_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campaign_logs: {
         Row: {
           campaign_id: string
@@ -350,6 +395,42 @@ export type Database = {
         }
         Relationships: []
       }
+      credit_transactions: {
+        Row: {
+          amount: number
+          balance_after: number
+          created_at: string
+          description: string | null
+          id: string
+          reference_id: string | null
+          reference_type: string | null
+          type: string
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          balance_after: number
+          created_at?: string
+          description?: string | null
+          id?: string
+          reference_id?: string | null
+          reference_type?: string | null
+          type: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          balance_after?: number
+          created_at?: string
+          description?: string | null
+          id?: string
+          reference_id?: string | null
+          reference_type?: string | null
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       keyword_mentions: {
         Row: {
           found_at: string
@@ -576,6 +657,39 @@ export type Database = {
         }
         Relationships: []
       }
+      number_validations: {
+        Row: {
+          created_at: string
+          error_message: string | null
+          id: string
+          is_valid: boolean | null
+          phone: string
+          platform: string
+          user_id: string
+          validation_date: string | null
+        }
+        Insert: {
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          is_valid?: boolean | null
+          phone: string
+          platform?: string
+          user_id: string
+          validation_date?: string | null
+        }
+        Update: {
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          is_valid?: boolean | null
+          phone?: string
+          platform?: string
+          user_id?: string
+          validation_date?: string | null
+        }
+        Relationships: []
+      }
       opt_in_forms: {
         Row: {
           created_at: string | null
@@ -734,6 +848,39 @@ export type Database = {
           price_yearly?: number | null
           sort_order?: number | null
           updated_at?: string | null
+        }
+        Relationships: []
+      }
+      pricing_configs: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean | null
+          platform: string
+          price_per_message: number
+          price_per_validation: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean | null
+          platform: string
+          price_per_message?: number
+          price_per_validation?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean | null
+          platform?: string
+          price_per_message?: number
+          price_per_validation?: number
+          updated_at?: string
+          updated_by?: string | null
         }
         Relationships: []
       }
@@ -901,6 +1048,72 @@ export type Database = {
         }
         Relationships: []
       }
+      social_accounts: {
+        Row: {
+          access_token: string | null
+          account_id: string | null
+          account_name: string
+          bot_token: string | null
+          created_at: string
+          daily_limit: number | null
+          hourly_limit: number | null
+          id: string
+          is_active: boolean | null
+          is_verified: boolean | null
+          last_day_reset: string | null
+          last_hour_reset: string | null
+          metadata: Json | null
+          phone_number_id: string | null
+          platform: string
+          sends_this_hour: number | null
+          sends_today: number | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          access_token?: string | null
+          account_id?: string | null
+          account_name: string
+          bot_token?: string | null
+          created_at?: string
+          daily_limit?: number | null
+          hourly_limit?: number | null
+          id?: string
+          is_active?: boolean | null
+          is_verified?: boolean | null
+          last_day_reset?: string | null
+          last_hour_reset?: string | null
+          metadata?: Json | null
+          phone_number_id?: string | null
+          platform: string
+          sends_this_hour?: number | null
+          sends_today?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_token?: string | null
+          account_id?: string | null
+          account_name?: string
+          bot_token?: string | null
+          created_at?: string
+          daily_limit?: number | null
+          hourly_limit?: number | null
+          id?: string
+          is_active?: boolean | null
+          is_verified?: boolean | null
+          last_day_reset?: string | null
+          last_hour_reset?: string | null
+          metadata?: Json | null
+          phone_number_id?: string | null
+          platform?: string
+          sends_this_hour?: number | null
+          sends_today?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       subscriptions: {
         Row: {
           auto_renew: boolean | null
@@ -1046,6 +1259,33 @@ export type Database = {
           messages_sent?: number | null
           month_year?: string
           updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_credits: {
+        Row: {
+          balance: number
+          created_at: string
+          id: string
+          total_spent: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          balance?: number
+          created_at?: string
+          id?: string
+          total_spent?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          balance?: number
+          created_at?: string
+          id?: string
+          total_spent?: number
+          updated_at?: string
           user_id?: string
         }
         Relationships: []

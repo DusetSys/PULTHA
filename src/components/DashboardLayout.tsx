@@ -27,6 +27,9 @@ import {
   CreditCard,
   Package,
   Globe,
+  Wallet,
+  CheckCircle,
+  Smartphone,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 import NotificationsPopover from "@/components/NotificationsPopover";
@@ -49,15 +52,18 @@ const platforms = [
 
 const navItems = [
   { id: "dashboard", name: "Dashboard", icon: Home, path: "/dashboard" },
+  { id: "accounts", name: "Contas", icon: Smartphone, path: "/accounts", highlight: true },
   { id: "contacts", name: "Contatos", icon: Users, path: "/contacts" },
+  { id: "validation", name: "Validar Números", icon: CheckCircle, path: "/validation", highlight: true },
   { id: "leads", name: "Leads & Opt-in", icon: UserPlus, path: "/leads" },
-  { id: "lists", name: "Listas", icon: Database, path: "/lists" },
+  { id: "lists", name: "Grupos/Listas", icon: Database, path: "/lists" },
   { id: "campaigns", name: "Campanhas", icon: Rocket, path: "/campaigns" },
   { id: "retries", name: "Retries", icon: Zap, path: "/retries" },
+  { id: "credits", name: "Meus Créditos", icon: Wallet, path: "/credits" },
   { id: "scraping", name: "Telegram", icon: ScanSearch, path: "/scraping" },
   { id: "web-scraping", name: "Web & Redes", icon: Globe, path: "/web-scraping" },
-  { id: "keyword-monitor", name: "Monitoramento", icon: Bot, path: "/keyword-monitor", highlight: true },
-  { id: "notifications", name: "Notificações", icon: ScanSearch, path: "/notifications", highlight: true },
+  { id: "keyword-monitor", name: "Monitoramento", icon: Bot, path: "/keyword-monitor" },
+  { id: "notifications", name: "Notificações", icon: ScanSearch, path: "/notifications" },
   { id: "scraping-analytics", name: "Scraping Analytics", icon: BarChart3, path: "/scraping/analytics" },
   { id: "analytics", name: "Analytics", icon: BarChart3, path: "/analytics" },
   { id: "plans", name: "Planos", icon: CreditCard, path: "/plans" },
@@ -206,6 +212,17 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                   >
                     <CreditCard className="w-5 h-5" />
                     <span className="font-medium">Financeiro</span>
+                  </button>
+                  <button
+                    onClick={() => navigate("/admin/pricing")}
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
+                      location.pathname === "/admin/pricing"
+                        ? "bg-gradient-to-r from-whatsapp to-telegram text-foreground shadow-neon"
+                        : "hover:bg-muted text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Wallet className="w-5 h-5" />
+                    <span className="font-medium">Preços</span>
                   </button>
                 </>
               )}
