@@ -21,11 +21,13 @@ import {
   Instagram, Facebook, Twitter, Youtube, Music,
   Monitor, Smartphone, Shield, Settings2, UserPlus,
   FileDown, ExternalLink, Building2, Briefcase,
-  FileJson, FileSpreadsheet, FileText, History, CheckCircle, XCircle, Calendar
+  FileJson, FileSpreadsheet, FileText, History, CheckCircle, XCircle, Calendar,
+  TrendingUp, BarChart3, Activity
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import jsPDF from "jspdf";
 import * as XLSX from "xlsx";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, BarChart, Bar, Legend } from "recharts";
 
 interface ScrapeSession {
   id: string;
@@ -106,6 +108,25 @@ export default function UnifiedScrapingPage() {
   // LinkedIn schedule history
   const [linkedInScheduleHistory, setLinkedInScheduleHistory] = useState<LinkedInScheduleHistory[]>([]);
   const [showScheduleHistory, setShowScheduleHistory] = useState(false);
+  const [showPerformanceCharts, setShowPerformanceCharts] = useState(false);
+
+  // Mock performance data for charts
+  const linkedInPerformanceData = [
+    { date: "01/12", contacts: 45, success_rate: 98, executions: 3 },
+    { date: "02/12", contacts: 78, success_rate: 95, executions: 4 },
+    { date: "03/12", contacts: 123, success_rate: 100, executions: 5 },
+    { date: "04/12", contacts: 89, success_rate: 92, executions: 3 },
+    { date: "05/12", contacts: 156, success_rate: 97, executions: 6 },
+    { date: "06/12", contacts: 201, success_rate: 99, executions: 7 },
+    { date: "07/12", contacts: 134, success_rate: 94, executions: 4 },
+    { date: "08/12", contacts: 167, success_rate: 100, executions: 5 },
+    { date: "09/12", contacts: 245, success_rate: 98, executions: 8 },
+    { date: "10/12", contacts: 189, success_rate: 96, executions: 6 },
+    { date: "11/12", contacts: 312, success_rate: 100, executions: 9 },
+    { date: "12/12", contacts: 278, success_rate: 97, executions: 7 },
+    { date: "13/12", contacts: 356, success_rate: 99, executions: 10 },
+    { date: "14/12", contacts: 298, success_rate: 95, executions: 8 },
+  ];
 
   // Load LinkedIn schedule history
   useEffect(() => {
@@ -136,6 +157,30 @@ export default function UnifiedScrapingPage() {
     };
     loadScheduleHistory();
   }, [user]);
+
+  const handleToggleScheduleStatus = async (scheduleId: string, currentStatus: string) => {
+    const newStatus = currentStatus === "active" ? "paused" : "active";
+    
+    try {
+      const { error } = await supabase
+        .from("scheduled_scrapes")
+        .update({ is_active: newStatus === "active" })
+        .eq("id", scheduleId);
+      
+      if (error) throw error;
+      
+      setLinkedInScheduleHistory(prev => 
+        prev.map(s => s.id === scheduleId ? { ...s, status: newStatus as "active" | "paused" } : s)
+      );
+      
+      toast({ 
+        title: newStatus === "active" ? "Agendamento retomado" : "Agendamento pausado",
+        description: `O agendamento foi ${newStatus === "active" ? "ativado" : "pausado"} com sucesso.`
+      });
+    } catch (error) {
+      toast({ title: "Erro", description: "Falha ao atualizar status", variant: "destructive" });
+    }
+  };
 
   const handleStartSession = async () => {
     if (!scrapeTarget) {
@@ -949,12 +994,13 @@ export default function UnifiedScrapingPage() {
                             <TableHead>Status</TableHead>
                             <TableHead>Execuções</TableHead>
                             <TableHead>Contatos</TableHead>
+                            <TableHead>Ações</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {linkedInScheduleHistory.length === 0 ? (
                             <TableRow>
-                              <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
+                              <TableCell colSpan={9} className="text-center text-muted-foreground py-8">
                                 <Calendar className="w-8 h-8 mx-auto mb-2 opacity-50" />
                                 Nenhuma raspagem agendada
                               </TableCell>
@@ -984,18 +1030,196 @@ export default function UnifiedScrapingPage() {
                                     "bg-blue-500/20 text-blue-500"
                                   }>
                                     {schedule.status === "active" && <CheckCircle className="w-3 h-3 mr-1" />}
+                                    {schedule.status === "paused" && <Pause className="w-3 h-3 mr-1" />}
                                     {schedule.status === "failed" && <XCircle className="w-3 h-3 mr-1" />}
                                     {schedule.status}
                                   </Badge>
                                 </TableCell>
                                 <TableCell>{schedule.total_runs}</TableCell>
                                 <TableCell className="text-linkedin font-medium">{schedule.total_contacts}</TableCell>
+                                <TableCell>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleToggleScheduleStatus(schedule.id, schedule.status)}
+                                    className={schedule.status === "active" 
+                                      ? "text-yellow-500 hover:text-yellow-600 hover:bg-yellow-500/10" 
+                                      : "text-green-500 hover:text-green-600 hover:bg-green-500/10"
+                                    }
+                                    disabled={schedule.status === "failed" || schedule.status === "completed"}
+                                  >
+                                    {schedule.status === "active" ? (
+                                      <>
+                                        <Pause className="w-3 h-3 mr-1" />
+                                        Pausar
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Play className="w-3 h-3 mr-1" />
+                                        Retomar
+                                      </>
+                                    )}
+                                  </Button>
+                                </TableCell>
                               </TableRow>
                             ))
                           )}
                         </TableBody>
                       </Table>
                     </ScrollArea>
+                  </CardContent>
+                )}
+              </Card>
+            )}
+
+            {/* LinkedIn Performance Charts */}
+            {selectedPlatform === "linkedin" && (
+              <Card className="glass border-linkedin/30">
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle className="flex items-center gap-2">
+                        <BarChart3 className="w-5 h-5 text-linkedin" />
+                        Performance de Raspagem LinkedIn
+                      </CardTitle>
+                      <CardDescription>
+                        Gráficos de contatos por dia e taxa de sucesso
+                      </CardDescription>
+                    </div>
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={() => setShowPerformanceCharts(!showPerformanceCharts)}
+                      className="border-linkedin text-linkedin"
+                    >
+                      <TrendingUp className="w-4 h-4 mr-2" />
+                      {showPerformanceCharts ? "Ocultar Gráficos" : "Ver Gráficos"}
+                    </Button>
+                  </div>
+                </CardHeader>
+                {showPerformanceCharts && (
+                  <CardContent className="space-y-6">
+                    {/* Stats Summary */}
+                    <div className="grid grid-cols-4 gap-4">
+                      <div className="p-4 rounded-lg bg-linkedin/10 border border-linkedin/30">
+                        <p className="text-xs text-muted-foreground">Total Contatos</p>
+                        <p className="text-2xl font-bold text-linkedin">
+                          {linkedInPerformanceData.reduce((acc, d) => acc + d.contacts, 0)}
+                        </p>
+                      </div>
+                      <div className="p-4 rounded-lg bg-green-500/10 border border-green-500/30">
+                        <p className="text-xs text-muted-foreground">Taxa Média Sucesso</p>
+                        <p className="text-2xl font-bold text-green-500">
+                          {(linkedInPerformanceData.reduce((acc, d) => acc + d.success_rate, 0) / linkedInPerformanceData.length).toFixed(1)}%
+                        </p>
+                      </div>
+                      <div className="p-4 rounded-lg bg-blue-500/10 border border-blue-500/30">
+                        <p className="text-xs text-muted-foreground">Total Execuções</p>
+                        <p className="text-2xl font-bold text-blue-500">
+                          {linkedInPerformanceData.reduce((acc, d) => acc + d.executions, 0)}
+                        </p>
+                      </div>
+                      <div className="p-4 rounded-lg bg-purple-500/10 border border-purple-500/30">
+                        <p className="text-xs text-muted-foreground">Média/Dia</p>
+                        <p className="text-2xl font-bold text-purple-500">
+                          {Math.round(linkedInPerformanceData.reduce((acc, d) => acc + d.contacts, 0) / linkedInPerformanceData.length)}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Charts */}
+                    <div className="grid md:grid-cols-2 gap-6">
+                      {/* Contacts per Day */}
+                      <div className="p-4 rounded-lg bg-muted/30 border">
+                        <h4 className="font-medium mb-4 flex items-center gap-2">
+                          <Users className="w-4 h-4 text-linkedin" />
+                          Contatos por Dia
+                        </h4>
+                        <ResponsiveContainer width="100%" height={200}>
+                          <AreaChart data={linkedInPerformanceData}>
+                            <defs>
+                              <linearGradient id="colorContacts" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="5%" stopColor="#0077B5" stopOpacity={0.8}/>
+                                <stop offset="95%" stopColor="#0077B5" stopOpacity={0}/>
+                              </linearGradient>
+                            </defs>
+                            <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
+                            <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                            <YAxis tick={{ fontSize: 11 }} />
+                            <Tooltip 
+                              contentStyle={{ 
+                                backgroundColor: 'hsl(var(--card))', 
+                                border: '1px solid hsl(var(--border))',
+                                borderRadius: '8px'
+                              }} 
+                            />
+                            <Area 
+                              type="monotone" 
+                              dataKey="contacts" 
+                              stroke="#0077B5" 
+                              fillOpacity={1} 
+                              fill="url(#colorContacts)" 
+                              name="Contatos"
+                            />
+                          </AreaChart>
+                        </ResponsiveContainer>
+                      </div>
+
+                      {/* Success Rate */}
+                      <div className="p-4 rounded-lg bg-muted/30 border">
+                        <h4 className="font-medium mb-4 flex items-center gap-2">
+                          <Activity className="w-4 h-4 text-green-500" />
+                          Taxa de Sucesso (%)
+                        </h4>
+                        <ResponsiveContainer width="100%" height={200}>
+                          <LineChart data={linkedInPerformanceData}>
+                            <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
+                            <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                            <YAxis domain={[85, 100]} tick={{ fontSize: 11 }} />
+                            <Tooltip 
+                              contentStyle={{ 
+                                backgroundColor: 'hsl(var(--card))', 
+                                border: '1px solid hsl(var(--border))',
+                                borderRadius: '8px'
+                              }} 
+                            />
+                            <Line 
+                              type="monotone" 
+                              dataKey="success_rate" 
+                              stroke="#22c55e" 
+                              strokeWidth={2}
+                              dot={{ fill: '#22c55e', strokeWidth: 2 }}
+                              name="Taxa de Sucesso"
+                            />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+
+                      {/* Executions Bar Chart */}
+                      <div className="p-4 rounded-lg bg-muted/30 border md:col-span-2">
+                        <h4 className="font-medium mb-4 flex items-center gap-2">
+                          <RefreshCw className="w-4 h-4 text-blue-500" />
+                          Execuções por Dia
+                        </h4>
+                        <ResponsiveContainer width="100%" height={200}>
+                          <BarChart data={linkedInPerformanceData}>
+                            <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
+                            <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                            <YAxis tick={{ fontSize: 11 }} />
+                            <Tooltip 
+                              contentStyle={{ 
+                                backgroundColor: 'hsl(var(--card))', 
+                                border: '1px solid hsl(var(--border))',
+                                borderRadius: '8px'
+                              }} 
+                            />
+                            <Legend />
+                            <Bar dataKey="executions" fill="#3b82f6" name="Execuções" radius={[4, 4, 0, 0]} />
+                            <Bar dataKey="contacts" fill="#0077B5" name="Contatos" radius={[4, 4, 0, 0]} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
                   </CardContent>
                 )}
               </Card>
