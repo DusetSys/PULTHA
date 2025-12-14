@@ -124,6 +124,16 @@ export default function CloudAccountsScrapingPage() {
     }
 
     try {
+      const metadata: Record<string, any> = {
+        email: formData.email,
+        connected_at: new Date().toISOString(),
+      };
+      
+      // Only add password if provided
+      if (formData.password) {
+        metadata.password = formData.password;
+      }
+
       const { error } = await supabase.from("social_accounts").insert({
         user_id: user?.id,
         platform: formData.platform,
@@ -132,21 +142,21 @@ export default function CloudAccountsScrapingPage() {
         is_active: true,
         daily_limit: 1000,
         hourly_limit: 100,
-        metadata: {
-          email: formData.email,
-          password: formData.password,
-          connected_at: new Date().toISOString(),
-        },
+        metadata: metadata,
       });
 
-      if (error) throw error;
+      if (error) {
+        console.error("Error adding account:", error);
+        throw error;
+      }
 
-      toast({ title: "Sucesso!", description: "Conta adicionada. Inicie a autenticação." });
+      toast({ title: "Sucesso!", description: `Conta ${formData.platform === "google" ? "Google" : "Microsoft"} adicionada. Inicie a autenticação.` });
       setShowAddDialog(false);
       setFormData({ name: "", email: "", password: "", platform: "google" });
       fetchAccounts();
-    } catch (error) {
-      toast({ title: "Erro", description: "Falha ao adicionar conta", variant: "destructive" });
+    } catch (error: any) {
+      console.error("Full error:", error);
+      toast({ title: "Erro", description: `Falha ao adicionar conta: ${error.message || "Erro desconhecido"}`, variant: "destructive" });
     }
   };
 
