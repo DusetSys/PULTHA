@@ -20,3 +20,6 @@ verify_jwt = false
 
 [functions.send-welcome-email]
 verify_jwt = false
+
+[functions.web-scraper]
+verify_jwt = false
