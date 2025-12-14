@@ -722,10 +722,10 @@ export default function BadaroChatInline() {
             variant="outline" 
             size="sm" 
             onClick={() => setAiVersion("proplus")}
-            className="text-xs font-bold bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-orange-500/10 border-purple-500/30 hover:border-purple-500/50 hover:bg-purple-500/20 gap-1"
+            className="text-xs font-bold bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-orange-500/10 border-purple-500/30 hover:border-purple-500/50 hover:bg-purple-500/20 gap-1.5 pl-1.5"
             title="Usar BADARO PRO+"
           >
-            <Zap className="w-3 h-3 text-purple-500" />
+            <img src={badaroBear} alt="" className="w-5 h-5 rounded-md" />
             PRO+
           </Button>
           <Button 
