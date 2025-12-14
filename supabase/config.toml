@@ -56,3 +56,6 @@ verify_jwt = false
 
 [functions.message-queue]
 verify_jwt = false
+
+[functions.rate-limit-alerts]
+verify_jwt = false
