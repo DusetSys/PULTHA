@@ -350,6 +350,101 @@ export type Database = {
         }
         Relationships: []
       }
+      keyword_mentions: {
+        Row: {
+          found_at: string
+          id: string
+          is_read: boolean | null
+          monitor_id: string
+          platform: string
+          snippet: string | null
+          title: string | null
+          url: string
+          user_id: string
+          username: string | null
+        }
+        Insert: {
+          found_at?: string
+          id?: string
+          is_read?: boolean | null
+          monitor_id: string
+          platform: string
+          snippet?: string | null
+          title?: string | null
+          url: string
+          user_id: string
+          username?: string | null
+        }
+        Update: {
+          found_at?: string
+          id?: string
+          is_read?: boolean | null
+          monitor_id?: string
+          platform?: string
+          snippet?: string | null
+          title?: string | null
+          url?: string
+          user_id?: string
+          username?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "keyword_mentions_monitor_id_fkey"
+            columns: ["monitor_id"]
+            isOneToOne: false
+            referencedRelation: "keyword_monitors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      keyword_monitors: {
+        Row: {
+          check_frequency: string | null
+          created_at: string
+          id: string
+          is_active: boolean | null
+          keyword: string
+          last_checked_at: string | null
+          location_city: string | null
+          location_country: string | null
+          next_check_at: string | null
+          platforms: string[] | null
+          total_mentions: number | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          check_frequency?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean | null
+          keyword: string
+          last_checked_at?: string | null
+          location_city?: string | null
+          location_country?: string | null
+          next_check_at?: string | null
+          platforms?: string[] | null
+          total_mentions?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          check_frequency?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean | null
+          keyword?: string
+          last_checked_at?: string | null
+          location_city?: string | null
+          location_country?: string | null
+          next_check_at?: string | null
+          platforms?: string[] | null
+          total_mentions?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       leads: {
         Row: {
           consent_date: string | null
