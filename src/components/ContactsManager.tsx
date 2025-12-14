@@ -43,7 +43,9 @@ import {
   Users,
   FileSpreadsheet,
   Download,
+  AlertCircle,
 } from "lucide-react";
+import { validatePhoneNumber, validateTelegramContact, formatPhoneDisplay } from "@/lib/phoneValidation";
 
 interface Contact {
   id: string;
@@ -87,6 +89,8 @@ export default function ContactsManager() {
     platform: "whatsapp",
     tags: "",
   });
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [usernameError, setUsernameError] = useState<string | null>(null);
 
   useEffect(() => {
     if (user) {
@@ -119,13 +123,35 @@ export default function ContactsManager() {
     e.preventDefault();
     if (!user) return;
 
+    // Validate phone for WhatsApp
+    let validatedPhone = formData.phone;
+    if (formData.platform === "whatsapp" && formData.phone) {
+      const phoneResult = validatePhoneNumber(formData.phone);
+      if (!phoneResult.valid) {
+        setPhoneError(phoneResult.error || "Telefone inválido");
+        return;
+      }
+      validatedPhone = phoneResult.cleaned;
+    }
+
+    // Validate username for Telegram
+    let validatedUsername = formData.username;
+    if (formData.platform === "telegram" && formData.username) {
+      const usernameResult = validateTelegramContact(formData.username);
+      if (!usernameResult.valid) {
+        setUsernameError(usernameResult.error || "Username inválido");
+        return;
+      }
+      validatedUsername = usernameResult.cleaned;
+    }
+
     try {
       const contactData = {
         user_id: user.id,
         name: formData.name || null,
-        phone: formData.phone || null,
+        phone: validatedPhone || null,
         email: formData.email || null,
-        username: formData.username || null,
+        username: validatedUsername || null,
         platform: formData.platform,
         source: editingContact ? "edited" : "manual",
         tags: formData.tags ? formData.tags.split(",").map((t) => t.trim()) : [],
@@ -147,6 +173,8 @@ export default function ContactsManager() {
       }
 
       setFormData({ name: "", phone: "", email: "", username: "", platform: "whatsapp", tags: "" });
+      setPhoneError(null);
+      setUsernameError(null);
       setEditingContact(null);
       setIsAddDialogOpen(false);
       fetchContacts();
@@ -387,6 +415,8 @@ export default function ContactsManager() {
               if (!open) {
                 setEditingContact(null);
                 setFormData({ name: "", phone: "", email: "", username: "", platform: "whatsapp", tags: "" });
+                setPhoneError(null);
+                setUsernameError(null);
               }
             }}
           >
@@ -428,9 +458,18 @@ export default function ContactsManager() {
                   <label className="text-sm font-medium mb-1 block">Telefone</label>
                   <Input
                     value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    onChange={(e) => {
+                      setFormData({ ...formData, phone: e.target.value });
+                      setPhoneError(null);
+                    }}
                     placeholder="+55 11 99999-9999"
+                    className={phoneError ? "border-destructive" : ""}
                   />
+                  {phoneError && (
+                    <p className="text-xs text-destructive mt-1 flex items-center gap-1">
+                      <AlertCircle className="w-3 h-3" /> {phoneError}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="text-sm font-medium mb-1 block">Email</label>
@@ -445,9 +484,18 @@ export default function ContactsManager() {
                   <label className="text-sm font-medium mb-1 block">Username</label>
                   <Input
                     value={formData.username}
-                    onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                    onChange={(e) => {
+                      setFormData({ ...formData, username: e.target.value });
+                      setUsernameError(null);
+                    }}
                     placeholder="@usuario"
+                    className={usernameError ? "border-destructive" : ""}
                   />
+                  {usernameError && (
+                    <p className="text-xs text-destructive mt-1 flex items-center gap-1">
+                      <AlertCircle className="w-3 h-3" /> {usernameError}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="text-sm font-medium mb-1 block">Tags (separadas por vírgula)</label>

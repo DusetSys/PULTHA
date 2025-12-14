@@ -32,7 +32,9 @@ import {
   Send,
   Calendar,
   FileText,
+  AlertTriangle,
 } from "lucide-react";
+import { validateContactsForCampaign, validatePhoneNumber } from "@/lib/phoneValidation";
 
 interface Campaign {
   id: string;
@@ -206,24 +208,51 @@ export default function CampaignsPage() {
       return;
     }
 
+    // Validate contacts before sending
+    const { valid: validContacts, invalid: invalidContacts } = validateContactsForCampaign(
+      contacts.map(c => ({ 
+        id: c.id, 
+        phone: c.phone || undefined, 
+        username: c.username || undefined, 
+        name: c.name || undefined 
+      })),
+      campaign.platform as 'whatsapp' | 'telegram'
+    );
+
+    if (validContacts.length === 0) {
+      toast({ 
+        title: "Erro", 
+        description: `Nenhum contato válido para ${campaign.platform}. ${invalidContacts.length} contatos com problemas.`, 
+        variant: "destructive" 
+      });
+      return;
+    }
+
+    if (invalidContacts.length > 0) {
+      toast({ 
+        title: "Atenção", 
+        description: `${invalidContacts.length} contatos ignorados por dados inválidos. Enviando para ${validContacts.length} contatos.`,
+      });
+    }
+
     // Update campaign status
     await supabase.from("campaigns").update({
       status: "running",
       started_at: new Date().toISOString(),
-      total_contacts: contacts.length,
+      total_contacts: validContacts.length,
     }).eq("id", campaign.id);
 
     setSendingCampaignId(campaign.id);
-    setSendProgress({ sent: 0, total: contacts.length, failed: 0 });
+    setSendProgress({ sent: 0, total: validContacts.length, failed: 0 });
 
-    toast({ title: "Campanha iniciada", description: `Enviando para ${contacts.length} contatos...` });
+    toast({ title: "Campanha iniciada", description: `Enviando para ${validContacts.length} contatos válidos...` });
 
     // Send messages with delay
     let sentCount = 0;
     let failedCount = 0;
     const delay = campaign.delay_between_messages || 3000;
 
-    for (const contact of contacts) {
+    for (const contact of validContacts) {
       // Check if campaign was paused
       const { data: currentCampaign } = await supabase
         .from("campaigns")
@@ -265,16 +294,16 @@ export default function CampaignsPage() {
         console.error("Request error:", err);
       }
 
-      setSendProgress({ sent: sentCount, total: contacts.length, failed: failedCount });
+      setSendProgress({ sent: sentCount, total: validContacts.length, failed: failedCount });
 
       // Delay between messages
-      if (contacts.indexOf(contact) < contacts.length - 1) {
+      if (validContacts.indexOf(contact) < validContacts.length - 1) {
         await new Promise(resolve => setTimeout(resolve, delay));
       }
     }
 
     // Update campaign as completed
-    const finalStatus = failedCount === contacts.length ? "failed" : "completed";
+    const finalStatus = failedCount === validContacts.length ? "failed" : "completed";
     await supabase.from("campaigns").update({
       status: finalStatus,
       completed_at: new Date().toISOString(),
