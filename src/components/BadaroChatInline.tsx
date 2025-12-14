@@ -155,10 +155,11 @@ export default function BadaroChatInline() {
     }
   }, [messages]);
 
-  // Load chat sessions on mount
+  // Load chat sessions and user preferences on mount
   useEffect(() => {
     if (user) {
       loadChatSessions();
+      loadUserPreferences();
     }
   }, [user]);
 
@@ -168,6 +169,48 @@ export default function BadaroChatInline() {
       saveCurrentSession();
     }
   }, [messages, currentSessionId]);
+
+  // Load user preferences from database
+  const loadUserPreferences = async () => {
+    if (!user) return;
+    try {
+      const { data } = await supabase
+        .from("user_preferences")
+        .select("ai_version")
+        .eq("user_id", user.id)
+        .single();
+      
+      if (data?.ai_version) {
+        setAiVersion(data.ai_version as "pro" | "proplus");
+      }
+    } catch (error) {
+      // No preferences yet, use default
+    }
+  };
+
+  // Save AI version preference to database
+  const saveAiVersionPreference = async (version: "pro" | "proplus") => {
+    if (!user) return;
+    try {
+      const { error } = await supabase
+        .from("user_preferences")
+        .upsert({
+          user_id: user.id,
+          ai_version: version,
+          updated_at: new Date().toISOString()
+        }, { onConflict: "user_id" });
+      
+      if (error) throw error;
+    } catch (error) {
+      console.error("Error saving AI preference:", error);
+    }
+  };
+
+  // Handle AI version change with persistence
+  const handleAiVersionChange = (version: "pro" | "proplus") => {
+    setAiVersion(version);
+    saveAiVersionPreference(version);
+  };
 
   const loadChatSessions = async () => {
     try {
@@ -675,7 +718,7 @@ export default function BadaroChatInline() {
 
   // If using PRO+, render the iframe component (AFTER all hooks and function definitions)
   if (aiVersion === "proplus") {
-    return <BadaroChatProPlus onBack={() => setAiVersion("pro")} />;
+    return <BadaroChatProPlus onBack={() => handleAiVersionChange("pro")} />;
   }
 
   return (
@@ -721,7 +764,7 @@ export default function BadaroChatInline() {
           <Button 
             variant="outline" 
             size="default" 
-            onClick={() => setAiVersion("proplus")}
+            onClick={() => handleAiVersionChange("proplus")}
             className="text-sm font-bold bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-orange-500/10 border-purple-500/30 hover:border-purple-500/50 hover:bg-purple-500/20 gap-2 pl-1.5 pr-3"
             title="Usar BADARO IA PRO+"
           >
