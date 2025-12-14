@@ -211,8 +211,9 @@ export default function MultiAccountManager({
       setShowAddDialog(false);
       resetNewAccount();
       fetchAccounts();
-    } catch (error) {
-      toast({ title: "Erro", description: "Erro ao adicionar conta", variant: "destructive" });
+    } catch (error: any) {
+      console.error("Error adding account:", error);
+      toast({ title: "Erro", description: error?.message || "Erro ao adicionar conta", variant: "destructive" });
     } finally {
       setSaving(false);
     }

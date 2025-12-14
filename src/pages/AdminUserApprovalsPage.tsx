@@ -40,6 +40,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Switch } from "@/components/ui/switch";
 
 interface PendingUser {
   id: string;
@@ -78,11 +79,32 @@ export default function AdminUserApprovalsPage() {
   const [newMaxUses, setNewMaxUses] = useState(10);
   const [isCreatingCode, setIsCreatingCode] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [previousCount, setPreviousCount] = useState(0);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+
+  // Som de notificação para novos cadastros
+  const playNotificationSound = () => {
+    const audio = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2teleNc7Cb2L+P/O/zEYBNLD/MzW/wwCNunX5trS7cPMCAQN/8rv6OPi+P31BwQU/8bq4trf8/X4CwcY/8Dp4Nne8/X4DAgZ/7/o39jd8fX3DQka/7/n3tfc8PX3Dgob/7/m3dbb8PX3Dwsc/7/m3dXa7/X3EAwc/7/l3NTZ7vT2EQ0d/7/l29PY7fT2Eg4e/8Dk29LX7PT2ExAf/8Dk2tHW6/P2FBEg/8Hk2tDV6vP2FRIh/8Ll2s/U6fL1FhQi/8Pm2s7T6PH1FxUj/8Tn2s3S5/H1GBYk/8Xo2szR5vD0GRcl/8bp2svQ5e/0Ghgm/8bq2crP5O70Gxkn/8fr2cnO4+30HBoo/8js2cjN4uz0HRsp/8nt2cfM4ev0Hhwq/8ru2cbL4Or0Hx0r/8vv2cXK3+n0ICAs/8zw2cTJ3uj0ISEt/83x2cPI3ef0IiIu/87y2cLH3Ob0IyMv/8/z2cHG2+X0JCQw/9D02b/F2uT0JSUx/9H12b7E2eP0JiYy/9L22b3D2OL0Jyc0/9P32bzC1+H0KCg1/9T42buB1uD0KSk2/9X52bqA1d/0Kio3/9b62bl/1N70Kys4/9f72bh+0930LCw5/9j82bd90tz0LS06/9n92bZ80dv0Li47/9r+2bV7z9r0Ly8+/9v/2bR6ztn0MDA/');
+    audio.volume = 0.5;
+    audio.play().catch(() => {}); // Ignore errors if audio can't play
+  };
 
   useEffect(() => {
     fetchPendingUsers();
     fetchReferralCodes();
   }, []);
+
+  // Auto-refresh a cada 30 segundos
+  useEffect(() => {
+    if (!autoRefresh) return;
+
+    const interval = setInterval(() => {
+      fetchPendingUsers();
+      fetchReferralCodes();
+    }, 30000); // 30 segundos
+
+    return () => clearInterval(interval);
+  }, [autoRefresh]);
 
   const fetchPendingUsers = async () => {
     try {
@@ -108,6 +130,13 @@ export default function AdminUserApprovalsPage() {
         ...u,
         profile: profiles?.find(p => p.id === u.user_id)
       })) || [];
+
+      // Verificar se há novos usuários pendentes
+      if (usersWithProfiles.length > previousCount && previousCount > 0) {
+        playNotificationSound();
+        toast.success(`${usersWithProfiles.length - previousCount} novo(s) usuário(s) aguardando aprovação!`);
+      }
+      setPreviousCount(usersWithProfiles.length);
 
       setPendingUsers(usersWithProfiles);
     } catch (error) {
@@ -294,18 +323,24 @@ export default function AdminUserApprovalsPage() {
                     Revise e aprove ou rejeite novos cadastros
                   </CardDescription>
                 </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setIsLoading(true);
-                    fetchPendingUsers();
-                  }}
-                  disabled={isLoading}
-                >
-                  <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
-                  Atualizar
-                </Button>
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground">Auto-refresh</span>
+                    <Switch checked={autoRefresh} onCheckedChange={setAutoRefresh} />
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setIsLoading(true);
+                      fetchPendingUsers();
+                    }}
+                    disabled={isLoading}
+                  >
+                    <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
+                    Atualizar
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent>
                 {pendingUsers.length === 0 ? (
