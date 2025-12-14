@@ -190,17 +190,26 @@ export default function BadaroChatInline() {
 
   // Save AI version preference to database
   const saveAiVersionPreference = async (version: "pro" | "proplus") => {
-    if (!user) return;
+    if (!user) {
+      console.log("No user found for saving preference");
+      return;
+    }
     try {
-      const { error } = await supabase
+      console.log("Saving AI preference:", version, "for user:", user.id);
+      const { data, error } = await supabase
         .from("user_preferences")
         .upsert({
           user_id: user.id,
           ai_version: version,
           updated_at: new Date().toISOString()
-        }, { onConflict: "user_id" });
+        }, { onConflict: "user_id" })
+        .select();
       
-      if (error) throw error;
+      if (error) {
+        console.error("Supabase error:", error);
+        throw error;
+      }
+      console.log("Preference saved successfully:", data);
     } catch (error) {
       console.error("Error saving AI preference:", error);
     }
