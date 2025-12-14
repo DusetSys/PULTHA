@@ -5,6 +5,7 @@ import { useToast } from "@/hooks/use-toast";
 import DashboardLayout from "@/components/DashboardLayout";
 import ProxyHealthCharts from "@/components/ProxyHealthCharts";
 import ProxyAlertSettings from "@/components/ProxyAlertSettings";
+import ProxyDistributionPanel from "@/components/ProxyDistributionPanel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -912,11 +913,15 @@ export default function ProxyManagerPage() {
           </TabsContent>
 
           <TabsContent value="distribution" className="space-y-4 mt-4">
+            {/* Auto Distribution Panel */}
+            <ProxyDistributionPanel />
+
+            {/* Manual Distribution View */}
             <Card className="glass">
               <CardHeader>
-                <CardTitle>Distribuição de Proxies por Conta</CardTitle>
+                <CardTitle>Distribuição por Conta</CardTitle>
                 <CardDescription>
-                  Visualize e gerencie a atribuição de proxies para cada conta social
+                  Visualize a atribuição de proxies para cada conta social
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -925,36 +930,45 @@ export default function ProxyManagerPage() {
                     Nenhuma conta social cadastrada
                   </p>
                 ) : (
-                  <div className="space-y-2">
-                    {accounts.map((account) => {
-                      const assignedProxy = proxies.find(p => p.id === account.metadata?.proxy_id);
-                      return (
-                        <div
-                          key={account.id}
-                          className="flex items-center justify-between p-3 border rounded-lg"
-                        >
-                          <div className="flex items-center gap-3">
-                            <Badge variant="outline">{account.platform}</Badge>
-                            <span className="font-medium">{account.account_name}</span>
-                          </div>
-                          {assignedProxy ? (
-                            <div className="flex items-center gap-2">
-                              <Badge className={assignedProxy.is_healthy ? "bg-green-500" : "bg-destructive"}>
-                                {assignedProxy.host}:{assignedProxy.port}
-                              </Badge>
-                              {assignedProxy.latency_ms && (
-                                <span className="text-xs text-muted-foreground">
-                                  {assignedProxy.latency_ms}ms
-                                </span>
-                              )}
+                  <ScrollArea className="h-[400px]">
+                    <div className="space-y-2">
+                      {accounts.map((account) => {
+                        const assignedProxy = proxies.find(p => p.id === account.metadata?.proxy_id);
+                        return (
+                          <div
+                            key={account.id}
+                            className="flex items-center justify-between p-3 border rounded-lg"
+                          >
+                            <div className="flex items-center gap-3">
+                              <Badge variant="outline">{account.platform}</Badge>
+                              <span className="font-medium">{account.account_name}</span>
                             </div>
-                          ) : (
-                            <Badge variant="secondary">Sem Proxy</Badge>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                            {assignedProxy ? (
+                              <div className="flex items-center gap-2">
+                                <Badge className={assignedProxy.is_healthy ? "bg-green-500" : "bg-destructive"}>
+                                  <Shield className="w-3 h-3 mr-1" />
+                                  {assignedProxy.name}
+                                </Badge>
+                                <span className="text-xs text-muted-foreground">
+                                  {assignedProxy.host}:{assignedProxy.port}
+                                </span>
+                                {assignedProxy.latency_ms && (
+                                  <span className="text-xs text-muted-foreground">
+                                    ({assignedProxy.latency_ms}ms)
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <Badge variant="secondary" className="text-yellow-500 border-yellow-500">
+                                <AlertTriangle className="w-3 h-3 mr-1" />
+                                Sem Proxy
+                              </Badge>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </ScrollArea>
                 )}
               </CardContent>
             </Card>
