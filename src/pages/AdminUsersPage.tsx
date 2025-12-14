@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { 
   Users, Shield, ShieldOff, Trash2, Coins, UserPlus, 
-  Search, RefreshCw, Crown, Ban, CheckCircle, History
+  Search, RefreshCw, Crown, Ban, CheckCircle, History, Sparkles
 } from "lucide-react";
 import {
   Table,
@@ -58,7 +58,7 @@ export default function AdminUsersPage() {
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showHistoryDialog, setShowHistoryDialog] = useState(false);
   const [newUserPassword, setNewUserPassword] = useState("");
-  const [newUserRole, setNewUserRole] = useState<"admin" | "user">("user");
+  const [newUserRole, setNewUserRole] = useState<"admin" | "user" | "funcional">("user");
   
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -130,7 +130,7 @@ export default function AdminUsersPage() {
   });
 
   const changeRoleMutation = useMutation({
-    mutationFn: async ({ userId, role }: { userId: string; role: "admin" | "user" }) => {
+    mutationFn: async ({ userId, role }: { userId: string; role: "admin" | "user" | "funcional" }) => {
       const { error } = await supabase.rpc("admin_change_user_role", {
         p_user_id: userId,
         p_role: role,
@@ -222,11 +222,11 @@ export default function AdminUsersPage() {
       // Wait a bit for the trigger to create the profile
       await new Promise((resolve) => setTimeout(resolve, 1000));
 
-      // Update role if admin
-      if (newUserRole === "admin") {
+      // Update role if not default user
+      if (newUserRole !== "user") {
         await supabase.rpc("admin_change_user_role", {
           p_user_id: data.user.id,
-          p_role: "admin",
+          p_role: newUserRole,
         });
       }
 
@@ -323,6 +323,9 @@ export default function AdminUsersPage() {
                         {user.user_code === "0000000" && (
                           <Crown className="w-4 h-4 inline ml-2 text-yellow-500" />
                         )}
+                        {user.role === "funcional" && (
+                          <Sparkles className="w-4 h-4 inline ml-2 text-purple-500" />
+                        )}
                       </TableCell>
                       <TableCell className="text-muted-foreground text-sm">
                         {user.email}
@@ -341,16 +344,17 @@ export default function AdminUsersPage() {
                       <TableCell>
                         <Select
                           value={user.role}
-                          onValueChange={(value: "admin" | "user") =>
+                          onValueChange={(value: "admin" | "user" | "funcional") =>
                             changeRoleMutation.mutate({ userId: user.id, role: value })
                           }
                           disabled={user.user_code === "0000000"}
                         >
-                          <SelectTrigger className="w-24">
+                          <SelectTrigger className="w-28">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="admin">Admin</SelectItem>
+                            <SelectItem value="funcional">Funcional</SelectItem>
                             <SelectItem value="user">User</SelectItem>
                           </SelectContent>
                         </Select>
@@ -527,15 +531,21 @@ export default function AdminUsersPage() {
               </div>
               <div>
                 <Label>Nível</Label>
-                <Select value={newUserRole} onValueChange={(v: "admin" | "user") => setNewUserRole(v)}>
+                <Select value={newUserRole} onValueChange={(v: "admin" | "user" | "funcional") => setNewUserRole(v)}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="user">Usuário</SelectItem>
+                    <SelectItem value="funcional">Funcional</SelectItem>
                     <SelectItem value="admin">Administrador</SelectItem>
                   </SelectContent>
                 </Select>
+                {newUserRole === "funcional" && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Dados deste usuário não serão deletados automaticamente
+                  </p>
+                )}
               </div>
             </div>
             <DialogFooter>
