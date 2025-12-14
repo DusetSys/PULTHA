@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Save, Eye, EyeOff, MessageCircle, Send } from 'lucide-react';
+import { Save, Eye, EyeOff, MessageCircle, Send, CheckCircle, XCircle, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 interface Config {
@@ -45,6 +45,12 @@ export default function SettingsPage() {
   const [showTokens, setShowTokens] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testingWhatsApp, setTestingWhatsApp] = useState(false);
+  const [testingTelegram, setTestingTelegram] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState<Record<string, { success: boolean; message: string } | null>>({
+    whatsapp: null,
+    telegram: null,
+  });
 
   useEffect(() => {
     if (!authLoading && !isAdmin) {
@@ -142,6 +148,52 @@ export default function SettingsPage() {
     setShowTokens((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const testConnection = async (platform: 'whatsapp' | 'telegram') => {
+    if (platform === 'whatsapp') {
+      setTestingWhatsApp(true);
+    } else {
+      setTestingTelegram(true);
+    }
+
+    try {
+      const { data, error } = await supabase.functions.invoke('test-connection', {
+        body: { platform },
+      });
+
+      if (error) throw error;
+
+      setConnectionStatus((prev) => ({
+        ...prev,
+        [platform]: {
+          success: data.success,
+          message: data.success ? data.details : data.error,
+        },
+      }));
+
+      if (data.success) {
+        toast.success(`${platform === 'whatsapp' ? 'WhatsApp' : 'Telegram'}: ${data.details}`);
+      } else {
+        toast.error(`${platform === 'whatsapp' ? 'WhatsApp' : 'Telegram'}: ${data.error}`);
+      }
+    } catch (error) {
+      console.error('Test connection error:', error);
+      setConnectionStatus((prev) => ({
+        ...prev,
+        [platform]: {
+          success: false,
+          message: String(error),
+        },
+      }));
+      toast.error(`Erro ao testar ${platform === 'whatsapp' ? 'WhatsApp' : 'Telegram'}`);
+    } finally {
+      if (platform === 'whatsapp') {
+        setTestingWhatsApp(false);
+      } else {
+        setTestingTelegram(false);
+      }
+    }
+  };
+
   if (authLoading || loading) {
     return (
       <DashboardLayout
@@ -234,6 +286,42 @@ export default function SettingsPage() {
                 ID numérico do seu número de telefone registrado
               </p>
             </div>
+
+            {/* WhatsApp Test Button */}
+            <div className="pt-2 border-t border-border">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  {connectionStatus.whatsapp && (
+                    connectionStatus.whatsapp.success ? (
+                      <div className="flex items-center gap-2 text-green-500 text-sm">
+                        <CheckCircle className="h-4 w-4" />
+                        <span>{connectionStatus.whatsapp.message}</span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-destructive text-sm">
+                        <XCircle className="h-4 w-4" />
+                        <span>{connectionStatus.whatsapp.message}</span>
+                      </div>
+                    )
+                  )}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => testConnection('whatsapp')}
+                  disabled={testingWhatsApp || !configs.whatsapp_access_token || !configs.whatsapp_phone_number_id}
+                >
+                  {testingWhatsApp ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Testando...
+                    </>
+                  ) : (
+                    'Testar Conexão'
+                  )}
+                </Button>
+              </div>
+            </div>
           </CardContent>
         </Card>
 
@@ -289,6 +377,42 @@ export default function SettingsPage() {
               <p className="text-xs text-muted-foreground">
                 Obtenha em: Telegram → @BotFather → /newbot ou /token
               </p>
+            </div>
+
+            {/* Telegram Test Button */}
+            <div className="pt-2 border-t border-border">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  {connectionStatus.telegram && (
+                    connectionStatus.telegram.success ? (
+                      <div className="flex items-center gap-2 text-blue-500 text-sm">
+                        <CheckCircle className="h-4 w-4" />
+                        <span>{connectionStatus.telegram.message}</span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-destructive text-sm">
+                        <XCircle className="h-4 w-4" />
+                        <span>{connectionStatus.telegram.message}</span>
+                      </div>
+                    )
+                  )}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => testConnection('telegram')}
+                  disabled={testingTelegram || !configs.telegram_bot_token}
+                >
+                  {testingTelegram ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Testando...
+                    </>
+                  ) : (
+                    'Testar Conexão'
+                  )}
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>
