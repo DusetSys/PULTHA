@@ -767,6 +767,45 @@ export type Database = {
           },
         ]
       }
+      scraping_analytics: {
+        Row: {
+          action_type: string
+          created_at: string
+          execution_time_ms: number | null
+          id: string
+          metadata: Json | null
+          platform: string
+          records_extracted: number | null
+          success_rate: number | null
+          target_identifier: string | null
+          user_id: string
+        }
+        Insert: {
+          action_type: string
+          created_at?: string
+          execution_time_ms?: number | null
+          id?: string
+          metadata?: Json | null
+          platform: string
+          records_extracted?: number | null
+          success_rate?: number | null
+          target_identifier?: string | null
+          user_id: string
+        }
+        Update: {
+          action_type?: string
+          created_at?: string
+          execution_time_ms?: number | null
+          id?: string
+          metadata?: Json | null
+          platform?: string
+          records_extracted?: number | null
+          success_rate?: number | null
+          target_identifier?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       subscriptions: {
         Row: {
           auto_renew: boolean | null
@@ -841,6 +880,42 @@ export type Database = {
           updated_at?: string | null
           updated_by?: string | null
           value?: string | null
+        }
+        Relationships: []
+      }
+      telegram_sessions: {
+        Row: {
+          auth_status: string | null
+          created_at: string
+          expires_at: string | null
+          id: string
+          phone_code_hash: string | null
+          phone_number: string
+          session_data: Json | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          auth_status?: string | null
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          phone_code_hash?: string | null
+          phone_number: string
+          session_data?: Json | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          auth_status?: string | null
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          phone_code_hash?: string | null
+          phone_number?: string
+          session_data?: Json | null
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }
