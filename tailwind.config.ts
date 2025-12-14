@@ -54,6 +54,7 @@ export default {
         whatsapp: "hsl(var(--whatsapp))",
         facebook: "hsl(var(--facebook))",
         instagram: {
+          DEFAULT: "hsl(var(--instagram-pink))",
           pink: "hsl(var(--instagram-pink))",
           orange: "hsl(var(--instagram-orange))",
         },
