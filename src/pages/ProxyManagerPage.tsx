@@ -6,6 +6,7 @@ import DashboardLayout from "@/components/DashboardLayout";
 import ProxyHealthCharts from "@/components/ProxyHealthCharts";
 import ProxyAlertSettings from "@/components/ProxyAlertSettings";
 import ProxyDistributionPanel from "@/components/ProxyDistributionPanel";
+import ProxyRotationHistory from "@/components/ProxyRotationHistory";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1113,48 +1114,7 @@ export default function ProxyManagerPage() {
           </TabsContent>
 
           <TabsContent value="logs" className="space-y-4 mt-4">
-            <Card className="glass">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <History className="w-5 h-5" /> Histórico de Rotações
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {rotationLogs.length === 0 ? (
-                  <p className="text-muted-foreground text-center py-4">
-                    Nenhum registro de rotação
-                  </p>
-                ) : (
-                  <ScrollArea className="h-[400px]">
-                    <div className="space-y-2">
-                      {rotationLogs.map((log) => {
-                        const proxy = proxies.find(p => p.id === log.proxy_id);
-                        const account = accounts.find(a => a.id === log.account_id);
-                        return (
-                          <div
-                            key={log.id}
-                            className="flex items-center justify-between p-3 border rounded-lg text-sm"
-                          >
-                            <div className="flex items-center gap-3">
-                              <Badge variant={log.action === "rotate" ? "default" : log.action === "auto_rotate" ? "secondary" : "outline"}>
-                                {log.action === "rotate" ? "Rotação Manual" : 
-                                 log.action === "auto_rotate" ? "Rotação Auto" : "Atribuição"}
-                              </Badge>
-                              <span className="text-muted-foreground">
-                                {account?.account_name || "Conta removida"} → {proxy?.name || "Proxy removido"}
-                              </span>
-                            </div>
-                            <span className="text-xs text-muted-foreground">
-                              {new Date(log.created_at).toLocaleString()}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </ScrollArea>
-                )}
-              </CardContent>
-            </Card>
+            <ProxyRotationHistory />
           </TabsContent>
         </Tabs>
 
