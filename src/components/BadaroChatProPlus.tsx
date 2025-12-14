@@ -1,13 +1,20 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { 
-  Maximize2, Minimize2, ExternalLink, RefreshCw, Sparkles, X, Copy, Check
+  Maximize2, Minimize2, ExternalLink, RefreshCw, Sparkles, X, Copy, Check, Loader2
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 import badaroBear from "@/assets/badaro-bear.png";
 
 interface BadaroChatProPlusProps {
   onBack: () => void;
+}
+
+interface Credentials {
+  email: string;
+  password: string;
+  maskedPassword: string;
 }
 
 export default function BadaroChatProPlus({ onBack }: BadaroChatProPlusProps) {
@@ -16,12 +23,35 @@ export default function BadaroChatProPlus({ onBack }: BadaroChatProPlusProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [showCredentials, setShowCredentials] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
+  const [loadingCredentials, setLoadingCredentials] = useState(false);
   const { toast } = useToast();
 
-  // Credenciais salvas (em produção, usar secrets via backend)
-  const credentials = {
-    email: "alvan.eng@gmail.com",
-    password: "Bebe21031974@"
+  // Fetch credentials from backend when panel is opened
+  useEffect(() => {
+    if (showCredentials && !credentials) {
+      fetchCredentials();
+    }
+  }, [showCredentials]);
+
+  const fetchCredentials = async () => {
+    setLoadingCredentials(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('myhub-credentials');
+      
+      if (error) throw error;
+      
+      setCredentials(data);
+    } catch (error) {
+      console.error("Error fetching credentials:", error);
+      toast({
+        title: "Erro",
+        description: "Não foi possível carregar as credenciais",
+        variant: "destructive"
+      });
+    } finally {
+      setLoadingCredentials(false);
+    }
   };
 
   const handleIframeLoad = () => {
@@ -99,30 +129,41 @@ export default function BadaroChatProPlus({ onBack }: BadaroChatProPlusProps) {
         {showCredentials && (
           <div className="p-3 bg-muted/50 border-b border-border flex items-center gap-4 flex-wrap">
             <span className="text-xs font-bold text-muted-foreground">Credenciais MyHub:</span>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold">Email:</span>
-              <code className="text-xs bg-background px-2 py-1 rounded">{credentials.email}</code>
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                className="h-6 w-6"
-                onClick={() => copyToClipboard(credentials.email, "Email")}
-              >
-                {copiedField === "Email" ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
-              </Button>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold">Senha:</span>
-              <code className="text-xs bg-background px-2 py-1 rounded">••••••••</code>
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                className="h-6 w-6"
-                onClick={() => copyToClipboard(credentials.password, "Senha")}
-              >
-                {copiedField === "Senha" ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
-              </Button>
-            </div>
+            {loadingCredentials ? (
+              <div className="flex items-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span className="text-xs">Carregando...</span>
+              </div>
+            ) : credentials ? (
+              <>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold">Email:</span>
+                  <code className="text-xs bg-background px-2 py-1 rounded">{credentials.email}</code>
+                  <Button 
+                    variant="ghost" 
+                    size="icon" 
+                    className="h-6 w-6"
+                    onClick={() => copyToClipboard(credentials.email, "Email")}
+                  >
+                    {copiedField === "Email" ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
+                  </Button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold">Senha:</span>
+                  <code className="text-xs bg-background px-2 py-1 rounded">{credentials.maskedPassword}</code>
+                  <Button 
+                    variant="ghost" 
+                    size="icon" 
+                    className="h-6 w-6"
+                    onClick={() => copyToClipboard(credentials.password, "Senha")}
+                  >
+                    {copiedField === "Senha" ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <span className="text-xs text-destructive">Credenciais não configuradas</span>
+            )}
           </div>
         )}
 
@@ -217,30 +258,41 @@ export default function BadaroChatProPlus({ onBack }: BadaroChatProPlusProps) {
       {showCredentials && (
         <div className="p-3 bg-muted/50 border-b border-border flex items-center gap-4 flex-wrap">
           <span className="text-xs font-bold text-muted-foreground">Credenciais:</span>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold">Email:</span>
-            <code className="text-xs bg-background px-2 py-1 rounded">{credentials.email}</code>
-            <Button 
-              variant="ghost" 
-              size="icon" 
-              className="h-6 w-6"
-              onClick={() => copyToClipboard(credentials.email, "Email")}
-            >
-              {copiedField === "Email" ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
-            </Button>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold">Senha:</span>
-            <code className="text-xs bg-background px-2 py-1 rounded">••••••••</code>
-            <Button 
-              variant="ghost" 
-              size="icon" 
-              className="h-6 w-6"
-              onClick={() => copyToClipboard(credentials.password, "Senha")}
-            >
-              {copiedField === "Senha" ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
-            </Button>
-          </div>
+          {loadingCredentials ? (
+            <div className="flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span className="text-xs">Carregando...</span>
+            </div>
+          ) : credentials ? (
+            <>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold">Email:</span>
+                <code className="text-xs bg-background px-2 py-1 rounded">{credentials.email}</code>
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  className="h-6 w-6"
+                  onClick={() => copyToClipboard(credentials.email, "Email")}
+                >
+                  {copiedField === "Email" ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
+                </Button>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold">Senha:</span>
+                <code className="text-xs bg-background px-2 py-1 rounded">{credentials.maskedPassword}</code>
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  className="h-6 w-6"
+                  onClick={() => copyToClipboard(credentials.password, "Senha")}
+                >
+                  {copiedField === "Senha" ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <span className="text-xs text-destructive">Credenciais não configuradas</span>
+          )}
         </div>
       )}
 

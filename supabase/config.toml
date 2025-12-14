@@ -71,3 +71,6 @@ verify_jwt = false
 
 [functions.notify-new-signup]
 verify_jwt = false
+
+[functions.myhub-credentials]
+verify_jwt = true
