@@ -14,6 +14,7 @@ import {
   Clock, 
   Loader2,
   Users,
+  RefreshCw,
   Link as LinkIcon,
   Plus,
   Copy,
@@ -283,14 +284,28 @@ export default function AdminUserApprovalsPage() {
 
           <TabsContent value="pending">
             <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Users className="h-5 w-5" />
-                  Usuários Aguardando Aprovação
-                </CardTitle>
-                <CardDescription>
-                  Revise e aprove ou rejeite novos cadastros
-                </CardDescription>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <Users className="h-5 w-5" />
+                    Usuários Aguardando Aprovação
+                  </CardTitle>
+                  <CardDescription>
+                    Revise e aprove ou rejeite novos cadastros
+                  </CardDescription>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setIsLoading(true);
+                    fetchPendingUsers();
+                  }}
+                  disabled={isLoading}
+                >
+                  <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
+                  Atualizar
+                </Button>
               </CardHeader>
               <CardContent>
                 {pendingUsers.length === 0 ? (
