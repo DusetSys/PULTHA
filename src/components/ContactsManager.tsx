@@ -44,7 +44,19 @@ import {
   FileSpreadsheet,
   Download,
   AlertCircle,
+  FileText,
+  FileType,
+  ChevronDown,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
+import * as XLSX from "xlsx";
 import { validatePhoneNumber, validateTelegramContact, formatPhoneDisplay } from "@/lib/phoneValidation";
 import ContactsCleaner from "./ContactsCleaner";
 
@@ -101,13 +113,31 @@ export default function ContactsManager() {
 
   const fetchContacts = async () => {
     try {
-      const { data, error } = await supabase
-        .from("contacts")
-        .select("*")
-        .order("created_at", { ascending: false });
+      // Fetch ALL contacts without the 1000 limit using pagination
+      let allContacts: Contact[] = [];
+      let from = 0;
+      const batchSize = 1000;
+      let hasMore = true;
 
-      if (error) throw error;
-      setContacts(data || []);
+      while (hasMore) {
+        const { data, error } = await supabase
+          .from("contacts")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .range(from, from + batchSize - 1);
+
+        if (error) throw error;
+        
+        if (data && data.length > 0) {
+          allContacts = [...allContacts, ...data];
+          from += batchSize;
+          hasMore = data.length === batchSize;
+        } else {
+          hasMore = false;
+        }
+      }
+
+      setContacts(allContacts);
     } catch (error) {
       console.error("Error fetching contacts:", error);
       toast({
@@ -284,12 +314,97 @@ export default function ContactsManager() {
     ]);
 
     const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = `contatos_${new Date().toISOString().split("T")[0]}.csv`;
     a.click();
+    toast({ title: "Exportado!", description: `${filteredContacts.length} contatos exportados em CSV` });
+  };
+
+  const exportToTXT = () => {
+    const lines = filteredContacts.map((c, i) => 
+      `${i + 1}. ${c.name || "Sem nome"} | ${c.phone || ""} | ${c.email || ""} | ${c.username || ""} | ${c.platform}`
+    );
+    const txt = lines.join("\n");
+    const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `contatos_${new Date().toISOString().split("T")[0]}.txt`;
+    a.click();
+    toast({ title: "Exportado!", description: `${filteredContacts.length} contatos exportados em TXT` });
+  };
+
+  const exportToVCard = () => {
+    const vcards = filteredContacts.map((c) => {
+      const vcard = [
+        "BEGIN:VCARD",
+        "VERSION:3.0",
+        `FN:${c.name || "Sem nome"}`,
+        `N:${c.name || "Sem nome"};;;;`,
+        c.phone ? `TEL;TYPE=CELL:${c.phone}` : "",
+        c.email ? `EMAIL:${c.email}` : "",
+        c.username ? `NOTE:Username: ${c.username}` : "",
+        "END:VCARD"
+      ].filter(Boolean).join("\r\n");
+      return vcard;
+    });
+    
+    const blob = new Blob([vcards.join("\r\n\r\n")], { type: "text/vcard;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `contatos_${new Date().toISOString().split("T")[0]}.vcf`;
+    a.click();
+    toast({ title: "Exportado!", description: `${filteredContacts.length} contatos exportados em vCard` });
+  };
+
+  const exportToPDF = () => {
+    const doc = new jsPDF();
+    doc.setFontSize(18);
+    doc.text("Lista de Contatos", 14, 22);
+    doc.setFontSize(10);
+    doc.text(`Total: ${filteredContacts.length} contatos`, 14, 30);
+    doc.text(`Exportado em: ${new Date().toLocaleString("pt-BR")}`, 14, 36);
+
+    autoTable(doc, {
+      startY: 42,
+      head: [["#", "Nome", "Telefone", "Email", "Username", "Plataforma"]],
+      body: filteredContacts.map((c, i) => [
+        i + 1,
+        c.name || "-",
+        c.phone || "-",
+        c.email || "-",
+        c.username || "-",
+        c.platform
+      ]),
+      styles: { fontSize: 8 },
+      headStyles: { fillColor: [16, 185, 129] }
+    });
+
+    doc.save(`contatos_${new Date().toISOString().split("T")[0]}.pdf`);
+    toast({ title: "Exportado!", description: `${filteredContacts.length} contatos exportados em PDF` });
+  };
+
+  const exportToExcel = () => {
+    const data = filteredContacts.map((c, i) => ({
+      "#": i + 1,
+      "Nome": c.name || "",
+      "Telefone": c.phone || "",
+      "Email": c.email || "",
+      "Username": c.username || "",
+      "Plataforma": c.platform,
+      "Tags": c.tags?.join(", ") || "",
+      "Status": c.status
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Contatos");
+    XLSX.writeFile(wb, `contatos_${new Date().toISOString().split("T")[0]}.xlsx`);
+    toast({ title: "Exportado!", description: `${filteredContacts.length} contatos exportados em Excel` });
   };
 
   const filteredContacts = contacts.filter((contact) => {
@@ -372,13 +487,40 @@ export default function ContactsManager() {
           </Select>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           <ContactsCleaner contacts={contacts} onCleaningComplete={fetchContacts} />
           
-          <Button variant="outline" onClick={exportToCSV}>
-            <Download className="w-4 h-4 mr-2" />
-            Exportar
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="gap-2">
+                <Download className="w-4 h-4" />
+                Exportar ({filteredContacts.length})
+                <ChevronDown className="w-4 h-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={exportToCSV} className="gap-2">
+                <FileSpreadsheet className="w-4 h-4" />
+                CSV (.csv)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={exportToExcel} className="gap-2">
+                <FileSpreadsheet className="w-4 h-4 text-green-500" />
+                Excel (.xlsx)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={exportToVCard} className="gap-2">
+                <Users className="w-4 h-4 text-blue-500" />
+                vCard (.vcf)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={exportToTXT} className="gap-2">
+                <FileText className="w-4 h-4" />
+                Texto (.txt)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={exportToPDF} className="gap-2">
+                <FileType className="w-4 h-4 text-red-500" />
+                PDF (.pdf)
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           <Dialog open={isImportDialogOpen} onOpenChange={setIsImportDialogOpen}>
             <DialogTrigger asChild>
