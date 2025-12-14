@@ -66,6 +66,19 @@ export default function UnifiedScrapingPage() {
   const [webUrl, setWebUrl] = useState("");
   const [webSelector, setWebSelector] = useState("");
 
+  // LinkedIn advanced filters
+  const [linkedInFilters, setLinkedInFilters] = useState({
+    cargo: "",
+    empresa: "",
+    localizacao: "",
+    setor: "",
+  });
+
+  // LinkedIn scheduling states
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [scheduleFrequency, setScheduleFrequency] = useState("daily");
+  const [scheduleTime, setScheduleTime] = useState("08:00");
+
   // Monitor states
   const [monitorKeyword, setMonitorKeyword] = useState("");
   const [monitorPlatforms, setMonitorPlatforms] = useState<string[]>([]);
@@ -477,6 +490,115 @@ export default function UnifiedScrapingPage() {
                       onChange={(e) => setScrapeTarget(e.target.value)}
                     />
                   </div>
+
+                  {/* LinkedIn Advanced Filters */}
+                  {selectedPlatform === "linkedin" && scrapeType === "linkedin_search_people" && (
+                    <div className="space-y-3 p-3 rounded-lg bg-muted/50 border border-linkedin/30">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Filter className="w-4 h-4 text-linkedin" />
+                        <Label className="font-medium">Filtros Avançados LinkedIn</Label>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <Label className="text-xs">Cargo/Título</Label>
+                          <Input 
+                            placeholder="CEO, Marketing Manager..."
+                            value={linkedInFilters.cargo}
+                            onChange={(e) => setLinkedInFilters(prev => ({ ...prev, cargo: e.target.value }))}
+                            className="h-8 text-sm"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs">Empresa</Label>
+                          <Input 
+                            placeholder="Google, Microsoft..."
+                            value={linkedInFilters.empresa}
+                            onChange={(e) => setLinkedInFilters(prev => ({ ...prev, empresa: e.target.value }))}
+                            className="h-8 text-sm"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs">Localização</Label>
+                          <Input 
+                            placeholder="São Paulo, Brasil..."
+                            value={linkedInFilters.localizacao}
+                            onChange={(e) => setLinkedInFilters(prev => ({ ...prev, localizacao: e.target.value }))}
+                            className="h-8 text-sm"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs">Setor/Indústria</Label>
+                          <Select 
+                            value={linkedInFilters.setor} 
+                            onValueChange={(v) => setLinkedInFilters(prev => ({ ...prev, setor: v }))}
+                          >
+                            <SelectTrigger className="h-8 text-sm">
+                              <SelectValue placeholder="Selecionar setor" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="tecnologia">Tecnologia</SelectItem>
+                              <SelectItem value="marketing">Marketing e Publicidade</SelectItem>
+                              <SelectItem value="financas">Finanças e Bancário</SelectItem>
+                              <SelectItem value="saude">Saúde e Medicina</SelectItem>
+                              <SelectItem value="educacao">Educação</SelectItem>
+                              <SelectItem value="comercio">Comércio e Varejo</SelectItem>
+                              <SelectItem value="consultoria">Consultoria</SelectItem>
+                              <SelectItem value="ecommerce">E-commerce</SelectItem>
+                              <SelectItem value="imobiliario">Imobiliário</SelectItem>
+                              <SelectItem value="juridico">Jurídico</SelectItem>
+                              <SelectItem value="industria">Indústria e Manufatura</SelectItem>
+                              <SelectItem value="outros">Outros</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* LinkedIn Scheduling */}
+                  {selectedPlatform === "linkedin" && (
+                    <div className="space-y-3 p-3 rounded-lg bg-muted/50 border border-primary/30">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Clock className="w-4 h-4 text-primary" />
+                          <div>
+                            <p className="font-medium text-sm">Agendamento Automático</p>
+                            <p className="text-xs text-muted-foreground">Raspagem recorrente</p>
+                          </div>
+                        </div>
+                        <Switch checked={scheduleEnabled} onCheckedChange={setScheduleEnabled} />
+                      </div>
+                      
+                      {scheduleEnabled && (
+                        <div className="grid grid-cols-2 gap-3 pt-2">
+                          <div className="space-y-1">
+                            <Label className="text-xs">Frequência</Label>
+                            <Select value={scheduleFrequency} onValueChange={setScheduleFrequency}>
+                              <SelectTrigger className="h-8 text-sm">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="hourly">A cada hora</SelectItem>
+                                <SelectItem value="every6h">A cada 6 horas</SelectItem>
+                                <SelectItem value="every12h">A cada 12 horas</SelectItem>
+                                <SelectItem value="daily">Diariamente</SelectItem>
+                                <SelectItem value="weekly">Semanalmente</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Horário de Início</Label>
+                            <Input 
+                              type="time"
+                              value={scheduleTime}
+                              onChange={(e) => setScheduleTime(e.target.value)}
+                              className="h-8 text-sm"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Proxy Toggle */}
                   <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
