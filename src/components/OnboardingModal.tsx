@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { 
@@ -9,7 +9,8 @@ import {
   Rocket,
   ArrowRight,
   Check,
-  Sparkles
+  Sparkles,
+  Bell
 } from "lucide-react";
 
 interface OnboardingModalProps {
@@ -169,6 +170,29 @@ export function useOnboarding() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
 
+  const showWelcomeNotification = useCallback(async () => {
+    if (!("Notification" in window)) return;
+
+    // Request permission if not granted
+    if (Notification.permission === "default") {
+      await Notification.requestPermission();
+    }
+
+    if (Notification.permission === "granted") {
+      const notification = new Notification("🎉 Bem-vindo ao DUSETSYS!", {
+        body: "Seu app foi instalado com sucesso! Pronto para revolucionar seu marketing digital.",
+        icon: "/pwa-192x192.png",
+        badge: "/pwa-192x192.png",
+        tag: "welcome-notification",
+      });
+
+      notification.onclick = () => {
+        window.focus();
+        notification.close();
+      };
+    }
+  }, []);
+
   useEffect(() => {
     // Check if running as installed PWA
     const standalone = window.matchMedia("(display-mode: standalone)").matches;
@@ -176,12 +200,19 @@ export function useOnboarding() {
 
     // Check if first time
     const hasSeenOnboarding = localStorage.getItem("dusetsys_onboarding_complete");
+    const hasReceivedWelcome = localStorage.getItem("dusetsys_welcome_notification");
     
     if (standalone && !hasSeenOnboarding) {
       // Small delay for better UX
       setTimeout(() => setShowOnboarding(true), 500);
     }
-  }, []);
+
+    // Show welcome push notification on first PWA install
+    if (standalone && !hasReceivedWelcome) {
+      showWelcomeNotification();
+      localStorage.setItem("dusetsys_welcome_notification", "true");
+    }
+  }, [showWelcomeNotification]);
 
   const completeOnboarding = () => {
     localStorage.setItem("dusetsys_onboarding_complete", "true");
@@ -190,6 +221,7 @@ export function useOnboarding() {
 
   const resetOnboarding = () => {
     localStorage.removeItem("dusetsys_onboarding_complete");
+    localStorage.removeItem("dusetsys_welcome_notification");
   };
 
   return {
