@@ -16,6 +16,7 @@ import SettingsPage from "./pages/SettingsPage";
 import ScrapingPage from "./pages/ScrapingPage";
 import LeadsPage from "./pages/LeadsPage";
 import OptInFormPage from "./pages/OptInFormPage";
+import RetriesPage from "./pages/RetriesPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -134,6 +135,14 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <LeadsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/retries"
+        element={
+          <ProtectedRoute>
+            <RetriesPage />
           </ProtectedRoute>
         }
       />

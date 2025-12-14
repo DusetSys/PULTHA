@@ -49,6 +49,7 @@ const navItems = [
   { id: "leads", name: "Leads & Opt-in", icon: UserPlus, path: "/leads" },
   { id: "lists", name: "Listas", icon: Database, path: "/lists" },
   { id: "campaigns", name: "Campanhas", icon: Rocket, path: "/campaigns" },
+  { id: "retries", name: "Retries", icon: Zap, path: "/retries" },
   { id: "scraping", name: "Raspagem", icon: ScanSearch, path: "/scraping" },
   { id: "analytics", name: "Analytics", icon: BarChart3, path: "/analytics" },
   { id: "settings", name: "Configurações", icon: Settings, path: "/settings" },
