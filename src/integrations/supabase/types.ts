@@ -753,6 +753,45 @@ export type Database = {
         }
         Relationships: []
       }
+      payment_methods: {
+        Row: {
+          account_details: Json | null
+          created_at: string
+          icon: string | null
+          id: string
+          instructions: string | null
+          is_active: boolean | null
+          name: string
+          sort_order: number | null
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          account_details?: Json | null
+          created_at?: string
+          icon?: string | null
+          id?: string
+          instructions?: string | null
+          is_active?: boolean | null
+          name: string
+          sort_order?: number | null
+          type: string
+          updated_at?: string
+        }
+        Update: {
+          account_details?: Json | null
+          created_at?: string
+          icon?: string | null
+          id?: string
+          instructions?: string | null
+          is_active?: boolean | null
+          name?: string
+          sort_order?: number | null
+          type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       payments: {
         Row: {
           amount: number
