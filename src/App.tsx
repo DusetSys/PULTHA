@@ -67,6 +67,7 @@ import PendingApprovalPage from "./pages/PendingApprovalPage";
 import BadaroAISettingsPage from "./pages/BadaroAISettingsPage";
 import VirtualNumbersPage from "./pages/VirtualNumbersPage";
 import UserPreferencesPage from "./pages/UserPreferencesPage";
+import InstallPage from "./pages/InstallPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -121,6 +122,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/" element={<Index />} />
       <Route path="/auth" element={<AuthPage />} />
+      <Route path="/install" element={<InstallPage />} />
       <Route path="/pending" element={<PendingApprovalPage />} />
       <Route
         path="/dashboard"
