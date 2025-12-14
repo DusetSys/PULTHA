@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { Eye, EyeOff, Zap, Copy, Check, Link as LinkIcon, Clock, Crown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { PWAInstallButton } from "@/components/PWAInstallButton";
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);
@@ -294,6 +295,9 @@ export default function AuthPage() {
               </>
             )}
           </Button>
+
+          {/* PWA Install Button for Mobile */}
+          <PWAInstallButton />
         </form>
 
         {!isLogin && !isFirstUser && (

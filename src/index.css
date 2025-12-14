@@ -1,8 +1,8 @@
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@300;400;500;600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@300;400;500;600;700&display=swap');
 
 @layer base {
   :root {
@@ -201,6 +201,59 @@
 
   .animate-pulse-slow {
     animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  /* Mobile responsive grid */
+  .responsive-grid {
+    @apply grid gap-3 sm:gap-4;
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+  }
+  
+  @media (min-width: 640px) {
+    .responsive-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  
+  @media (min-width: 1024px) {
+    .responsive-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .responsive-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  /* Mobile card padding */
+  .responsive-card {
+    @apply p-3 sm:p-4 lg:p-6;
+  }
+
+  /* Mobile text sizes */
+  .responsive-title {
+    @apply text-lg sm:text-xl lg:text-2xl;
+  }
+
+  .responsive-subtitle {
+    @apply text-sm sm:text-base;
+  }
+
+  /* Mobile buttons */
+  .responsive-button {
+    @apply h-9 sm:h-10 text-xs sm:text-sm px-3 sm:px-4;
+  }
+
+  /* Mobile tables */
+  .responsive-table {
+    @apply text-xs sm:text-sm;
+  }
+
+  .responsive-table th,
+  .responsive-table td {
+    @apply p-2 sm:p-3;
   }
 }
 

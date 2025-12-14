@@ -52,6 +52,7 @@ import NotificationsPopover from "@/components/NotificationsPopover";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { usePlatformAccountCounts } from "@/hooks/usePlatformAccountCounts";
 import { useCategoryStates } from "@/hooks/useCategoryStates";
+import { usePushNotifications } from "@/hooks/usePushNotifications";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -160,6 +161,7 @@ export default function DashboardLayout({ children, title, description }: Dashbo
     "Áudio": false,
   });
   useKeyboardShortcuts();
+  usePushNotifications();
 
   // Filter platforms based on search
   const filteredCategories = useMemo(() => {
@@ -404,14 +406,14 @@ export default function DashboardLayout({ children, title, description }: Dashbo
       </aside>
 
       {/* Main content */}
-      <main className="lg:ml-72 p-6 pt-20 lg:pt-6 relative z-10">
+      <main className="lg:ml-72 p-3 sm:p-6 pt-16 sm:pt-20 lg:pt-6 relative z-10">
         <div className="max-w-6xl mx-auto">
           {/* Header */}
-          <div className="mb-8">
-            <h1 className="text-4xl font-display font-bold text-foreground mb-2">
+          <div className="mb-4 sm:mb-8">
+            <h1 className="text-2xl sm:text-4xl font-display font-bold text-foreground mb-1 sm:mb-2">
               {title}
             </h1>
-            {description && <p className="text-lg text-muted-foreground font-medium">{description}</p>}
+            {description && <p className="text-sm sm:text-lg text-muted-foreground font-medium">{description}</p>}
           </div>
 
           {children}
