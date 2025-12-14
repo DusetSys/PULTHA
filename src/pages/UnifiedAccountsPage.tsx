@@ -1,0 +1,847 @@
+import { useState, useEffect } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import DashboardLayout from "@/components/DashboardLayout";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Progress } from "@/components/ui/progress";
+import {
+  MessageCircle,
+  Send,
+  Instagram,
+  Facebook,
+  Twitter,
+  Youtube,
+  Music2,
+  Trash2,
+  CheckCircle,
+  XCircle,
+  RefreshCw,
+  Loader2,
+  Wifi,
+  WifiOff,
+  Plus,
+  Shield,
+  Globe,
+  Eye,
+  EyeOff,
+  Zap,
+  AlertTriangle,
+  Bot,
+  Play,
+  Square,
+  Monitor,
+  Smartphone,
+  Settings2,
+  Network,
+  Clock,
+  TrendingUp,
+} from "lucide-react";
+
+interface SocialAccount {
+  id: string;
+  account_name: string;
+  account_id: string | null;
+  access_token: string | null;
+  platform: string;
+  is_active: boolean;
+  is_verified: boolean;
+  daily_limit: number;
+  hourly_limit: number;
+  sends_today: number;
+  sends_this_hour: number;
+  created_at: string;
+  metadata: {
+    email?: string;
+    password?: string;
+    proxy_type?: string;
+    proxy_host?: string;
+    proxy_port?: string;
+    proxy_username?: string;
+    proxy_password?: string;
+    automation_session_id?: string;
+    browser_status?: string;
+    last_automation_check?: string;
+    [key: string]: any;
+  } | null;
+}
+
+interface Platform {
+  id: string;
+  name: string;
+  icon: React.ReactNode;
+  color: string;
+  bgClass: string;
+}
+
+const PLATFORMS: Platform[] = [
+  { id: "whatsapp", name: "WhatsApp", icon: <MessageCircle className="w-5 h-5" />, color: "whatsapp", bgClass: "bg-whatsapp" },
+  { id: "telegram", name: "Telegram", icon: <Send className="w-5 h-5" />, color: "telegram", bgClass: "bg-telegram" },
+  { id: "instagram", name: "Instagram", icon: <Instagram className="w-5 h-5" />, color: "instagram-pink", bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange" },
+  { id: "facebook", name: "Facebook", icon: <Facebook className="w-5 h-5" />, color: "facebook", bgClass: "bg-facebook" },
+  { id: "twitter", name: "X (Twitter)", icon: <Twitter className="w-5 h-5" />, color: "foreground", bgClass: "bg-muted" },
+  { id: "youtube", name: "YouTube", icon: <Youtube className="w-5 h-5" />, color: "youtube", bgClass: "bg-youtube" },
+  { id: "tiktok", name: "TikTok", icon: <Music2 className="w-5 h-5" />, color: "tiktok", bgClass: "bg-tiktok" },
+];
+
+const PROXY_TYPES = [
+  { value: "http", label: "HTTP" },
+  { value: "https", label: "HTTPS" },
+  { value: "socks4", label: "SOCKS4" },
+  { value: "socks5", label: "SOCKS5" },
+];
+
+export default function UnifiedAccountsPage() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [accounts, setAccounts] = useState<SocialAccount[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedPlatform, setSelectedPlatform] = useState<string>("all");
+  const [showAddDialog, setShowAddDialog] = useState(false);
+  const [showAutomationDialog, setShowAutomationDialog] = useState(false);
+  const [selectedAccount, setSelectedAccount] = useState<SocialAccount | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [automationLoading, setAutomationLoading] = useState(false);
+  const [showPasswords, setShowPasswords] = useState<Record<string, boolean>>({});
+
+  const [newAccount, setNewAccount] = useState({
+    platform: "whatsapp",
+    name: "",
+    email: "",
+    password: "",
+    proxy_type: "http",
+    proxy_host: "",
+    proxy_port: "",
+    proxy_username: "",
+    proxy_password: "",
+  });
+
+  useEffect(() => {
+    if (user) fetchAccounts();
+  }, [user]);
+
+  const fetchAccounts = async () => {
+    setLoading(true);
+    const { data, error } = await supabase
+      .from("social_accounts")
+      .select("*")
+      .eq("user_id", user?.id)
+      .order("platform", { ascending: true })
+      .order("created_at", { ascending: false });
+
+    if (data) {
+      setAccounts(data.map(s => ({
+        ...s,
+        metadata: s.metadata as SocialAccount["metadata"]
+      })));
+    }
+    if (error) console.error(error);
+    setLoading(false);
+  };
+
+  const handleAddAccount = async () => {
+    if (!newAccount.name || !newAccount.platform) {
+      toast({ title: "Erro", description: "Nome e plataforma são obrigatórios", variant: "destructive" });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const metadata: SocialAccount["metadata"] = {
+        email: newAccount.email || undefined,
+        password: newAccount.password || undefined,
+        proxy_type: newAccount.proxy_host ? newAccount.proxy_type : undefined,
+        proxy_host: newAccount.proxy_host || undefined,
+        proxy_port: newAccount.proxy_port || undefined,
+        proxy_username: newAccount.proxy_username || undefined,
+        proxy_password: newAccount.proxy_password || undefined,
+      };
+
+      const { error } = await supabase.from("social_accounts").insert({
+        user_id: user?.id,
+        platform: newAccount.platform,
+        account_name: newAccount.name,
+        is_verified: false,
+        is_active: true,
+        daily_limit: 500,
+        hourly_limit: 60,
+        metadata,
+      });
+
+      if (error) throw error;
+
+      toast({ title: "Sucesso!", description: "Conta adicionada com sucesso" });
+      setShowAddDialog(false);
+      resetNewAccount();
+      fetchAccounts();
+    } catch (error) {
+      toast({ title: "Erro", description: "Erro ao adicionar conta", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const resetNewAccount = () => {
+    setNewAccount({
+      platform: "whatsapp",
+      name: "",
+      email: "",
+      password: "",
+      proxy_type: "http",
+      proxy_host: "",
+      proxy_port: "",
+      proxy_username: "",
+      proxy_password: "",
+    });
+  };
+
+  const toggleAccount = async (id: string, isActive: boolean) => {
+    await supabase.from("social_accounts").update({ is_active: !isActive }).eq("id", id);
+    fetchAccounts();
+  };
+
+  const deleteAccount = async (id: string) => {
+    const { error } = await supabase.from("social_accounts").delete().eq("id", id);
+    if (!error) {
+      toast({ title: "Conta removida" });
+      fetchAccounts();
+    }
+  };
+
+  const startAutomation = async (account: SocialAccount) => {
+    setSelectedAccount(account);
+    setShowAutomationDialog(true);
+    setAutomationLoading(true);
+
+    try {
+      const response = await supabase.functions.invoke("browser-automation", {
+        body: {
+          action: "start_session",
+          accountId: account.id,
+          platform: account.platform,
+          credentials: {
+            email: account.metadata?.email,
+            password: account.metadata?.password,
+          },
+          proxy: account.metadata?.proxy_host ? {
+            type: account.metadata.proxy_type,
+            host: account.metadata.proxy_host,
+            port: account.metadata.proxy_port,
+            username: account.metadata.proxy_username,
+            password: account.metadata.proxy_password,
+          } : null,
+        },
+      });
+
+      if (response.error) throw response.error;
+
+      // Update account with automation session
+      await supabase.from("social_accounts").update({
+        metadata: {
+          ...account.metadata,
+          automation_session_id: response.data.sessionId,
+          browser_status: "running",
+          last_automation_check: new Date().toISOString(),
+        },
+        is_verified: true,
+      }).eq("id", account.id);
+
+      toast({ title: "Automação iniciada!", description: "O navegador está conectado à sua conta" });
+      fetchAccounts();
+    } catch (error) {
+      console.error("Automation error:", error);
+      toast({ title: "Erro", description: "Falha ao iniciar automação", variant: "destructive" });
+    } finally {
+      setAutomationLoading(false);
+    }
+  };
+
+  const stopAutomation = async (account: SocialAccount) => {
+    try {
+      await supabase.functions.invoke("browser-automation", {
+        body: {
+          action: "stop_session",
+          sessionId: account.metadata?.automation_session_id,
+        },
+      });
+
+      await supabase.from("social_accounts").update({
+        metadata: {
+          ...account.metadata,
+          browser_status: "stopped",
+        },
+      }).eq("id", account.id);
+
+      toast({ title: "Automação parada" });
+      fetchAccounts();
+    } catch (error) {
+      toast({ title: "Erro", description: "Falha ao parar automação", variant: "destructive" });
+    }
+  };
+
+  const filteredAccounts = selectedPlatform === "all" 
+    ? accounts 
+    : accounts.filter(a => a.platform === selectedPlatform);
+
+  const getPlatformStats = (platformId: string) => {
+    const platformAccounts = accounts.filter(a => a.platform === platformId);
+    return {
+      total: platformAccounts.length,
+      active: platformAccounts.filter(a => a.is_active && a.is_verified).length,
+      sendsToday: platformAccounts.reduce((acc, a) => acc + a.sends_today, 0),
+    };
+  };
+
+  const getPlatformIcon = (platformId: string) => {
+    return PLATFORMS.find(p => p.id === platformId)?.icon || <Globe className="w-5 h-5" />;
+  };
+
+  const getPlatformColor = (platformId: string) => {
+    return PLATFORMS.find(p => p.id === platformId)?.color || "primary";
+  };
+
+  return (
+    <DashboardLayout
+      title="Central de Contas"
+      description="Gerencie todas as suas contas sociais em um só lugar"
+    >
+      <div className="space-y-6">
+        {/* Overview Cards */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <Card className="glass">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-bold flex items-center gap-2">
+                <Globe className="w-5 h-5 text-primary" />
+                Total de Contas
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-4xl font-display font-bold text-primary">{accounts.length}</div>
+              <p className="text-sm text-muted-foreground font-medium">Em todas as plataformas</p>
+            </CardContent>
+          </Card>
+
+          <Card className="glass">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-bold flex items-center gap-2">
+                <Wifi className="w-5 h-5 text-whatsapp" />
+                Contas Ativas
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-4xl font-display font-bold text-whatsapp">
+                {accounts.filter(a => a.is_active && a.is_verified).length}
+              </div>
+              <p className="text-sm text-muted-foreground font-medium">Prontas para uso</p>
+            </CardContent>
+          </Card>
+
+          <Card className="glass">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-bold flex items-center gap-2">
+                <Shield className="w-5 h-5 text-telegram" />
+                Com Proxy
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-4xl font-display font-bold text-telegram">
+                {accounts.filter(a => a.metadata?.proxy_host).length}
+              </div>
+              <p className="text-sm text-muted-foreground font-medium">IPs protegidos</p>
+            </CardContent>
+          </Card>
+
+          <Card className="glass">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-bold flex items-center gap-2">
+                <Zap className="w-5 h-5 text-instagram-pink" />
+                Envios Hoje
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-4xl font-display font-bold text-instagram-pink">
+                {accounts.reduce((acc, a) => acc + a.sends_today, 0)}
+              </div>
+              <p className="text-sm text-muted-foreground font-medium">Total em todas as contas</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Platform Quick Stats */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-3">
+          {PLATFORMS.map((platform) => {
+            const stats = getPlatformStats(platform.id);
+            return (
+              <button
+                key={platform.id}
+                onClick={() => setSelectedPlatform(platform.id === selectedPlatform ? "all" : platform.id)}
+                className={`glass p-4 rounded-xl text-center transition-all duration-300 hover:scale-105 ${
+                  selectedPlatform === platform.id ? "ring-2 ring-primary shadow-neon" : ""
+                }`}
+              >
+                <div className={`w-10 h-10 mx-auto mb-2 rounded-lg ${platform.bgClass} flex items-center justify-center`}>
+                  <div className="text-white">{platform.icon}</div>
+                </div>
+                <p className="text-sm font-bold">{platform.name}</p>
+                <p className="text-2xl font-display font-bold">{stats.total}</p>
+                <p className="text-xs text-muted-foreground">{stats.active} ativas</p>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Main Content */}
+        <Tabs defaultValue="accounts" className="space-y-4">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <TabsList>
+              <TabsTrigger value="accounts" className="font-bold">
+                <Smartphone className="w-4 h-4 mr-2" /> Contas
+              </TabsTrigger>
+              <TabsTrigger value="automation" className="font-bold">
+                <Bot className="w-4 h-4 mr-2" /> Automação
+              </TabsTrigger>
+              <TabsTrigger value="proxies" className="font-bold">
+                <Network className="w-4 h-4 mr-2" /> Proxies
+              </TabsTrigger>
+            </TabsList>
+
+            <Button onClick={() => setShowAddDialog(true)} className="font-bold">
+              <Plus className="w-4 h-4 mr-2" /> Nova Conta
+            </Button>
+          </div>
+
+          <TabsContent value="accounts">
+            {loading ? (
+              <div className="text-center py-12">
+                <Loader2 className="w-10 h-10 mx-auto animate-spin text-primary" />
+                <p className="mt-4 text-muted-foreground font-medium">Carregando contas...</p>
+              </div>
+            ) : filteredAccounts.length === 0 ? (
+              <Card className="glass text-center py-12 border-2 border-dashed">
+                <WifiOff className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
+                <p className="text-xl font-bold mb-2">Nenhuma conta encontrada</p>
+                <p className="text-muted-foreground mb-6">
+                  {selectedPlatform === "all" 
+                    ? "Adicione sua primeira conta social" 
+                    : `Nenhuma conta ${PLATFORMS.find(p => p.id === selectedPlatform)?.name} cadastrada`}
+                </p>
+                <Button onClick={() => setShowAddDialog(true)}>
+                  <Plus className="w-4 h-4 mr-2" /> Adicionar Conta
+                </Button>
+              </Card>
+            ) : (
+              <ScrollArea className="h-[600px]">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pr-4">
+                  {filteredAccounts.map((account, index) => {
+                    const platform = PLATFORMS.find(p => p.id === account.platform);
+                    const usagePercent = Math.min(100, (account.sends_today / account.daily_limit) * 100);
+                    
+                    return (
+                      <Card 
+                        key={account.id}
+                        className={`glass hover:shadow-lg transition-all duration-300 border-l-4`}
+                        style={{ 
+                          borderLeftColor: `hsl(var(--${platform?.color || "primary"}))`,
+                          animationDelay: `${index * 50}ms` 
+                        }}
+                      >
+                        <CardHeader className="pb-3">
+                          <div className="flex items-start justify-between">
+                            <div className="flex items-center gap-3">
+                              <div 
+                                className={`w-12 h-12 rounded-xl ${platform?.bgClass || "bg-muted"} flex items-center justify-center relative`}
+                              >
+                                <div className="text-white">{platform?.icon}</div>
+                                {account.is_active && account.is_verified && (
+                                  <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-500 opacity-75" />
+                                    <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500" />
+                                  </span>
+                                )}
+                              </div>
+                              <div>
+                                <CardTitle className="text-base font-bold">{account.account_name}</CardTitle>
+                                <CardDescription className="text-sm">
+                                  {account.metadata?.email || account.account_id || platform?.name}
+                                </CardDescription>
+                              </div>
+                            </div>
+                            <Switch
+                              checked={account.is_active}
+                              onCheckedChange={() => toggleAccount(account.id, account.is_active)}
+                            />
+                          </div>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                          {/* Status Badges */}
+                          <div className="flex flex-wrap gap-2">
+                            {account.is_verified ? (
+                              <Badge variant="outline" className="text-green-500 border-green-500 font-bold">
+                                <CheckCircle className="w-3 h-3 mr-1" /> Verificado
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-yellow-500 border-yellow-500 font-bold">
+                                <AlertTriangle className="w-3 h-3 mr-1" /> Pendente
+                              </Badge>
+                            )}
+                            {account.metadata?.proxy_host && (
+                              <Badge variant="outline" className="text-blue-500 border-blue-500 font-bold">
+                                <Shield className="w-3 h-3 mr-1" /> Proxy
+                              </Badge>
+                            )}
+                            {account.metadata?.browser_status === "running" && (
+                              <Badge variant="outline" className="text-purple-500 border-purple-500 font-bold">
+                                <Bot className="w-3 h-3 mr-1" /> Automação
+                              </Badge>
+                            )}
+                          </div>
+
+                          {/* Usage Stats */}
+                          <div className="space-y-2">
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground font-medium">Envios hoje</span>
+                              <span className="font-bold">{account.sends_today}/{account.daily_limit}</span>
+                            </div>
+                            <Progress value={usagePercent} className="h-2" />
+                          </div>
+
+                          {/* Actions */}
+                          <div className="flex gap-2 pt-2">
+                            {account.metadata?.browser_status === "running" ? (
+                              <Button 
+                                variant="outline" 
+                                size="sm" 
+                                className="flex-1 font-bold"
+                                onClick={() => stopAutomation(account)}
+                              >
+                                <Square className="w-4 h-4 mr-1" /> Parar
+                              </Button>
+                            ) : (
+                              <Button 
+                                variant="outline" 
+                                size="sm" 
+                                className="flex-1 font-bold"
+                                onClick={() => startAutomation(account)}
+                              >
+                                <Play className="w-4 h-4 mr-1" /> Iniciar
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-destructive hover:bg-destructive/10"
+                              onClick={() => deleteAccount(account.id)}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+
+                  {/* Add Card */}
+                  <button
+                    onClick={() => setShowAddDialog(true)}
+                    className="glass p-6 rounded-xl border-2 border-dashed border-muted hover:border-primary/50 transition-all duration-300 flex flex-col items-center justify-center min-h-[280px] group"
+                  >
+                    <div className="w-14 h-14 rounded-xl bg-muted group-hover:bg-primary/20 flex items-center justify-center transition-all mb-4">
+                      <Plus className="w-7 h-7 text-muted-foreground group-hover:text-primary" />
+                    </div>
+                    <span className="font-bold text-muted-foreground group-hover:text-foreground">
+                      Adicionar Conta
+                    </span>
+                  </button>
+                </div>
+              </ScrollArea>
+            )}
+          </TabsContent>
+
+          <TabsContent value="automation">
+            <Card className="glass">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 font-bold text-xl">
+                  <Bot className="w-6 h-6 text-primary" />
+                  Automação de Browser
+                </CardTitle>
+                <CardDescription className="text-base">
+                  Sistema de automação utilizando navegador headless para login e envio de mensagens em todas as plataformas.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="grid md:grid-cols-3 gap-4">
+                  <div className="glass p-4 rounded-xl">
+                    <div className="flex items-center gap-3 mb-3">
+                      <div className="w-10 h-10 rounded-lg bg-green-500/20 flex items-center justify-center">
+                        <Play className="w-5 h-5 text-green-500" />
+                      </div>
+                      <div>
+                        <p className="font-bold">Sessões Ativas</p>
+                        <p className="text-2xl font-display font-bold">
+                          {accounts.filter(a => a.metadata?.browser_status === "running").length}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="glass p-4 rounded-xl">
+                    <div className="flex items-center gap-3 mb-3">
+                      <div className="w-10 h-10 rounded-lg bg-blue-500/20 flex items-center justify-center">
+                        <Monitor className="w-5 h-5 text-blue-500" />
+                      </div>
+                      <div>
+                        <p className="font-bold">Navegadores</p>
+                        <p className="text-2xl font-display font-bold">Chromium</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="glass p-4 rounded-xl">
+                    <div className="flex items-center gap-3 mb-3">
+                      <div className="w-10 h-10 rounded-lg bg-purple-500/20 flex items-center justify-center">
+                        <TrendingUp className="w-5 h-5 text-purple-500" />
+                      </div>
+                      <div>
+                        <p className="font-bold">Mensagens/Hora</p>
+                        <p className="text-2xl font-display font-bold">
+                          {accounts.reduce((acc, a) => acc + a.sends_this_hour, 0)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-muted/50 p-4 rounded-xl">
+                  <h4 className="font-bold mb-3 flex items-center gap-2">
+                    <Clock className="w-4 h-4" /> Como funciona a automação
+                  </h4>
+                  <ul className="space-y-2 text-sm text-muted-foreground">
+                    <li className="flex items-start gap-2">
+                      <CheckCircle className="w-4 h-4 text-green-500 mt-0.5" />
+                      <span>Navegador Chromium headless roda em ambiente seguro na nuvem</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <CheckCircle className="w-4 h-4 text-green-500 mt-0.5" />
+                      <span>Login automático nas plataformas usando suas credenciais</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <CheckCircle className="w-4 h-4 text-green-500 mt-0.5" />
+                      <span>Suporte a proxy para cada conta (maior segurança)</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <CheckCircle className="w-4 h-4 text-green-500 mt-0.5" />
+                      <span>Envio de mensagens respeitando limites das plataformas</span>
+                    </li>
+                  </ul>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="proxies">
+            <Card className="glass">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 font-bold text-xl">
+                  <Network className="w-6 h-6 text-telegram" />
+                  Configuração de Proxies
+                </CardTitle>
+                <CardDescription className="text-base">
+                  Configure proxies para proteger suas contas e evitar bloqueios.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-4">
+                  {accounts.filter(a => a.metadata?.proxy_host).length === 0 ? (
+                    <div className="text-center py-8">
+                      <Shield className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+                      <p className="text-lg font-bold mb-2">Nenhum proxy configurado</p>
+                      <p className="text-muted-foreground mb-4">
+                        Adicione proxies às suas contas para maior segurança
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {accounts.filter(a => a.metadata?.proxy_host).map(account => (
+                        <div key={account.id} className="glass p-4 rounded-xl flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <div className={`w-10 h-10 rounded-lg ${PLATFORMS.find(p => p.id === account.platform)?.bgClass} flex items-center justify-center`}>
+                              {getPlatformIcon(account.platform)}
+                            </div>
+                            <div>
+                              <p className="font-bold">{account.account_name}</p>
+                              <p className="text-sm text-muted-foreground">
+                                {account.metadata?.proxy_type?.toUpperCase()} - {account.metadata?.proxy_host}:{account.metadata?.proxy_port}
+                              </p>
+                            </div>
+                          </div>
+                          <Badge variant="outline" className="text-green-500 border-green-500 font-bold">
+                            <Wifi className="w-3 h-3 mr-1" /> Conectado
+                          </Badge>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {/* Add Account Dialog */}
+      <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold">Nova Conta Social</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label className="font-bold">Plataforma</Label>
+              <Select value={newAccount.platform} onValueChange={(v) => setNewAccount({ ...newAccount, platform: v })}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PLATFORMS.map(p => (
+                    <SelectItem key={p.id} value={p.id}>
+                      <div className="flex items-center gap-2">
+                        {p.icon}
+                        <span className="font-medium">{p.name}</span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <Label className="font-bold">Nome da Conta</Label>
+              <Input
+                value={newAccount.name}
+                onChange={(e) => setNewAccount({ ...newAccount, name: e.target.value })}
+                placeholder="Ex: Conta Principal"
+              />
+            </div>
+
+            <div>
+              <Label className="font-bold">Email/Usuário</Label>
+              <Input
+                type="email"
+                value={newAccount.email}
+                onChange={(e) => setNewAccount({ ...newAccount, email: e.target.value })}
+                placeholder="email@exemplo.com"
+              />
+            </div>
+
+            <div>
+              <Label className="font-bold">Senha</Label>
+              <div className="relative">
+                <Input
+                  type={showPasswords["new"] ? "text" : "password"}
+                  value={newAccount.password}
+                  onChange={(e) => setNewAccount({ ...newAccount, password: e.target.value })}
+                  placeholder="••••••••"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasswords({ ...showPasswords, new: !showPasswords["new"] })}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showPasswords["new"] ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="border-t pt-4">
+              <p className="text-sm font-bold mb-3 flex items-center gap-2">
+                <Shield className="w-4 h-4" /> Configuração de Proxy (Opcional)
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-sm">Tipo</Label>
+                  <Select value={newAccount.proxy_type} onValueChange={(v) => setNewAccount({ ...newAccount, proxy_type: v })}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PROXY_TYPES.map(t => (
+                        <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-sm">Host</Label>
+                  <Input
+                    value={newAccount.proxy_host}
+                    onChange={(e) => setNewAccount({ ...newAccount, proxy_host: e.target.value })}
+                    placeholder="proxy.example.com"
+                  />
+                </div>
+                <div>
+                  <Label className="text-sm">Porta</Label>
+                  <Input
+                    value={newAccount.proxy_port}
+                    onChange={(e) => setNewAccount({ ...newAccount, proxy_port: e.target.value })}
+                    placeholder="8080"
+                  />
+                </div>
+                <div>
+                  <Label className="text-sm">Usuário</Label>
+                  <Input
+                    value={newAccount.proxy_username}
+                    onChange={(e) => setNewAccount({ ...newAccount, proxy_username: e.target.value })}
+                    placeholder="user"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAddDialog(false)}>Cancelar</Button>
+            <Button onClick={handleAddAccount} disabled={saving}>
+              {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Adicionar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Automation Dialog */}
+      <Dialog open={showAutomationDialog} onOpenChange={setShowAutomationDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold flex items-center gap-2">
+              <Bot className="w-6 h-6 text-primary" />
+              Iniciando Automação
+            </DialogTitle>
+          </DialogHeader>
+          <div className="py-6 text-center">
+            {automationLoading ? (
+              <>
+                <Loader2 className="w-16 h-16 mx-auto animate-spin text-primary mb-4" />
+                <p className="text-lg font-bold">Conectando ao navegador...</p>
+                <p className="text-muted-foreground">Aguarde enquanto iniciamos a sessão de automação</p>
+              </>
+            ) : (
+              <>
+                <CheckCircle className="w-16 h-16 mx-auto text-green-500 mb-4" />
+                <p className="text-lg font-bold">Automação Ativa!</p>
+                <p className="text-muted-foreground">A conta está pronta para enviar mensagens</p>
+              </>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </DashboardLayout>
+  );
+}

@@ -50,3 +50,6 @@ verify_jwt = false
 
 [functions.send-automation]
 verify_jwt = false
+
+[functions.browser-automation]
+verify_jwt = false
