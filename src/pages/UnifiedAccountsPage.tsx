@@ -91,6 +91,8 @@ const PLATFORMS: Platform[] = [
   { id: "twitter", name: "X (Twitter)", icon: <Twitter className="w-5 h-5" />, color: "foreground", bgClass: "bg-muted" },
   { id: "youtube", name: "YouTube", icon: <Youtube className="w-5 h-5" />, color: "youtube", bgClass: "bg-youtube" },
   { id: "tiktok", name: "TikTok", icon: <Music2 className="w-5 h-5" />, color: "tiktok", bgClass: "bg-tiktok" },
+  { id: "google", name: "Google", icon: <Globe className="w-5 h-5" />, color: "primary", bgClass: "bg-gradient-to-r from-blue-500 via-red-500 to-yellow-500" },
+  { id: "microsoft", name: "Microsoft", icon: <Shield className="w-5 h-5" />, color: "primary", bgClass: "bg-gradient-to-r from-blue-600 to-cyan-500" },
 ];
 
 const PROXY_TYPES = [

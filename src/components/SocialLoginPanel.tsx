@@ -53,7 +53,19 @@ const PLATFORM_CONFIG: Record<string, {
   supportsQR: boolean;
   supportsCredentials: boolean;
   loginFields: { name: string; label: string; type: string; placeholder: string }[];
+  scrapingFeatures?: string[];
 }> = {
+  whatsapp: {
+    name: "WhatsApp",
+    icon: Globe,
+    color: "whatsapp",
+    supportsQR: true,
+    supportsCredentials: false,
+    loginFields: [
+      { name: "phone", label: "Número de Telefone", type: "tel", placeholder: "+55 11 99999-9999" },
+    ],
+    scrapingFeatures: ["Contatos de grupos", "Participantes de grupos", "Status de números", "Mensagens broadcast"],
+  },
   telegram: {
     name: "Telegram",
     icon: Send,
@@ -63,6 +75,7 @@ const PLATFORM_CONFIG: Record<string, {
     loginFields: [
       { name: "phone", label: "Número de Telefone", type: "tel", placeholder: "+55 11 99999-9999" },
     ],
+    scrapingFeatures: ["Membros de grupos", "Membros de canais", "Contatos", "Mensagens públicas"],
   },
   instagram: {
     name: "Instagram",
@@ -74,6 +87,7 @@ const PLATFORM_CONFIG: Record<string, {
       { name: "username", label: "Username ou Email", type: "text", placeholder: "@seu_usuario" },
       { name: "password", label: "Senha", type: "password", placeholder: "••••••••" },
     ],
+    scrapingFeatures: ["Seguidores", "Seguindo", "Curtidas em posts", "Comentários", "Hashtags"],
   },
   facebook: {
     name: "Facebook",
@@ -85,6 +99,7 @@ const PLATFORM_CONFIG: Record<string, {
       { name: "email", label: "Email ou Telefone", type: "email", placeholder: "seu@email.com" },
       { name: "password", label: "Senha", type: "password", placeholder: "••••••••" },
     ],
+    scrapingFeatures: ["Membros de grupos", "Curtidas em páginas", "Amigos", "Comentários", "Eventos"],
   },
   twitter: {
     name: "Twitter/X",
@@ -96,6 +111,7 @@ const PLATFORM_CONFIG: Record<string, {
       { name: "username", label: "Username ou Email", type: "text", placeholder: "@seu_usuario" },
       { name: "password", label: "Senha", type: "password", placeholder: "••••••••" },
     ],
+    scrapingFeatures: ["Seguidores", "Seguindo", "Retweets", "Curtidas", "Menções", "Hashtags"],
   },
   youtube: {
     name: "YouTube",
@@ -107,6 +123,7 @@ const PLATFORM_CONFIG: Record<string, {
       { name: "email", label: "Email Google", type: "email", placeholder: "seu@gmail.com" },
       { name: "password", label: "Senha", type: "password", placeholder: "••••••••" },
     ],
+    scrapingFeatures: ["Inscritos", "Comentários", "Curtidas em vídeos", "Playlist"],
   },
   tiktok: {
     name: "TikTok",
@@ -118,6 +135,31 @@ const PLATFORM_CONFIG: Record<string, {
       { name: "email", label: "Email ou Usuário", type: "text", placeholder: "@seu_usuario" },
       { name: "password", label: "Senha", type: "password", placeholder: "••••••••" },
     ],
+    scrapingFeatures: ["Seguidores", "Seguindo", "Curtidas", "Comentários", "Duetos"],
+  },
+  google: {
+    name: "Google",
+    icon: Globe,
+    color: "primary",
+    supportsQR: false,
+    supportsCredentials: true,
+    loginFields: [
+      { name: "email", label: "Email Google", type: "email", placeholder: "seu@gmail.com" },
+      { name: "password", label: "Senha", type: "password", placeholder: "••••••••" },
+    ],
+    scrapingFeatures: ["Google Contacts", "Gmail contatos", "Google Calendar", "Google Drive compartilhamentos"],
+  },
+  microsoft: {
+    name: "Microsoft",
+    icon: Monitor,
+    color: "primary",
+    supportsQR: false,
+    supportsCredentials: true,
+    loginFields: [
+      { name: "email", label: "Email Microsoft", type: "email", placeholder: "seu@outlook.com" },
+      { name: "password", label: "Senha", type: "password", placeholder: "••••••••" },
+    ],
+    scrapingFeatures: ["Outlook contatos", "Microsoft Teams", "OneDrive compartilhamentos", "LinkedIn contacts"],
   },
 };
 
