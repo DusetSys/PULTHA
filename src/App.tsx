@@ -65,6 +65,7 @@ import AdminUsersPage from "./pages/AdminUsersPage";
 import MyReferralsPage from "./pages/MyReferralsPage";
 import PendingApprovalPage from "./pages/PendingApprovalPage";
 import BadaroAISettingsPage from "./pages/BadaroAISettingsPage";
+import VirtualNumbersPage from "./pages/VirtualNumbersPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -360,6 +361,7 @@ function AppRoutes() {
       <Route path="/admin/users" element={<AdminRoute><AdminUsersPage /></AdminRoute>} />
       <Route path="/my-referrals" element={<ProtectedRoute><MyReferralsPage /></ProtectedRoute>} />
       <Route path="/badaro-settings" element={<ProtectedRoute><BadaroAISettingsPage /></ProtectedRoute>} />
+      <Route path="/virtual-numbers" element={<ProtectedRoute><VirtualNumbersPage /></ProtectedRoute>} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

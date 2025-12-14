@@ -74,3 +74,6 @@ verify_jwt = false
 
 [functions.myhub-credentials]
 verify_jwt = true
+
+[functions.fivesim-numbers]
+verify_jwt = false
