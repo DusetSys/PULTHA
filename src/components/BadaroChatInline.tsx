@@ -176,40 +176,58 @@ export default function BadaroChatInline() {
     try {
       const { data } = await supabase
         .from("user_preferences")
-        .select("ai_version")
+        .select("ai_version, selected_voice, stt_language")
         .eq("user_id", user.id)
-        .single();
+        .maybeSingle();
       
-      if (data?.ai_version) {
-        setAiVersion(data.ai_version as "pro" | "proplus");
+      if (data) {
+        if (data.ai_version) setAiVersion(data.ai_version as "pro" | "proplus");
+        if (data.selected_voice) setSelectedVoice(data.selected_voice);
+        if (data.stt_language) setSttLanguage(data.stt_language);
       }
     } catch (error) {
       // No preferences yet, use default
     }
   };
 
-  // Save AI version preference to database
-  const saveAiVersionPreference = async (version: "pro" | "proplus") => {
+  // Save user preferences to database
+  const saveUserPreferences = async (updates: { 
+    ai_version?: string; 
+    selected_voice?: string; 
+    stt_language?: string 
+  }) => {
     if (!user) return;
     try {
       const { error } = await supabase
         .from("user_preferences")
         .upsert({
           user_id: user.id,
-          ai_version: version,
+          ...updates,
           updated_at: new Date().toISOString()
         }, { onConflict: "user_id" });
       
       if (error) throw error;
     } catch (error) {
-      console.error("Error saving AI preference:", error);
+      console.error("Error saving preferences:", error);
     }
   };
 
   // Handle AI version change with persistence
   const handleAiVersionChange = (version: "pro" | "proplus") => {
     setAiVersion(version);
-    saveAiVersionPreference(version);
+    saveUserPreferences({ ai_version: version });
+  };
+
+  // Handle voice change with persistence
+  const handleVoiceChange = (voiceId: string) => {
+    setSelectedVoice(voiceId);
+    saveUserPreferences({ selected_voice: voiceId });
+  };
+
+  // Handle STT language change with persistence
+  const handleSttLanguageChange = (lang: string) => {
+    setSttLanguage(lang);
+    saveUserPreferences({ stt_language: lang });
   };
 
   const loadChatSessions = async () => {
@@ -1059,7 +1077,7 @@ export default function BadaroChatInline() {
         <div className="flex items-center gap-4 mb-2 flex-wrap">
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground">Voz TTS:</span>
-            <Select value={selectedVoice} onValueChange={setSelectedVoice}>
+            <Select value={selectedVoice} onValueChange={handleVoiceChange}>
               <SelectTrigger className="w-[150px] h-7 text-xs">
                 <SelectValue />
               </SelectTrigger>
@@ -1075,7 +1093,7 @@ export default function BadaroChatInline() {
           
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground">Idioma STT:</span>
-            <Select value={sttLanguage} onValueChange={setSttLanguage}>
+            <Select value={sttLanguage} onValueChange={handleSttLanguageChange}>
               <SelectTrigger className="w-[120px] h-7 text-xs">
                 <SelectValue />
               </SelectTrigger>

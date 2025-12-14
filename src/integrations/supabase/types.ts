@@ -1806,6 +1806,8 @@ export type Database = {
           ai_version: string | null
           created_at: string
           id: string
+          selected_voice: string | null
+          stt_language: string | null
           updated_at: string
           user_id: string
         }
@@ -1813,6 +1815,8 @@ export type Database = {
           ai_version?: string | null
           created_at?: string
           id?: string
+          selected_voice?: string | null
+          stt_language?: string | null
           updated_at?: string
           user_id: string
         }
@@ -1820,6 +1824,8 @@ export type Database = {
           ai_version?: string | null
           created_at?: string
           id?: string
+          selected_voice?: string | null
+          stt_language?: string | null
           updated_at?: string
           user_id?: string
         }
