@@ -46,7 +46,11 @@ import {
   RefreshCw,
   FileText,
   Zap,
+  ShieldCheck,
+  XCircle,
+  AlertTriangle,
 } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
 
 interface Props {
   onDataProcessed?: (data: string[]) => void;
@@ -840,6 +844,13 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
   const [aiProcessing, setAiProcessing] = useState(false);
   const [aiAction, setAiAction] = useState("enhance");
 
+  // Email validation states
+  const [emailInput, setEmailInput] = useState("");
+  const [validatingEmails, setValidatingEmails] = useState(false);
+  const [emailValidationResults, setEmailValidationResults] = useState<any[]>([]);
+  const [emailValidationSummary, setEmailValidationSummary] = useState<any>(null);
+  const [validationProgress, setValidationProgress] = useState(0);
+
   // ========== FORMATTERS ==========
 
   const formatPhones = () => {
@@ -1182,12 +1193,87 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
     toast({ title: "Copiado!" });
   };
 
+  // ========== EMAIL VALIDATION ==========
+
+  const handleEmailValidation = async () => {
+    const emails = emailInput.split("\n").filter((e) => e.trim());
+    if (emails.length === 0) {
+      toast({ title: "Insira emails para validar", variant: "destructive" });
+      return;
+    }
+
+    setValidatingEmails(true);
+    setEmailValidationResults([]);
+    setEmailValidationSummary(null);
+    setValidationProgress(10);
+
+    try {
+      setValidationProgress(30);
+      
+      const response = await supabase.functions.invoke("validate-emails", {
+        body: { emails },
+      });
+
+      setValidationProgress(80);
+
+      if (response.error) throw response.error;
+
+      const { results, summary } = response.data;
+      setEmailValidationResults(results);
+      setEmailValidationSummary(summary);
+      setValidationProgress(100);
+
+      toast({
+        title: "Validação concluída!",
+        description: `${summary.valid} válidos, ${summary.invalid} inválidos`,
+      });
+    } catch (error) {
+      console.error("Email validation error:", error);
+      toast({ title: "Erro na validação", variant: "destructive" });
+    } finally {
+      setValidatingEmails(false);
+    }
+  };
+
+  const exportValidEmails = () => {
+    const validEmails = emailValidationResults
+      .filter((r) => r.isValid)
+      .map((r) => r.email)
+      .join("\n");
+    
+    const blob = new Blob([validEmails], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `valid_emails_${Date.now()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportInvalidEmails = () => {
+    const invalidEmails = emailValidationResults
+      .filter((r) => !r.isValid)
+      .map((r) => `${r.email} - ${r.reason}`)
+      .join("\n");
+    
+    const blob = new Blob([invalidEmails], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `invalid_emails_${Date.now()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
       <Tabs defaultValue="formatter" className="w-full">
-        <TabsList className="grid grid-cols-2 md:grid-cols-4 w-full">
+        <TabsList className="grid grid-cols-2 md:grid-cols-5 w-full">
           <TabsTrigger value="formatter" className="gap-2">
             <Hash className="w-4 h-4" /> Formatação
+          </TabsTrigger>
+          <TabsTrigger value="validator" className="gap-2">
+            <ShieldCheck className="w-4 h-4" /> Validador
           </TabsTrigger>
           <TabsTrigger value="generator" className="gap-2">
             <Sparkles className="w-4 h-4" /> Gerador
@@ -1279,6 +1365,153 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
                 <Button variant="outline" size="sm" onClick={toTitleCase}>
                   Primeira Maiúscula
                 </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* EMAIL VALIDATOR TAB */}
+        <TabsContent value="validator" className="space-y-4 mt-4">
+          <Card className="glass">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-green-500" />
+                Validador de Emails em Massa
+              </CardTitle>
+              <CardDescription>
+                Valide emails verificando formato, domínio e registros MX
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Emails para Validar (um por linha)</Label>
+                  <Textarea
+                    placeholder="email1@exemplo.com&#10;email2@exemplo.com&#10;email3@exemplo.com"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    className="min-h-[200px] font-mono text-sm"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {emailInput.split("\n").filter((l) => l.trim()).length} emails
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Resultado da Validação</Label>
+                  <ScrollArea className="h-[200px] border rounded-md p-2 bg-muted/50">
+                    {emailValidationResults.length === 0 ? (
+                      <p className="text-sm text-muted-foreground text-center py-8">
+                        Os resultados aparecerão aqui
+                      </p>
+                    ) : (
+                      <div className="space-y-1">
+                        {emailValidationResults.slice(0, 100).map((result, i) => (
+                          <div
+                            key={i}
+                            className={`flex items-center gap-2 text-xs p-1 rounded ${
+                              result.isValid
+                                ? "bg-green-500/10 text-green-600"
+                                : "bg-red-500/10 text-red-600"
+                            }`}
+                          >
+                            {result.isValid ? (
+                              <CheckCircle className="w-3 h-3" />
+                            ) : (
+                              <XCircle className="w-3 h-3" />
+                            )}
+                            <span className="font-mono truncate flex-1">{result.email}</span>
+                            <span className="text-muted-foreground">{result.reason}</span>
+                          </div>
+                        ))}
+                        {emailValidationResults.length > 100 && (
+                          <p className="text-xs text-muted-foreground text-center py-2">
+                            Mostrando 100 de {emailValidationResults.length} resultados
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </ScrollArea>
+                </div>
+              </div>
+
+              {validatingEmails && (
+                <div className="space-y-2">
+                  <Progress value={validationProgress} className="h-2" />
+                  <p className="text-xs text-muted-foreground text-center">
+                    Validando emails... {validationProgress}%
+                  </p>
+                </div>
+              )}
+
+              {emailValidationSummary && (
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <Card className="bg-muted/50">
+                    <CardContent className="p-3 text-center">
+                      <p className="text-2xl font-bold">{emailValidationSummary.total}</p>
+                      <p className="text-xs text-muted-foreground">Total</p>
+                    </CardContent>
+                  </Card>
+                  <Card className="bg-green-500/10 border-green-500/30">
+                    <CardContent className="p-3 text-center">
+                      <p className="text-2xl font-bold text-green-600">{emailValidationSummary.valid}</p>
+                      <p className="text-xs text-muted-foreground">Válidos</p>
+                    </CardContent>
+                  </Card>
+                  <Card className="bg-red-500/10 border-red-500/30">
+                    <CardContent className="p-3 text-center">
+                      <p className="text-2xl font-bold text-red-600">{emailValidationSummary.invalid}</p>
+                      <p className="text-xs text-muted-foreground">Inválidos</p>
+                    </CardContent>
+                  </Card>
+                  <Card className="bg-yellow-500/10 border-yellow-500/30">
+                    <CardContent className="p-3 text-center">
+                      <p className="text-2xl font-bold text-yellow-600">{emailValidationSummary.disposable}</p>
+                      <p className="text-xs text-muted-foreground">Descartáveis</p>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  onClick={handleEmailValidation}
+                  disabled={validatingEmails || !emailInput.trim()}
+                  className="bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600"
+                >
+                  {validatingEmails ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <ShieldCheck className="w-4 h-4 mr-2" />
+                  )}
+                  Validar Emails
+                </Button>
+
+                {emailValidationResults.length > 0 && (
+                  <>
+                    <Button variant="outline" onClick={exportValidEmails}>
+                      <Download className="w-4 h-4 mr-1" />
+                      Exportar Válidos ({emailValidationSummary?.valid || 0})
+                    </Button>
+                    <Button variant="outline" onClick={exportInvalidEmails}>
+                      <Download className="w-4 h-4 mr-1" />
+                      Exportar Inválidos ({emailValidationSummary?.invalid || 0})
+                    </Button>
+                  </>
+                )}
+              </div>
+
+              <div className="p-4 bg-muted/50 rounded-lg space-y-2">
+                <h4 className="font-medium flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-yellow-500" />
+                  Verificações Realizadas
+                </h4>
+                <ul className="text-sm text-muted-foreground space-y-1">
+                  <li>✓ Formato do email (sintaxe válida)</li>
+                  <li>✓ Domínio válido (estrutura correta)</li>
+                  <li>✓ Registros MX (servidor de email configurado)</li>
+                  <li>✓ Detecção de emails descartáveis/temporários</li>
+                </ul>
               </div>
             </CardContent>
           </Card>
