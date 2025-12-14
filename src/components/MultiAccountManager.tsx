@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import AutomationLoginPanel from "@/components/AutomationLoginPanel";
 import {
   Trash2,
   CheckCircle,
@@ -34,6 +35,7 @@ import {
   AlertTriangle,
   Lock,
   Network,
+  Bot,
 } from "lucide-react";
 
 interface SocialAccount {
@@ -41,6 +43,7 @@ interface SocialAccount {
   account_name: string;
   account_id: string | null;
   access_token: string | null;
+  platform: string;
   is_active: boolean;
   is_verified: boolean;
   daily_limit: number;
@@ -371,6 +374,9 @@ export default function MultiAccountManager({
           <TabsTrigger value="accounts" className="flex items-center gap-2">
             {platformIcon} Contas ({accounts.length})
           </TabsTrigger>
+          <TabsTrigger value="automation" className="flex items-center gap-2">
+            <Bot className="w-4 h-4" /> Automação
+          </TabsTrigger>
           <TabsTrigger value="proxies" className="flex items-center gap-2">
             <Network className="w-4 h-4" /> Proxies/VPN
           </TabsTrigger>
@@ -544,6 +550,56 @@ export default function MultiAccountManager({
               </div>
             </ScrollArea>
           )}
+        </TabsContent>
+
+        {/* Automation Tab */}
+        <TabsContent value="automation" className="space-y-4 mt-4">
+          <div className="flex justify-between items-center mb-4">
+            <div>
+              <h3 className="font-display font-bold text-lg">Login via Navegador</h3>
+              <p className="text-sm text-muted-foreground">
+                Faça login nas suas contas usando automação de navegador com fingerprint único
+              </p>
+            </div>
+          </div>
+
+          {accounts.length === 0 ? (
+            <Card className="glass text-center py-12 border-2 border-dashed">
+              <Bot className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+              <p className="text-muted-foreground mb-4">Adicione contas primeiro para usar automação</p>
+              <Button variant="outline" onClick={() => setShowAddDialog(true)}>
+                <Plus className="w-4 h-4 mr-2" /> Adicionar Conta
+              </Button>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {accounts.map((account) => (
+                <AutomationLoginPanel
+                  key={account.id}
+                  account={account}
+                  onUpdate={fetchAccounts}
+                  platformIcon={platformIcon}
+                  platformColor={platformColor}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Automation Tips */}
+          <Card className="glass bg-muted/30">
+            <CardContent className="p-4">
+              <h4 className="font-medium flex items-center gap-2 mb-3">
+                <AlertTriangle className="w-4 h-4 text-yellow-500" /> Dicas de Automação
+              </h4>
+              <ul className="text-sm text-muted-foreground space-y-2">
+                <li>• Cada conta gera um fingerprint único de navegador</li>
+                <li>• Configure proxies antes de fazer login para maior segurança</li>
+                <li>• Mantenha sessões ativas para evitar re-login constante</li>
+                <li>• Use intervalos aleatórios entre ações para parecer humano</li>
+                <li>• Monitore alertas de segurança das plataformas</li>
+              </ul>
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="proxies" className="space-y-4 mt-4">
