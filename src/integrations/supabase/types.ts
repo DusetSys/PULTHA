@@ -947,6 +947,83 @@ export type Database = {
         }
         Relationships: []
       }
+      proxy_alert_configs: {
+        Row: {
+          alert_on_high_latency: boolean | null
+          alert_on_offline: boolean | null
+          created_at: string
+          email_alerts: boolean | null
+          enabled: boolean | null
+          id: string
+          latency_threshold_ms: number | null
+          notification_alerts: boolean | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          alert_on_high_latency?: boolean | null
+          alert_on_offline?: boolean | null
+          created_at?: string
+          email_alerts?: boolean | null
+          enabled?: boolean | null
+          id?: string
+          latency_threshold_ms?: number | null
+          notification_alerts?: boolean | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          alert_on_high_latency?: boolean | null
+          alert_on_offline?: boolean | null
+          created_at?: string
+          email_alerts?: boolean | null
+          enabled?: boolean | null
+          id?: string
+          latency_threshold_ms?: number | null
+          notification_alerts?: boolean | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      proxy_health_history: {
+        Row: {
+          checked_at: string
+          id: string
+          is_healthy: boolean
+          latency_ms: number | null
+          proxy_id: string
+          success_rate: number | null
+          user_id: string
+        }
+        Insert: {
+          checked_at?: string
+          id?: string
+          is_healthy?: boolean
+          latency_ms?: number | null
+          proxy_id: string
+          success_rate?: number | null
+          user_id: string
+        }
+        Update: {
+          checked_at?: string
+          id?: string
+          is_healthy?: boolean
+          latency_ms?: number | null
+          proxy_id?: string
+          success_rate?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "proxy_health_history_proxy_id_fkey"
+            columns: ["proxy_id"]
+            isOneToOne: false
+            referencedRelation: "proxy_pool"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       proxy_pool: {
         Row: {
           assigned_accounts: number | null
@@ -1016,6 +1093,39 @@ export type Database = {
           updated_at?: string
           user_id?: string
           username?: string | null
+        }
+        Relationships: []
+      }
+      proxy_rotation_configs: {
+        Row: {
+          created_at: string
+          enabled: boolean | null
+          id: string
+          interval_minutes: number | null
+          last_rotation_at: string | null
+          next_rotation_at: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean | null
+          id?: string
+          interval_minutes?: number | null
+          last_rotation_at?: string | null
+          next_rotation_at?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean | null
+          id?: string
+          interval_minutes?: number | null
+          last_rotation_at?: string | null
+          next_rotation_at?: string | null
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }
