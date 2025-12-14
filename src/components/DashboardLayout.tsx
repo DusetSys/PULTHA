@@ -129,6 +129,7 @@ const platformCategories = [
 // User nav items - operational tools only
 const navItems = [
   { id: "dashboard", name: "Dashboard", icon: Home, path: "/dashboard" },
+  { id: "user-preferences", name: "Preferências", icon: Settings, path: "/user-preferences" },
   { id: "monitor", name: "Monitor", icon: Activity, path: "/monitor", highlight: true },
   { id: "notifications", name: "Notificações", icon: Bell, path: "/notifications" },
   { id: "accounts", name: "Contas Unificadas", icon: Smartphone, path: "/accounts", highlight: true },
@@ -145,7 +146,6 @@ const navItems = [
   { id: "keyword-monitor", name: "Monitoramento", icon: Globe, path: "/keyword-monitor" },
   { id: "analytics", name: "Analytics", icon: BarChart3, path: "/analytics" },
   { id: "my-referrals", name: "Meus Convites", icon: Link2, path: "/my-referrals" },
-  { id: "user-preferences", name: "Preferências", icon: Settings, path: "/user-preferences" },
   { id: "credits", name: "Créditos", icon: Wallet, path: "/credits" },
   { id: "plans", name: "Planos", icon: CreditCard, path: "/plans" },
 ];
