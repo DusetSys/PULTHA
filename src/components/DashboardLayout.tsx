@@ -185,6 +185,17 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                     <Package className="w-5 h-5" />
                     <span className="font-medium">Gerenciar Planos</span>
                   </button>
+                  <button
+                    onClick={() => navigate("/admin/finance")}
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
+                      location.pathname === "/admin/finance"
+                        ? "bg-gradient-to-r from-whatsapp to-telegram text-foreground shadow-neon"
+                        : "hover:bg-muted text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <CreditCard className="w-5 h-5" />
+                    <span className="font-medium">Financeiro</span>
+                  </button>
                 </>
               )}
             </div>
