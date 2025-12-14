@@ -53,3 +53,6 @@ verify_jwt = false
 
 [functions.browser-automation]
 verify_jwt = false
+
+[functions.message-queue]
+verify_jwt = false
