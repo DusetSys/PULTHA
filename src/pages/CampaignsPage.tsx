@@ -726,6 +726,37 @@ export default function CampaignsPage() {
                               </Button>
                             )}
                           </div>
+                          
+                          {/* Preview for uploaded file */}
+                          {mediaFile && (
+                            <div className="mt-3 rounded-lg overflow-hidden border bg-muted/30">
+                              {mediaType === "image" && (
+                                <img 
+                                  src={URL.createObjectURL(mediaFile)} 
+                                  alt="Preview" 
+                                  className="w-full h-40 object-contain"
+                                />
+                              )}
+                              {mediaType === "video" && (
+                                <video 
+                                  src={URL.createObjectURL(mediaFile)} 
+                                  controls
+                                  className="w-full h-40 object-contain"
+                                />
+                              )}
+                              {mediaType === "document" && (
+                                <div className="p-4 flex items-center gap-3">
+                                  <File className="w-8 h-8 text-muted-foreground" />
+                                  <div>
+                                    <p className="text-sm font-medium truncate">{mediaFile.name}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                      {(mediaFile.size / 1024 / 1024).toFixed(2)} MB
+                                    </p>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         {/* OR divider */}
@@ -747,6 +778,42 @@ export default function CampaignsPage() {
                             }}
                             disabled={!!mediaFile}
                           />
+                          
+                          {/* Preview for URL */}
+                          {mediaUrl && !mediaFile && (
+                            <div className="mt-3 rounded-lg overflow-hidden border bg-muted/30">
+                              {mediaType === "image" && (
+                                <img 
+                                  src={mediaUrl} 
+                                  alt="Preview" 
+                                  className="w-full h-40 object-contain"
+                                  onError={(e) => {
+                                    (e.target as HTMLImageElement).style.display = 'none';
+                                  }}
+                                />
+                              )}
+                              {mediaType === "video" && (
+                                <video 
+                                  src={mediaUrl} 
+                                  controls
+                                  className="w-full h-40 object-contain"
+                                />
+                              )}
+                              {mediaType === "document" && (
+                                <div className="p-4 flex items-center gap-3">
+                                  <File className="w-8 h-8 text-muted-foreground" />
+                                  <a 
+                                    href={mediaUrl} 
+                                    target="_blank" 
+                                    rel="noopener noreferrer"
+                                    className="text-sm text-primary hover:underline truncate"
+                                  >
+                                    {mediaUrl}
+                                  </a>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     )}
