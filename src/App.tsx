@@ -46,6 +46,9 @@ import CapCutAccountsPage from "./pages/CapCutAccountsPage";
 import PinterestAccountsPage from "./pages/PinterestAccountsPage";
 import SnapchatAccountsPage from "./pages/SnapchatAccountsPage";
 import WeChatAccountsPage from "./pages/WeChatAccountsPage";
+import RedditAccountsPage from "./pages/RedditAccountsPage";
+import TwitchAccountsPage from "./pages/TwitchAccountsPage";
+import SpotifyAccountsPage from "./pages/SpotifyAccountsPage";
 import ProxyManagerPage from "./pages/ProxyManagerPage";
 import AutomationMonitorPage from "./pages/AutomationMonitorPage";
 import UnifiedScrapingPage from "./pages/UnifiedScrapingPage";
@@ -327,6 +330,9 @@ function AppRoutes() {
       <Route path="/platform/pinterest" element={<ProtectedRoute><PinterestAccountsPage /></ProtectedRoute>} />
       <Route path="/platform/snapchat" element={<ProtectedRoute><SnapchatAccountsPage /></ProtectedRoute>} />
       <Route path="/platform/wechat" element={<ProtectedRoute><WeChatAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/reddit" element={<ProtectedRoute><RedditAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/twitch" element={<ProtectedRoute><TwitchAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/spotify" element={<ProtectedRoute><SpotifyAccountsPage /></ProtectedRoute>} />
       <Route path="/proxies" element={<ProtectedRoute><ProxyManagerPage /></ProtectedRoute>} />
       <Route path="/monitor" element={<ProtectedRoute><AutomationMonitorPage /></ProtectedRoute>} />
       <Route path="/scraping-central" element={<ProtectedRoute><UnifiedScrapingPage /></ProtectedRoute>} />

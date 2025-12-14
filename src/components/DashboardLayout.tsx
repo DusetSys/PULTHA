@@ -34,6 +34,13 @@ import {
   ChevronDown,
   UserCheck,
   Link2,
+  Phone,
+  Ghost,
+  Image,
+  MessageSquare,
+  Tv,
+  Music,
+  Disc,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 import NotificationsPopover from "@/components/NotificationsPopover";
@@ -53,21 +60,24 @@ interface DashboardLayoutProps {
 }
 
 const platforms = [
-  { id: "whatsapp", name: "WhatsApp", icon: MessageCircle, color: "whatsapp", bgClass: "bg-whatsapp" },
+  { id: "whatsapp", name: "WhatsApp", icon: Phone, color: "whatsapp", bgClass: "bg-whatsapp" },
   { id: "telegram", name: "Telegram", icon: Send, color: "telegram", bgClass: "bg-telegram" },
   { id: "instagram", name: "Instagram", icon: Instagram, color: "instagram-pink", bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange" },
   { id: "facebook", name: "Facebook", icon: Facebook, color: "facebook", bgClass: "bg-facebook" },
-  { id: "messenger", name: "Messenger", icon: MessageCircle, color: "facebook", bgClass: "bg-facebook" },
+  { id: "messenger", name: "Messenger", icon: MessageCircle, color: "facebook", bgClass: "bg-blue-500" },
   { id: "twitter", name: "X (Twitter)", icon: Twitter, color: "foreground", bgClass: "bg-foreground/10" },
-  { id: "threads", name: "Threads", icon: MessageCircle, color: "foreground", bgClass: "bg-foreground/10" },
+  { id: "threads", name: "Threads", icon: MessageSquare, color: "foreground", bgClass: "bg-foreground/10" },
   { id: "youtube", name: "YouTube", icon: Youtube, color: "youtube", bgClass: "bg-youtube" },
   { id: "tiktok", name: "TikTok", icon: Music2, color: "tiktok", bgClass: "bg-tiktok" },
-  { id: "discord", name: "Discord", icon: MessageCircle, color: "discord", bgClass: "bg-discord" },
-  { id: "viber", name: "Viber", icon: MessageCircle, color: "viber", bgClass: "bg-viber" },
+  { id: "discord", name: "Discord", icon: Disc, color: "discord", bgClass: "bg-discord" },
+  { id: "viber", name: "Viber", icon: Phone, color: "viber", bgClass: "bg-viber" },
   { id: "capcut", name: "CapCut", icon: Music2, color: "tiktok", bgClass: "bg-tiktok" },
-  { id: "pinterest", name: "Pinterest", icon: Instagram, color: "destructive", bgClass: "bg-destructive" },
-  { id: "snapchat", name: "Snapchat", icon: MessageCircle, color: "warning", bgClass: "bg-yellow-400" },
+  { id: "pinterest", name: "Pinterest", icon: Image, color: "destructive", bgClass: "bg-red-600" },
+  { id: "snapchat", name: "Snapchat", icon: Ghost, color: "warning", bgClass: "bg-yellow-400" },
   { id: "wechat", name: "WeChat", icon: MessageCircle, color: "whatsapp", bgClass: "bg-green-500" },
+  { id: "reddit", name: "Reddit", icon: MessageSquare, color: "orange", bgClass: "bg-orange-500" },
+  { id: "twitch", name: "Twitch", icon: Tv, color: "purple", bgClass: "bg-purple-500" },
+  { id: "spotify", name: "Spotify", icon: Music, color: "whatsapp", bgClass: "bg-green-500" },
 ];
 
 // User nav items - operational tools only
