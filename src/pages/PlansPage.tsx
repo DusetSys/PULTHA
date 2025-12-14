@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Check, Crown, Users, Send, MessageCircle, Calendar, Zap, Church, GraduationCap, Building2 } from 'lucide-react';
+import { Check, Crown, Users, Send, MessageCircle, Calendar, Zap, Building2 } from 'lucide-react';
 
 interface Plan {
   id: string;
@@ -39,9 +39,9 @@ interface Subscription {
 }
 
 const getPlanIcon = (planName: string) => {
-  if (planName.toLowerCase().includes('escola')) return <GraduationCap className="h-6 w-6" />;
-  if (planName.toLowerCase().includes('rede')) return <Building2 className="h-6 w-6" />;
-  if (planName.toLowerCase().includes('igreja')) return <Church className="h-6 w-6" />;
+  if (planName.toLowerCase().includes('enterprise')) return <Building2 className="h-6 w-6" />;
+  if (planName.toLowerCase().includes('business')) return <Crown className="h-6 w-6" />;
+  if (planName.toLowerCase().includes('pro')) return <Zap className="h-6 w-6" />;
   return <Zap className="h-6 w-6" />;
 };
 
@@ -155,7 +155,7 @@ export default function PlansPage() {
   return (
     <DashboardLayout
       title="Planos e Assinaturas"
-      description="Escolha o plano ideal para sua igreja ou escola"
+      description="Escolha o plano ideal para sua operação"
     >
       <div className="space-y-8">
         {/* Current Plan */}
@@ -303,7 +303,7 @@ export default function PlansPage() {
               Precisa de um plano personalizado?
             </h3>
             <p className="text-muted-foreground mb-4">
-              Entre em contato para criarmos um plano sob medida para sua rede de igrejas ou escolas.
+              Entre em contato para criarmos um plano sob medida para sua organização.
             </p>
             <Button variant="outline" onClick={() => window.open('mailto:contato@badaro.system')}>
               Falar com nossa equipe
