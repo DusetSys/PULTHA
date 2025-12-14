@@ -111,10 +111,11 @@ const COUNTRIES = [
 ];
 
 const PROVIDERS = [
-  { value: "brightdata", name: "BrightData", color: "text-blue-500" },
-  { value: "oxylabs", name: "Oxylabs", color: "text-green-500" },
-  { value: "smartproxy", name: "SmartProxy", color: "text-purple-500" },
-  { value: "custom", name: "Personalizado", color: "text-orange-500" },
+  { value: "webshare", name: "Webshare.io", color: "text-cyan-500", description: "10 proxies grátis" },
+  { value: "brightdata", name: "BrightData", color: "text-blue-500", description: "Premium datacenter" },
+  { value: "oxylabs", name: "Oxylabs", color: "text-green-500", description: "Residencial premium" },
+  { value: "smartproxy", name: "SmartProxy", color: "text-purple-500", description: "Residencial/DC" },
+  { value: "custom", name: "Personalizado", color: "text-orange-500", description: "API customizada" },
 ];
 
 const TEST_URLS = [
@@ -158,7 +159,7 @@ export default function ProxyManagerPage() {
   const [bulkProxies, setBulkProxies] = useState("");
 
   const [providerConfig, setProviderConfig] = useState({
-    provider: "brightdata",
+    provider: "webshare",
     apiKey: "",
     username: "",
     password: "",
@@ -1305,11 +1306,26 @@ proxy.example.com:3128"
                   </SelectTrigger>
                   <SelectContent>
                     {PROVIDERS.map(p => (
-                      <SelectItem key={p.value} value={p.value}>{p.name}</SelectItem>
+                      <SelectItem key={p.value} value={p.value}>
+                        <div className="flex items-center gap-2">
+                          <span className={p.color}>{p.name}</span>
+                          {p.description && <span className="text-xs text-muted-foreground">({p.description})</span>}
+                        </div>
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
+
+              {providerConfig.provider === "webshare" && (
+                <div className="space-y-4">
+                  <div className="p-3 bg-cyan-500/10 border border-cyan-500/30 rounded-lg">
+                    <p className="text-sm text-cyan-400">
+                      ✓ API Key já configurada! Clique em Importar para buscar seus proxies gratuitos do Webshare.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {providerConfig.provider === "brightdata" && (
                 <>
