@@ -947,6 +947,126 @@ export type Database = {
         }
         Relationships: []
       }
+      proxy_pool: {
+        Row: {
+          assigned_accounts: number | null
+          country_code: string | null
+          created_at: string
+          failed_requests: number | null
+          host: string
+          id: string
+          is_active: boolean | null
+          is_healthy: boolean | null
+          last_health_check: string | null
+          latency_ms: number | null
+          name: string
+          notes: string | null
+          password: string | null
+          port: number
+          provider: string | null
+          proxy_type: string
+          success_rate: number | null
+          total_requests: number | null
+          updated_at: string
+          user_id: string
+          username: string | null
+        }
+        Insert: {
+          assigned_accounts?: number | null
+          country_code?: string | null
+          created_at?: string
+          failed_requests?: number | null
+          host: string
+          id?: string
+          is_active?: boolean | null
+          is_healthy?: boolean | null
+          last_health_check?: string | null
+          latency_ms?: number | null
+          name: string
+          notes?: string | null
+          password?: string | null
+          port: number
+          provider?: string | null
+          proxy_type?: string
+          success_rate?: number | null
+          total_requests?: number | null
+          updated_at?: string
+          user_id: string
+          username?: string | null
+        }
+        Update: {
+          assigned_accounts?: number | null
+          country_code?: string | null
+          created_at?: string
+          failed_requests?: number | null
+          host?: string
+          id?: string
+          is_active?: boolean | null
+          is_healthy?: boolean | null
+          last_health_check?: string | null
+          latency_ms?: number | null
+          name?: string
+          notes?: string | null
+          password?: string | null
+          port?: number
+          provider?: string | null
+          proxy_type?: string
+          success_rate?: number | null
+          total_requests?: number | null
+          updated_at?: string
+          user_id?: string
+          username?: string | null
+        }
+        Relationships: []
+      }
+      proxy_rotation_logs: {
+        Row: {
+          account_id: string | null
+          action: string
+          created_at: string
+          id: string
+          old_proxy_id: string | null
+          proxy_id: string | null
+          reason: string | null
+          user_id: string
+        }
+        Insert: {
+          account_id?: string | null
+          action: string
+          created_at?: string
+          id?: string
+          old_proxy_id?: string | null
+          proxy_id?: string | null
+          reason?: string | null
+          user_id: string
+        }
+        Update: {
+          account_id?: string | null
+          action?: string
+          created_at?: string
+          id?: string
+          old_proxy_id?: string | null
+          proxy_id?: string | null
+          reason?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "proxy_rotation_logs_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "proxy_rotation_logs_proxy_id_fkey"
+            columns: ["proxy_id"]
+            isOneToOne: false
+            referencedRelation: "proxy_pool"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       scheduled_scrapes: {
         Row: {
           created_at: string

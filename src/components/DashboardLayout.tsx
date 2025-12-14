@@ -30,6 +30,7 @@ import {
   Wallet,
   CheckCircle,
   Smartphone,
+  Shield,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 import NotificationsPopover from "@/components/NotificationsPopover";
@@ -53,6 +54,7 @@ const platforms = [
 const navItems = [
   { id: "dashboard", name: "Dashboard", icon: Home, path: "/dashboard" },
   { id: "accounts", name: "Contas", icon: Smartphone, path: "/accounts", highlight: true },
+  { id: "proxies", name: "Proxies", icon: Shield, path: "/proxies", highlight: true },
   { id: "contacts", name: "Contatos", icon: Users, path: "/contacts" },
   { id: "validation", name: "Validar Números", icon: CheckCircle, path: "/validation", highlight: true },
   { id: "leads", name: "Leads & Opt-in", icon: UserPlus, path: "/leads" },
