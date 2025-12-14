@@ -57,6 +57,7 @@ const navItems = [
   { id: "scraping", name: "Telegram", icon: ScanSearch, path: "/scraping" },
   { id: "web-scraping", name: "Web & Redes", icon: Globe, path: "/web-scraping" },
   { id: "keyword-monitor", name: "Monitoramento", icon: Bot, path: "/keyword-monitor", highlight: true },
+  { id: "notifications", name: "Notificações", icon: ScanSearch, path: "/notifications", highlight: true },
   { id: "scraping-analytics", name: "Scraping Analytics", icon: BarChart3, path: "/scraping/analytics" },
   { id: "analytics", name: "Analytics", icon: BarChart3, path: "/analytics" },
   { id: "plans", name: "Planos", icon: CreditCard, path: "/plans" },
