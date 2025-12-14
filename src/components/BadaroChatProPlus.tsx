@@ -219,26 +219,23 @@ export default function BadaroChatProPlus({ onBack }: BadaroChatProPlusProps) {
       <div className="flex items-center justify-between p-4 border-b border-border bg-gradient-to-r from-purple-500/20 via-pink-500/20 to-orange-500/20">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-xl overflow-hidden relative">
-            <img src={badaroBear} alt="BADARO" className="w-full h-full object-cover rounded-full border-2 border-primary/30" />
-            <Sparkles className="w-4 h-4 text-purple-400 absolute -top-1 -right-1 animate-pulse" />
-          </div>
-          <div className="flex items-center gap-3">
             <img 
               src={badaroBear} 
               alt="BADARO" 
-              className="w-10 h-10 rounded-full object-cover border-2 border-primary/30"
+              className="w-full h-full object-cover rounded-xl border-2 border-primary/30"
             />
-            <div>
-              <h3 className="font-display font-bold text-lg text-foreground flex items-center gap-2">
-                BADARO IA
-                <span className="text-xs px-2 py-0.5 bg-gradient-to-r from-purple-500 via-pink-500 to-orange-500 rounded-full text-white font-bold">
-                  PRO+
-                </span>
-              </h3>
-              <p className="text-xs text-muted-foreground font-semibold">
-                Powered by MyHub AI • Recursos Avançados
-              </p>
-            </div>
+            <Sparkles className="w-4 h-4 text-purple-400 absolute -top-1 -right-1 animate-pulse" />
+          </div>
+          <div>
+            <h3 className="font-display font-bold text-lg text-foreground flex items-center gap-2">
+              BADARO IA
+              <span className="text-xs px-2 py-0.5 bg-gradient-to-r from-purple-500 via-pink-500 to-orange-500 rounded-full text-white font-bold">
+                PRO+
+              </span>
+            </h3>
+            <p className="text-xs text-muted-foreground font-semibold">
+              Powered by MyHub AI • Recursos Avançados
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-1">

@@ -9,6 +9,7 @@ import {
   Wand2, Image, Megaphone, Lightbulb, Trash2
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import badaroBear from "@/assets/badaro-bear.png";
 
 interface Message {
   role: "user" | "assistant";
@@ -184,9 +185,9 @@ export default function BadaroChat() {
     return (
       <button
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-r from-whatsapp via-telegram to-facebook flex items-center justify-center shadow-neon hover:scale-110 transition-all duration-300 animate-float group safe-area-bottom"
+        className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-r from-whatsapp via-telegram to-facebook flex items-center justify-center shadow-neon hover:scale-110 transition-all duration-300 animate-float group safe-area-bottom overflow-hidden"
       >
-        <Bot className="w-7 h-7 sm:w-8 sm:h-8 text-foreground group-hover:scale-110 transition-transform" />
+        <img src={badaroBear} alt="BADARO IA" className="w-10 h-10 sm:w-12 sm:h-12 object-cover rounded-full" />
         <span className="absolute -top-1 -right-1 w-4 h-4 bg-green-500 rounded-full animate-pulse" />
       </button>
     );
@@ -197,8 +198,8 @@ export default function BadaroChat() {
       {/* Header */}
       <div className="flex items-center justify-between p-4 border-b border-border bg-gradient-to-r from-whatsapp/10 via-telegram/10 to-facebook/10">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-r from-whatsapp via-telegram to-facebook flex items-center justify-center relative">
-            <Bot className="w-6 h-6 text-foreground" />
+          <div className="w-12 h-12 rounded-xl overflow-hidden relative">
+            <img src={badaroBear} alt="BADARO IA" className="w-full h-full object-cover" />
             <Sparkles className="w-4 h-4 text-yellow-400 absolute -top-1 -right-1 animate-pulse" />
           </div>
           <div>
