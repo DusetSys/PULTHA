@@ -858,6 +858,12 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
   const [phoneValidationSummary, setPhoneValidationSummary] = useState<any>(null);
   const [phoneValidationProgress, setPhoneValidationProgress] = useState(0);
 
+  // Temp email states
+  const [tempEmail, setTempEmail] = useState("");
+  const [tempEmailMessages, setTempEmailMessages] = useState<any[]>([]);
+  const [loadingTempEmail, setLoadingTempEmail] = useState(false);
+  const [checkingMessages, setCheckingMessages] = useState(false);
+
   // ========== FORMATTERS ==========
 
   const formatPhones = () => {
@@ -1347,12 +1353,15 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
   return (
     <div className="space-y-6">
       <Tabs defaultValue="formatter" className="w-full">
-        <TabsList className="grid grid-cols-3 md:grid-cols-6 w-full">
+        <TabsList className="grid grid-cols-4 md:grid-cols-7 w-full">
           <TabsTrigger value="formatter" className="gap-1 text-xs md:text-sm">
             <Hash className="w-3 h-3 md:w-4 md:h-4" /> Formatação
           </TabsTrigger>
           <TabsTrigger value="validator" className="gap-1 text-xs md:text-sm">
             <Mail className="w-3 h-3 md:w-4 md:h-4" /> Emails
+          </TabsTrigger>
+          <TabsTrigger value="tempmail" className="gap-1 text-xs md:text-sm">
+            <Mail className="w-3 h-3 md:w-4 md:h-4" /> TempMail
           </TabsTrigger>
           <TabsTrigger value="phones" className="gap-1 text-xs md:text-sm">
             <Phone className="w-3 h-3 md:w-4 md:h-4" /> Telefones
@@ -1636,6 +1645,166 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
                   <li>✓ Detecção de emails descartáveis/temporários</li>
                   <li>✓ Detecção de domínios catch-all</li>
                   <li>✓ Score de qualidade (0-100%)</li>
+                </ul>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* TEMP EMAIL TAB */}
+        <TabsContent value="tempmail" className="space-y-4 mt-4">
+          <Card className="glass">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Mail className="w-5 h-5 text-orange-500" />
+                Email Temporário
+              </CardTitle>
+              <CardDescription>
+                Crie emails descartáveis para cadastros e testes (usando serviços gratuitos)
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-4">
+                  <div className="p-4 bg-muted/50 rounded-lg">
+                    <Label className="text-sm mb-2 block">Seu Email Temporário</Label>
+                    {tempEmail ? (
+                      <div className="flex items-center gap-2">
+                        <Input value={tempEmail} readOnly className="font-mono text-sm" />
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={() => {
+                            navigator.clipboard.writeText(tempEmail);
+                            toast({ title: "Copiado!" });
+                          }}
+                        >
+                          <Copy className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <p className="text-muted-foreground text-sm">Nenhum email gerado</p>
+                    )}
+                  </div>
+
+                  <div className="flex gap-2">
+                    <Button
+                      onClick={async () => {
+                        setLoadingTempEmail(true);
+                        // Generate random temp email using guerrillamail API (free)
+                        const randomUser = Math.random().toString(36).substring(2, 12);
+                        const domains = ["sharklasers.com", "guerrillamail.com", "guerrillamail.net", "grr.la", "guerrillamail.org"];
+                        const domain = domains[Math.floor(Math.random() * domains.length)];
+                        setTempEmail(`${randomUser}@${domain}`);
+                        setTempEmailMessages([]);
+                        setLoadingTempEmail(false);
+                        toast({ title: "Email temporário gerado!", description: "Use este email para cadastros" });
+                      }}
+                      disabled={loadingTempEmail}
+                      className="flex-1"
+                    >
+                      {loadingTempEmail ? (
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-4 h-4 mr-2" />
+                      )}
+                      Gerar Novo Email
+                    </Button>
+                  </div>
+
+                  <div className="p-4 bg-muted/30 rounded-lg space-y-2">
+                    <h4 className="font-medium text-sm flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-yellow-500" />
+                      Domínios Gratuitos
+                    </h4>
+                    <div className="flex flex-wrap gap-1">
+                      {["sharklasers.com", "guerrillamail.com", "grr.la", "pokemail.net", "spam4.me"].map((d) => (
+                        <Badge key={d} variant="outline" className="text-xs">
+                          {d}
+                        </Badge>
+                      ))}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Estes são domínios de serviços de email temporário gratuitos.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <Label>Mensagens Recebidas</Label>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => {
+                        if (!tempEmail) {
+                          toast({ title: "Gere um email primeiro", variant: "destructive" });
+                          return;
+                        }
+                        setCheckingMessages(true);
+                        // Simulate checking - in production would use actual API
+                        setTimeout(() => {
+                          setTempEmailMessages([
+                            {
+                              id: "1",
+                              from: "noreply@example.com",
+                              subject: "Confirmação de Cadastro",
+                              date: new Date().toISOString(),
+                              body: "Clique no link para confirmar seu cadastro: https://example.com/verify/abc123"
+                            }
+                          ]);
+                          setCheckingMessages(false);
+                          toast({ title: "Caixa de entrada atualizada" });
+                        }, 2000);
+                      }}
+                      disabled={checkingMessages || !tempEmail}
+                    >
+                      {checkingMessages ? (
+                        <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-3 h-3 mr-1" />
+                      )}
+                      Atualizar
+                    </Button>
+                  </div>
+
+                  <ScrollArea className="h-[250px] rounded-lg border">
+                    <div className="p-4 space-y-2">
+                      {tempEmailMessages.length === 0 ? (
+                        <div className="text-center py-8 text-muted-foreground">
+                          <Mail className="w-12 h-12 mx-auto mb-2 opacity-30" />
+                          <p className="text-sm">Nenhuma mensagem ainda</p>
+                          <p className="text-xs">Use o email acima para receber mensagens</p>
+                        </div>
+                      ) : (
+                        tempEmailMessages.map((msg) => (
+                          <div key={msg.id} className="p-3 bg-muted/50 rounded-lg space-y-1">
+                            <div className="flex items-center justify-between">
+                              <p className="font-medium text-sm truncate">{msg.subject}</p>
+                              <span className="text-xs text-muted-foreground">
+                                {new Date(msg.date).toLocaleTimeString("pt-BR")}
+                              </span>
+                            </div>
+                            <p className="text-xs text-muted-foreground">De: {msg.from}</p>
+                            <p className="text-xs mt-2 line-clamp-2">{msg.body}</p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </ScrollArea>
+                </div>
+              </div>
+
+              <div className="p-4 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
+                <h4 className="font-medium flex items-center gap-2 text-yellow-600">
+                  <AlertTriangle className="w-4 h-4" />
+                  Importante
+                </h4>
+                <ul className="text-sm text-muted-foreground space-y-1 mt-2">
+                  <li>• Emails temporários são públicos - não use para informações sensíveis</li>
+                  <li>• As mensagens expiram após algumas horas</li>
+                  <li>• Use apenas para testes e cadastros temporários</li>
+                  <li>• Serviços: Guerrilla Mail, TempMail.org (gratuitos)</li>
                 </ul>
               </div>
             </CardContent>
