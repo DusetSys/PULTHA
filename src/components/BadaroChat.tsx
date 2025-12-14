@@ -184,16 +184,16 @@ export default function BadaroChat() {
     return (
       <button
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-6 right-6 z-50 w-16 h-16 rounded-full bg-gradient-to-r from-whatsapp via-telegram to-facebook flex items-center justify-center shadow-neon hover:scale-110 transition-all duration-300 animate-float group"
+        className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-r from-whatsapp via-telegram to-facebook flex items-center justify-center shadow-neon hover:scale-110 transition-all duration-300 animate-float group safe-area-bottom"
       >
-        <Bot className="w-8 h-8 text-foreground group-hover:scale-110 transition-transform" />
+        <Bot className="w-7 h-7 sm:w-8 sm:h-8 text-foreground group-hover:scale-110 transition-transform" />
         <span className="absolute -top-1 -right-1 w-4 h-4 bg-green-500 rounded-full animate-pulse" />
       </button>
     );
   }
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 w-[420px] max-w-[calc(100vw-48px)] h-[650px] max-h-[calc(100vh-100px)] glass rounded-2xl flex flex-col overflow-hidden shadow-2xl border border-primary/30">
+    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-[calc(100vw-32px)] sm:w-[420px] max-w-[420px] h-[calc(100vh-120px)] sm:h-[650px] max-h-[650px] glass rounded-2xl flex flex-col overflow-hidden shadow-2xl border border-primary/30 safe-area-bottom">
       {/* Header */}
       <div className="flex items-center justify-between p-4 border-b border-border bg-gradient-to-r from-whatsapp/10 via-telegram/10 to-facebook/10">
         <div className="flex items-center gap-3">
