@@ -24,6 +24,8 @@ import {
   Home,
   ScanSearch,
   UserPlus,
+  CreditCard,
+  Package,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 import NotificationsPopover from "@/components/NotificationsPopover";
@@ -53,6 +55,7 @@ const navItems = [
   { id: "retries", name: "Retries", icon: Zap, path: "/retries" },
   { id: "scraping", name: "Raspagem", icon: ScanSearch, path: "/scraping" },
   { id: "analytics", name: "Analytics", icon: BarChart3, path: "/analytics" },
+  { id: "plans", name: "Planos", icon: CreditCard, path: "/plans" },
   { id: "settings", name: "Configurações", icon: Settings, path: "/settings" },
 ];
 
@@ -159,17 +162,30 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                 );
               })}
               {isAdmin && (
-                <button
-                  onClick={() => navigate("/admin")}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
-                    location.pathname === "/admin"
-                      ? "bg-gradient-to-r from-whatsapp to-telegram text-foreground shadow-neon"
-                      : "hover:bg-muted text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Users className="w-5 h-5" />
-                  <span className="font-medium">Admin</span>
-                </button>
+                <>
+                  <button
+                    onClick={() => navigate("/admin")}
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
+                      location.pathname === "/admin"
+                        ? "bg-gradient-to-r from-whatsapp to-telegram text-foreground shadow-neon"
+                        : "hover:bg-muted text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Users className="w-5 h-5" />
+                    <span className="font-medium">Admin</span>
+                  </button>
+                  <button
+                    onClick={() => navigate("/admin/plans")}
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
+                      location.pathname === "/admin/plans"
+                        ? "bg-gradient-to-r from-whatsapp to-telegram text-foreground shadow-neon"
+                        : "hover:bg-muted text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Package className="w-5 h-5" />
+                    <span className="font-medium">Gerenciar Planos</span>
+                  </button>
+                </>
               )}
             </div>
           </div>
