@@ -544,6 +544,104 @@ export type Database = {
         }
         Relationships: []
       }
+      payments: {
+        Row: {
+          amount: number
+          created_at: string | null
+          currency: string | null
+          id: string
+          paid_at: string | null
+          payment_method: string | null
+          payment_reference: string | null
+          status: string | null
+          subscription_id: string | null
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string | null
+          currency?: string | null
+          id?: string
+          paid_at?: string | null
+          payment_method?: string | null
+          payment_reference?: string | null
+          status?: string | null
+          subscription_id?: string | null
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string | null
+          currency?: string | null
+          id?: string
+          paid_at?: string | null
+          payment_method?: string | null
+          payment_reference?: string | null
+          status?: string | null
+          subscription_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payments_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plans: {
+        Row: {
+          created_at: string | null
+          description: string | null
+          features: Json | null
+          id: string
+          is_active: boolean | null
+          max_campaigns_per_month: number | null
+          max_contacts: number | null
+          max_lists: number | null
+          max_messages_per_day: number | null
+          name: string
+          price_monthly: number
+          price_yearly: number | null
+          sort_order: number | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          description?: string | null
+          features?: Json | null
+          id?: string
+          is_active?: boolean | null
+          max_campaigns_per_month?: number | null
+          max_contacts?: number | null
+          max_lists?: number | null
+          max_messages_per_day?: number | null
+          name: string
+          price_monthly?: number
+          price_yearly?: number | null
+          sort_order?: number | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          description?: string | null
+          features?: Json | null
+          id?: string
+          is_active?: boolean | null
+          max_campaigns_per_month?: number | null
+          max_contacts?: number | null
+          max_lists?: number | null
+          max_messages_per_day?: number | null
+          name?: string
+          price_monthly?: number
+          price_yearly?: number | null
+          sort_order?: number | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string | null
@@ -669,6 +767,56 @@ export type Database = {
           },
         ]
       }
+      subscriptions: {
+        Row: {
+          auto_renew: boolean | null
+          created_at: string | null
+          ends_at: string | null
+          id: string
+          payment_method: string | null
+          payment_reference: string | null
+          plan_id: string | null
+          starts_at: string | null
+          status: string | null
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          auto_renew?: boolean | null
+          created_at?: string | null
+          ends_at?: string | null
+          id?: string
+          payment_method?: string | null
+          payment_reference?: string | null
+          plan_id?: string | null
+          starts_at?: string | null
+          status?: string | null
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          auto_renew?: boolean | null
+          created_at?: string | null
+          ends_at?: string | null
+          id?: string
+          payment_method?: string | null
+          payment_reference?: string | null
+          plan_id?: string | null
+          starts_at?: string | null
+          status?: string | null
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       system_configs: {
         Row: {
           description: string | null
@@ -693,6 +841,42 @@ export type Database = {
           updated_at?: string | null
           updated_by?: string | null
           value?: string | null
+        }
+        Relationships: []
+      }
+      usage_tracking: {
+        Row: {
+          campaigns_count: number | null
+          contacts_count: number | null
+          created_at: string | null
+          id: string
+          lists_count: number | null
+          messages_sent: number | null
+          month_year: string
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          campaigns_count?: number | null
+          contacts_count?: number | null
+          created_at?: string | null
+          id?: string
+          lists_count?: number | null
+          messages_sent?: number | null
+          month_year: string
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          campaigns_count?: number | null
+          contacts_count?: number | null
+          created_at?: string | null
+          id?: string
+          lists_count?: number | null
+          messages_sent?: number | null
+          month_year?: string
+          updated_at?: string | null
+          user_id?: string
         }
         Relationships: []
       }
