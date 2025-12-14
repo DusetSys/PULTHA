@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
   Bot, Key, Save, Trash2, Plus, Eye, EyeOff, Loader2, 
-  CheckCircle2, XCircle, Sparkles, Settings, Shield
+  CheckCircle2, XCircle, Sparkles, Settings, Shield, Zap
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
@@ -125,6 +125,7 @@ export default function BadaroAISettingsPage() {
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState<string | null>(null);
+  const [isValidating, setIsValidating] = useState<string | null>(null);
   const [showPasswords, setShowPasswords] = useState<Record<string, boolean>>({});
   const [formData, setFormData] = useState<Record<string, Record<string, string>>>({});
   const [activeTab, setActiveTab] = useState("myhub");
@@ -167,8 +168,96 @@ export default function BadaroAISettingsPage() {
     }
   };
 
+  const validateApiKey = async (serviceName: string): Promise<boolean> => {
+    const serviceFormData = formData[serviceName] || {};
+    const apiKey = serviceFormData.api_key;
+    
+    if (!apiKey || serviceName === 'myhub') {
+      return true; // Skip validation for myhub or empty keys
+    }
+
+    setIsValidating(serviceName);
+    try {
+      let isValid = false;
+      
+      switch (serviceName) {
+        case 'openai':
+          const openaiResp = await fetch('https://api.openai.com/v1/models', {
+            headers: { 'Authorization': `Bearer ${apiKey}` }
+          });
+          isValid = openaiResp.ok;
+          break;
+          
+        case 'anthropic':
+          // Anthropic doesn't have a simple validation endpoint, so we try a minimal request
+          const anthropicResp = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {
+              'x-api-key': apiKey,
+              'Content-Type': 'application/json',
+              'anthropic-version': '2023-06-01'
+            },
+            body: JSON.stringify({
+              model: 'claude-3-haiku-20240307',
+              max_tokens: 1,
+              messages: [{ role: 'user', content: 'hi' }]
+            })
+          });
+          isValid = anthropicResp.ok || anthropicResp.status === 400; // 400 means key is valid but request malformed
+          break;
+          
+        case 'gemini':
+          const geminiResp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
+          isValid = geminiResp.ok;
+          break;
+          
+        case 'perplexity':
+          const perplexityResp = await fetch('https://api.perplexity.ai/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${apiKey}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              model: 'sonar',
+              messages: [{ role: 'user', content: 'hi' }]
+            })
+          });
+          isValid = perplexityResp.ok;
+          break;
+          
+        default:
+          isValid = true; // Skip validation for other services
+      }
+
+      if (!isValid) {
+        toast({
+          title: "Chave inválida",
+          description: "A API key informada não é válida. Verifique e tente novamente.",
+          variant: "destructive"
+        });
+      }
+      
+      return isValid;
+    } catch (error) {
+      console.error("Validation error:", error);
+      toast({
+        title: "Erro de validação",
+        description: "Não foi possível validar a API key. Verifique sua conexão.",
+        variant: "destructive"
+      });
+      return false;
+    } finally {
+      setIsValidating(null);
+    }
+  };
+
   const saveCredentials = async (serviceName: string) => {
     if (!user) return;
+
+    // Validate API key first
+    const isValid = await validateApiKey(serviceName);
+    if (!isValid) return;
 
     setIsSaving(serviceName);
     try {
@@ -453,20 +542,30 @@ export default function BadaroAISettingsPage() {
                     </div>
                   )}
 
-                  {/* Action Buttons */}
+                   {/* Action Buttons */}
                   <div className="flex gap-2 pt-4">
                     <Button
                       onClick={() => saveCredentials(service.name)}
-                      disabled={isSaving === service.name}
+                      disabled={isSaving === service.name || isValidating === service.name}
                       className="flex-1"
                     >
-                      {isSaving === service.name ? (
+                      {isSaving === service.name || isValidating === service.name ? (
                         <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                       ) : (
                         <Save className="w-4 h-4 mr-2" />
                       )}
-                      Salvar Credenciais
+                      {isValidating === service.name ? "Validando..." : "Salvar Credenciais"}
                     </Button>
+                    {service.name !== 'myhub' && formData[service.name]?.api_key && (
+                      <Button
+                        variant="outline"
+                        onClick={() => validateApiKey(service.name)}
+                        disabled={isValidating === service.name}
+                        title="Testar conexão"
+                      >
+                        <Zap className="w-4 h-4" />
+                      </Button>
+                    )}
                     {hasCredentials(service.name) && (
                       <Button
                         variant="destructive"

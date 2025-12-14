@@ -402,8 +402,15 @@ serve(async (req) => {
       });
     }
 
+    // Add provider info to headers
+    const providerName = usingCustomProvider ? providerConfig.provider : "lovable";
+    
     return new Response(response.body, {
-      headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
+      headers: { 
+        ...corsHeaders, 
+        "Content-Type": "text/event-stream",
+        "X-AI-Provider": providerName
+      },
     });
   } catch (error) {
     console.error("[BADARO] Error:", error);
