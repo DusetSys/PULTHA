@@ -32,9 +32,9 @@ import {
   Send,
   Calendar,
   FileText,
-  AlertTriangle,
 } from "lucide-react";
-import { validateContactsForCampaign, validatePhoneNumber } from "@/lib/phoneValidation";
+import { validateContactsForCampaign } from "@/lib/phoneValidation";
+import CampaignLogs from "@/components/CampaignLogs";
 
 interface Campaign {
   id: string;
@@ -625,6 +625,7 @@ export default function CampaignsPage() {
                           </div>
                         </div>
                       )}
+                      <CampaignLogs campaignId={campaign.id} campaignStatus={campaign.status} />
                     </div>
                     <div className="flex gap-2">
                       {(campaign.status === "draft" || campaign.status === "scheduled" || campaign.status === "paused") && !sendingCampaignId ? (
