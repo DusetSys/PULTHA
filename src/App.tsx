@@ -43,6 +43,9 @@ import MessengerAccountsPage from "./pages/MessengerAccountsPage";
 import ThreadsAccountsPage from "./pages/ThreadsAccountsPage";
 import ViberAccountsPage from "./pages/ViberAccountsPage";
 import CapCutAccountsPage from "./pages/CapCutAccountsPage";
+import PinterestAccountsPage from "./pages/PinterestAccountsPage";
+import SnapchatAccountsPage from "./pages/SnapchatAccountsPage";
+import WeChatAccountsPage from "./pages/WeChatAccountsPage";
 import ProxyManagerPage from "./pages/ProxyManagerPage";
 import AutomationMonitorPage from "./pages/AutomationMonitorPage";
 import UnifiedScrapingPage from "./pages/UnifiedScrapingPage";
@@ -321,6 +324,9 @@ function AppRoutes() {
       <Route path="/platform/threads" element={<ProtectedRoute><ThreadsAccountsPage /></ProtectedRoute>} />
       <Route path="/platform/viber" element={<ProtectedRoute><ViberAccountsPage /></ProtectedRoute>} />
       <Route path="/platform/capcut" element={<ProtectedRoute><CapCutAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/pinterest" element={<ProtectedRoute><PinterestAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/snapchat" element={<ProtectedRoute><SnapchatAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/wechat" element={<ProtectedRoute><WeChatAccountsPage /></ProtectedRoute>} />
       <Route path="/proxies" element={<ProtectedRoute><ProxyManagerPage /></ProtectedRoute>} />
       <Route path="/monitor" element={<ProtectedRoute><AutomationMonitorPage /></ProtectedRoute>} />
       <Route path="/scraping-central" element={<ProtectedRoute><UnifiedScrapingPage /></ProtectedRoute>} />

@@ -65,6 +65,9 @@ const platforms = [
   { id: "discord", name: "Discord", icon: MessageCircle, color: "discord", bgClass: "bg-discord" },
   { id: "viber", name: "Viber", icon: MessageCircle, color: "viber", bgClass: "bg-viber" },
   { id: "capcut", name: "CapCut", icon: Music2, color: "tiktok", bgClass: "bg-tiktok" },
+  { id: "pinterest", name: "Pinterest", icon: Instagram, color: "destructive", bgClass: "bg-destructive" },
+  { id: "snapchat", name: "Snapchat", icon: MessageCircle, color: "warning", bgClass: "bg-yellow-400" },
+  { id: "wechat", name: "WeChat", icon: MessageCircle, color: "whatsapp", bgClass: "bg-green-500" },
 ];
 
 // User nav items - operational tools only
