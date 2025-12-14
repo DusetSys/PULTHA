@@ -52,25 +52,22 @@ const platforms = [
   { id: "tiktok", name: "TikTok", icon: Music2, color: "tiktok", bgClass: "bg-tiktok" },
 ];
 
+// Organized nav items - removed duplicates and grouped similar functions
 const navItems = [
   { id: "dashboard", name: "Dashboard", icon: Home, path: "/dashboard" },
   { id: "monitor", name: "Monitor", icon: Activity, path: "/monitor", highlight: true },
-  { id: "accounts", name: "Contas", icon: Smartphone, path: "/accounts", highlight: true },
-  { id: "proxies", name: "Proxies", icon: Shield, path: "/proxies", highlight: true },
+  { id: "accounts", name: "Contas Unificadas", icon: Smartphone, path: "/accounts", highlight: true },
+  { id: "proxies", name: "Proxies", icon: Shield, path: "/proxies" },
   { id: "contacts", name: "Contatos", icon: Users, path: "/contacts" },
-  { id: "validation", name: "Validar Números", icon: CheckCircle, path: "/validation", highlight: true },
+  { id: "validation", name: "Validação", icon: CheckCircle, path: "/validation" },
   { id: "leads", name: "Leads & Opt-in", icon: UserPlus, path: "/leads" },
-  { id: "lists", name: "Grupos/Listas", icon: Database, path: "/lists" },
+  { id: "lists", name: "Listas", icon: Database, path: "/lists" },
   { id: "campaigns", name: "Campanhas", icon: Rocket, path: "/campaigns" },
   { id: "retries", name: "Retries", icon: Zap, path: "/retries" },
-  { id: "credits", name: "Meus Créditos", icon: Wallet, path: "/credits" },
-  { id: "recharge", name: "Recarga", icon: CreditCard, path: "/recharge", highlight: true },
-  { id: "scraping", name: "Telegram", icon: ScanSearch, path: "/scraping" },
-  { id: "web-scraping", name: "Web & Redes", icon: Globe, path: "/web-scraping" },
-  { id: "keyword-monitor", name: "Monitoramento", icon: Bot, path: "/keyword-monitor" },
-  { id: "notifications", name: "Notificações", icon: ScanSearch, path: "/notifications" },
-  { id: "scraping-analytics", name: "Scraping Analytics", icon: BarChart3, path: "/scraping/analytics" },
+  { id: "scraping", name: "Scraping", icon: ScanSearch, path: "/scraping", highlight: true },
+  { id: "keyword-monitor", name: "Monitoramento", icon: Globe, path: "/keyword-monitor" },
   { id: "analytics", name: "Analytics", icon: BarChart3, path: "/analytics" },
+  { id: "credits", name: "Créditos", icon: Wallet, path: "/credits" },
   { id: "plans", name: "Planos", icon: CreditCard, path: "/plans" },
   { id: "settings", name: "Configurações", icon: Settings, path: "/settings" },
 ];
