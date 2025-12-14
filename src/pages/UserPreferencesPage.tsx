@@ -95,7 +95,7 @@ const defaultNotificationPrefs: NotificationPreferences = {
 
 const defaultAIPrefs: AIPreferences = {
   ai_version: 'pro',
-  selected_voice: 'nPczCjzI2devNBz1zQrb',
+  selected_voice: 'ThT5KcBeYPX3keUQqHPh', // Dorothy (PT-BR)
   stt_language: 'pt',
 };
 
