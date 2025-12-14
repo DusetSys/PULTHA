@@ -68,3 +68,6 @@ verify_jwt = false
 
 [functions.scheduled-cleanup]
 verify_jwt = false
+
+[functions.notify-new-signup]
+verify_jwt = false

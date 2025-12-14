@@ -38,6 +38,11 @@ import TelegramAccountsPage from "./pages/TelegramAccountsPage";
 import TwitterAccountsPage from "./pages/TwitterAccountsPage";
 import YouTubeAccountsPage from "./pages/YouTubeAccountsPage";
 import TikTokAccountsPage from "./pages/TikTokAccountsPage";
+import DiscordAccountsPage from "./pages/DiscordAccountsPage";
+import MessengerAccountsPage from "./pages/MessengerAccountsPage";
+import ThreadsAccountsPage from "./pages/ThreadsAccountsPage";
+import ViberAccountsPage from "./pages/ViberAccountsPage";
+import CapCutAccountsPage from "./pages/CapCutAccountsPage";
 import ProxyManagerPage from "./pages/ProxyManagerPage";
 import AutomationMonitorPage from "./pages/AutomationMonitorPage";
 import UnifiedScrapingPage from "./pages/UnifiedScrapingPage";
@@ -311,6 +316,11 @@ function AppRoutes() {
       <Route path="/platform/twitter" element={<ProtectedRoute><TwitterAccountsPage /></ProtectedRoute>} />
       <Route path="/platform/youtube" element={<ProtectedRoute><YouTubeAccountsPage /></ProtectedRoute>} />
       <Route path="/platform/tiktok" element={<ProtectedRoute><TikTokAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/discord" element={<ProtectedRoute><DiscordAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/messenger" element={<ProtectedRoute><MessengerAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/threads" element={<ProtectedRoute><ThreadsAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/viber" element={<ProtectedRoute><ViberAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/capcut" element={<ProtectedRoute><CapCutAccountsPage /></ProtectedRoute>} />
       <Route path="/proxies" element={<ProtectedRoute><ProxyManagerPage /></ProtectedRoute>} />
       <Route path="/monitor" element={<ProtectedRoute><AutomationMonitorPage /></ProtectedRoute>} />
       <Route path="/scraping-central" element={<ProtectedRoute><UnifiedScrapingPage /></ProtectedRoute>} />

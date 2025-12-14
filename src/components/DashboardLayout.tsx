@@ -57,9 +57,14 @@ const platforms = [
   { id: "telegram", name: "Telegram", icon: Send, color: "telegram", bgClass: "bg-telegram" },
   { id: "instagram", name: "Instagram", icon: Instagram, color: "instagram-pink", bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange" },
   { id: "facebook", name: "Facebook", icon: Facebook, color: "facebook", bgClass: "bg-facebook" },
+  { id: "messenger", name: "Messenger", icon: MessageCircle, color: "facebook", bgClass: "bg-facebook" },
   { id: "twitter", name: "X (Twitter)", icon: Twitter, color: "foreground", bgClass: "bg-foreground/10" },
+  { id: "threads", name: "Threads", icon: MessageCircle, color: "foreground", bgClass: "bg-foreground/10" },
   { id: "youtube", name: "YouTube", icon: Youtube, color: "youtube", bgClass: "bg-youtube" },
   { id: "tiktok", name: "TikTok", icon: Music2, color: "tiktok", bgClass: "bg-tiktok" },
+  { id: "discord", name: "Discord", icon: MessageCircle, color: "discord", bgClass: "bg-discord" },
+  { id: "viber", name: "Viber", icon: MessageCircle, color: "viber", bgClass: "bg-viber" },
+  { id: "capcut", name: "CapCut", icon: Music2, color: "tiktok", bgClass: "bg-tiktok" },
 ];
 
 // User nav items - operational tools only

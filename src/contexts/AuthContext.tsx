@@ -42,12 +42,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     );
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
       setSession(session);
       setUser(session?.user ?? null);
       
       if (session?.user) {
-        fetchUserProfile(session.user.id);
+        await fetchUserProfile(session.user.id);
       }
       setIsLoading(false);
     });
@@ -137,6 +137,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .select("user_code, is_approved")
           .eq("id", data.user.id)
           .maybeSingle();
+
+        // Notify admins if not first user
+        if (!isFirstUser) {
+          try {
+            await supabase.functions.invoke('notify-new-signup', {
+              body: { userCode: profile?.user_code, userId: data.user.id }
+            });
+          } catch (e) {
+            console.log("Failed to notify admins:", e);
+          }
+        }
 
         return { 
           error: null, 

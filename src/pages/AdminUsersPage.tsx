@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { 
   Users, Shield, ShieldOff, Trash2, Coins, UserPlus, 
-  Search, RefreshCw, Crown, Ban, CheckCircle, XCircle
+  Search, RefreshCw, Crown, Ban, CheckCircle, History
 } from "lucide-react";
 import {
   Table,
@@ -56,6 +56,7 @@ export default function AdminUsersPage() {
   const [showCreditDialog, setShowCreditDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showHistoryDialog, setShowHistoryDialog] = useState(false);
   const [newUserPassword, setNewUserPassword] = useState("");
   const [newUserRole, setNewUserRole] = useState<"admin" | "user">("user");
   
@@ -86,6 +87,23 @@ export default function AdminUsersPage() {
         balance: credits?.find((c) => c.user_id === profile.id)?.balance || 0,
       })) as UserData[];
     },
+  });
+
+  // Credit history query
+  const { data: creditHistory = [] } = useQuery({
+    queryKey: ["credit-history", selectedUser?.id],
+    queryFn: async () => {
+      if (!selectedUser) return [];
+      const { data, error } = await supabase
+        .from("credit_transactions")
+        .select("*")
+        .eq("user_id", selectedUser.id)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!selectedUser && showHistoryDialog,
   });
 
   const filteredUsers = users.filter(
@@ -359,6 +377,16 @@ export default function AdminUsersPage() {
                             variant="outline"
                             onClick={() => {
                               setSelectedUser(user);
+                              setShowHistoryDialog(true);
+                            }}
+                          >
+                            <History className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setSelectedUser(user);
                               setShowCreditDialog(true);
                             }}
                           >
@@ -519,6 +547,65 @@ export default function AdminUsersPage() {
                 disabled={newUserPassword.length < 6 || createUserMutation.isPending}
               >
                 Criar Usuário
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Credit History Dialog */}
+        <Dialog open={showHistoryDialog} onOpenChange={setShowHistoryDialog}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Histórico de Transações</DialogTitle>
+              <DialogDescription>
+                Transações do usuário {selectedUser?.user_code} - Saldo: R$ {Number(selectedUser?.balance || 0).toFixed(2)}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="max-h-96 overflow-y-auto">
+              {creditHistory.length === 0 ? (
+                <p className="text-center text-muted-foreground py-8">
+                  Nenhuma transação encontrada
+                </p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Data</TableHead>
+                      <TableHead>Tipo</TableHead>
+                      <TableHead>Valor</TableHead>
+                      <TableHead>Saldo Após</TableHead>
+                      <TableHead>Descrição</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {creditHistory.map((tx) => (
+                      <TableRow key={tx.id}>
+                        <TableCell className="text-sm">
+                          {new Date(tx.created_at).toLocaleString("pt-BR")}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={tx.type === "credit" ? "default" : "secondary"}>
+                            {tx.type === "credit" ? "Crédito" : "Débito"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className={tx.amount >= 0 ? "text-green-500" : "text-red-500"}>
+                          {tx.amount >= 0 ? "+" : ""}R$ {Number(tx.amount).toFixed(2)}
+                        </TableCell>
+                        <TableCell className="font-mono">
+                          R$ {Number(tx.balance_after).toFixed(2)}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground text-sm">
+                          {tx.description || "-"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowHistoryDialog(false)}>
+                Fechar
               </Button>
             </DialogFooter>
           </DialogContent>
