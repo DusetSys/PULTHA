@@ -57,6 +57,15 @@ Deno.serve(async (req: Request) => {
       case 'get_history':
         result = await getHistory(supabase, params.userId, params.limit);
         break;
+      case 'run_keyword_monitors':
+        result = await runKeywordMonitors(supabase);
+        break;
+      case 'run_all_scheduled':
+        // Run both scrapes and keyword monitors
+        const scrapeResults = await runScheduledScrapes(supabase);
+        const monitorResults = await runKeywordMonitors(supabase);
+        result = { scrapes: scrapeResults, monitors: monitorResults };
+        break;
       default:
         throw new Error(`Unknown action: ${action}`);
     }
@@ -348,4 +357,248 @@ async function getHistory(supabase: any, userId: string, limit = 50) {
 
   if (error) throw error;
   return data || [];
+}
+
+// ============= Keyword Monitor Functions =============
+
+async function runKeywordMonitors(supabase: any) {
+  const now = new Date();
+  
+  console.log('Running keyword monitor checks...');
+  
+  // Get all active monitors that are due for checking
+  const { data: monitors, error } = await supabase
+    .from('keyword_monitors')
+    .select('*')
+    .eq('is_active', true)
+    .or(`next_check_at.is.null,next_check_at.lte.${now.toISOString()}`);
+
+  if (error) {
+    console.error('Error fetching monitors:', error);
+    throw error;
+  }
+
+  console.log(`Found ${monitors?.length || 0} monitors to check`);
+  
+  const results = [];
+
+  for (const monitor of monitors || []) {
+    try {
+      const checkResult = await checkKeywordMonitor(supabase, monitor);
+      results.push({
+        monitorId: monitor.id,
+        keyword: monitor.keyword,
+        success: true,
+        ...checkResult
+      });
+    } catch (err) {
+      console.error(`Error checking monitor ${monitor.id}:`, err);
+      results.push({
+        monitorId: monitor.id,
+        keyword: monitor.keyword,
+        success: false,
+        error: err instanceof Error ? err.message : 'Unknown error'
+      });
+    }
+  }
+
+  return { checked: results.length, results };
+}
+
+async function checkKeywordMonitor(supabase: any, monitor: any) {
+  const platforms = monitor.platforms || ['all'];
+  let newMentions = 0;
+  
+  console.log(`Checking monitor: ${monitor.keyword} on platforms: ${platforms.join(', ')}`);
+
+  for (const platform of platforms) {
+    try {
+      const mentions = await searchPlatform(monitor.keyword, platform, monitor.location_city, monitor.location_country);
+      
+      for (const mention of mentions) {
+        // Check if mention already exists
+        const { data: existing } = await supabase
+          .from('keyword_mentions')
+          .select('id')
+          .eq('monitor_id', monitor.id)
+          .eq('url', mention.url)
+          .single();
+
+        if (!existing) {
+          await supabase.from('keyword_mentions').insert({
+            monitor_id: monitor.id,
+            user_id: monitor.user_id,
+            platform: mention.platform,
+            url: mention.url,
+            title: mention.title,
+            snippet: mention.snippet,
+            username: mention.username,
+            is_read: false
+          });
+          newMentions++;
+        }
+      }
+    } catch (err) {
+      console.error(`Error searching platform ${platform}:`, err);
+    }
+  }
+
+  // Calculate next check time
+  const nextCheck = calculateNextCheck(monitor.check_frequency);
+
+  // Update monitor
+  await supabase
+    .from('keyword_monitors')
+    .update({
+      last_checked_at: new Date().toISOString(),
+      next_check_at: nextCheck.toISOString(),
+      total_mentions: (monitor.total_mentions || 0) + newMentions
+    })
+    .eq('id', monitor.id);
+
+  // Create notification if new mentions found
+  if (newMentions > 0) {
+    await supabase.from('notifications').insert({
+      user_id: monitor.user_id,
+      type: 'keyword_mention',
+      title: `Novas menções: "${monitor.keyword}"`,
+      message: `Encontradas ${newMentions} novas menções para sua palavra-chave.`,
+      data: { monitorId: monitor.id, newMentions }
+    });
+  }
+
+  return { newMentions, nextCheck: nextCheck.toISOString() };
+}
+
+async function searchPlatform(keyword: string, platform: string, city?: string, country?: string): Promise<any[]> {
+  const mentions: any[] = [];
+  
+  // Build search query
+  let searchQuery = keyword;
+  if (city) searchQuery += ` ${city}`;
+  if (country) searchQuery += ` ${country}`;
+  
+  // Add platform-specific search modifiers
+  const platformSites: Record<string, string> = {
+    'facebook': 'site:facebook.com',
+    'instagram': 'site:instagram.com',
+    'twitter': 'site:twitter.com OR site:x.com',
+    'linkedin': 'site:linkedin.com',
+    'youtube': 'site:youtube.com',
+    'tiktok': 'site:tiktok.com',
+    'reddit': 'site:reddit.com'
+  };
+
+  if (platform !== 'all' && platformSites[platform]) {
+    searchQuery = `${platformSites[platform]} ${searchQuery}`;
+  }
+
+  try {
+    // Use DuckDuckGo API
+    const encodedQuery = encodeURIComponent(searchQuery);
+    const response = await fetch(
+      `https://api.duckduckgo.com/?q=${encodedQuery}&format=json&no_html=1&skip_disambig=1`
+    );
+    
+    if (!response.ok) {
+      console.warn(`DuckDuckGo search failed for: ${searchQuery}`);
+      return mentions;
+    }
+
+    const data = await response.json();
+    
+    // Process results
+    const results = [
+      ...(data.RelatedTopics || []).slice(0, 5),
+      ...(data.Results || []).slice(0, 5)
+    ];
+
+    for (const result of results) {
+      if (result.FirstURL && result.Text) {
+        mentions.push({
+          platform: detectPlatform(result.FirstURL) || platform,
+          url: result.FirstURL,
+          title: result.Text?.substring(0, 100) || '',
+          snippet: result.Text || '',
+          username: extractUsername(result.FirstURL)
+        });
+      }
+    }
+
+    // Also try HTML search for more results
+    const htmlResponse = await fetch(
+      `https://html.duckduckgo.com/html/?q=${encodedQuery}`,
+      {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; BADARO/1.0)'
+        }
+      }
+    );
+    
+    if (htmlResponse.ok) {
+      const html = await htmlResponse.text();
+      const linkMatches = html.match(/href="(https?:\/\/[^"]+)"/g) || [];
+      const titleMatches = html.match(/<a[^>]*class="result__a"[^>]*>([^<]+)<\/a>/g) || [];
+      
+      for (let i = 0; i < Math.min(linkMatches.length, 10); i++) {
+        const url = linkMatches[i]?.replace(/href="|"/g, '');
+        if (url && !url.includes('duckduckgo.com') && !mentions.find(m => m.url === url)) {
+          mentions.push({
+            platform: detectPlatform(url) || platform,
+            url,
+            title: titleMatches[i]?.replace(/<[^>]+>/g, '') || '',
+            snippet: '',
+            username: extractUsername(url)
+          });
+        }
+      }
+    }
+
+  } catch (err) {
+    console.error(`Search error for ${searchQuery}:`, err);
+  }
+
+  return mentions.slice(0, 20);
+}
+
+function detectPlatform(url: string): string | null {
+  if (url.includes('facebook.com')) return 'facebook';
+  if (url.includes('instagram.com')) return 'instagram';
+  if (url.includes('twitter.com') || url.includes('x.com')) return 'twitter';
+  if (url.includes('linkedin.com')) return 'linkedin';
+  if (url.includes('youtube.com')) return 'youtube';
+  if (url.includes('tiktok.com')) return 'tiktok';
+  if (url.includes('reddit.com')) return 'reddit';
+  if (url.includes('t.me') || url.includes('telegram')) return 'telegram';
+  return null;
+}
+
+function extractUsername(url: string): string | null {
+  try {
+    const urlObj = new URL(url);
+    const pathParts = urlObj.pathname.split('/').filter(Boolean);
+    if (pathParts.length > 0) {
+      return pathParts[0].replace('@', '');
+    }
+  } catch {
+    // ignore invalid URLs
+  }
+  return null;
+}
+
+function calculateNextCheck(frequency: string): Date {
+  const now = new Date();
+  
+  switch (frequency) {
+    case 'hourly':
+      return new Date(now.getTime() + 60 * 60 * 1000);
+    case 'every_6_hours':
+      return new Date(now.getTime() + 6 * 60 * 60 * 1000);
+    case 'daily':
+      return new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    case 'weekly':
+      return new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    default:
+      return new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  }
 }
