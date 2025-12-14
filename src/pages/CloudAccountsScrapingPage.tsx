@@ -49,6 +49,7 @@ import {
   Smartphone,
 } from "lucide-react";
 import AndroidAuthEnvironment from "@/components/AndroidAuthEnvironment";
+import CloudContactSync from "@/components/CloudContactSync";
 
 interface CloudAccount {
   id: string;
@@ -441,16 +442,19 @@ export default function CloudAccountsScrapingPage() {
           </Card>
         </div>
 
-        {/* Main Tabs */}
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-2 max-w-md">
-            <TabsTrigger value="google" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-500 data-[state=active]:via-red-500 data-[state=active]:to-yellow-500 data-[state=active]:text-white">
-              <Globe className="w-4 h-4 mr-2" /> Google
-            </TabsTrigger>
-            <TabsTrigger value="microsoft" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-cyan-500 data-[state=active]:text-white">
-              <Shield className="w-4 h-4 mr-2" /> Microsoft
-            </TabsTrigger>
-          </TabsList>
+        {/* Sync Section */}
+        <div className="grid lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2">
+            {/* Main Tabs */}
+            <Tabs value={activeTab} onValueChange={setActiveTab}>
+              <TabsList className="grid w-full grid-cols-2 max-w-md">
+                <TabsTrigger value="google" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-500 data-[state=active]:via-red-500 data-[state=active]:to-yellow-500 data-[state=active]:text-white">
+                  <Globe className="w-4 h-4 mr-2" /> Google
+                </TabsTrigger>
+                <TabsTrigger value="microsoft" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-cyan-500 data-[state=active]:text-white">
+                  <Shield className="w-4 h-4 mr-2" /> Microsoft
+                </TabsTrigger>
+              </TabsList>
 
           <TabsContent value="google" className="space-y-4 mt-4">
             <div className="grid lg:grid-cols-3 gap-6">
@@ -835,7 +839,14 @@ export default function CloudAccountsScrapingPage() {
               </Card>
             </div>
           </TabsContent>
-        </Tabs>
+            </Tabs>
+          </div>
+          
+          {/* Sync Sidebar */}
+          <div className="lg:col-span-1">
+            <CloudContactSync />
+          </div>
+        </div>
 
         {/* Results */}
         {scrapedContacts.length > 0 && (
