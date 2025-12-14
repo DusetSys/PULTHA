@@ -45,6 +45,7 @@ serve(async (req) => {
     const formData = await req.formData();
     const audioFile = formData.get("audio") as File | null;
     const audioBase64 = formData.get("audioBase64") as string | null;
+    const language = formData.get("language") as string | null;
     
     const ELEVENLABS_API_KEY = Deno.env.get('ELEVENLABS_API_KEY');
 
@@ -65,12 +66,21 @@ serve(async (req) => {
       throw new Error('No audio data provided');
     }
 
-    console.log(`Transcribing audio: ${audioBlob.size} bytes`);
+    // Map language codes to ElevenLabs format
+    const languageMap: Record<string, string> = {
+      'pt': 'por',
+      'en': 'eng',
+      'es': 'spa',
+      'fr': 'fra',
+    };
+    const languageCode = languageMap[language || 'pt'] || 'por';
+
+    console.log(`Transcribing audio: ${audioBlob.size} bytes, language: ${languageCode}`);
 
     const apiFormData = new FormData();
     apiFormData.append("file", audioBlob, "audio.webm");
     apiFormData.append("model_id", "scribe_v1");
-    apiFormData.append("language_code", "por"); // Portuguese
+    apiFormData.append("language_code", languageCode);
 
     const response = await fetch("https://api.elevenlabs.io/v1/speech-to-text", {
       method: "POST",
