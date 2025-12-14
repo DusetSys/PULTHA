@@ -49,6 +49,9 @@ import WeChatAccountsPage from "./pages/WeChatAccountsPage";
 import RedditAccountsPage from "./pages/RedditAccountsPage";
 import TwitchAccountsPage from "./pages/TwitchAccountsPage";
 import SpotifyAccountsPage from "./pages/SpotifyAccountsPage";
+import LinkedInAccountsPage from "./pages/LinkedInAccountsPage";
+import TumblrAccountsPage from "./pages/TumblrAccountsPage";
+import QuoraAccountsPage from "./pages/QuoraAccountsPage";
 import ProxyManagerPage from "./pages/ProxyManagerPage";
 import AutomationMonitorPage from "./pages/AutomationMonitorPage";
 import UnifiedScrapingPage from "./pages/UnifiedScrapingPage";
@@ -333,6 +336,9 @@ function AppRoutes() {
       <Route path="/platform/reddit" element={<ProtectedRoute><RedditAccountsPage /></ProtectedRoute>} />
       <Route path="/platform/twitch" element={<ProtectedRoute><TwitchAccountsPage /></ProtectedRoute>} />
       <Route path="/platform/spotify" element={<ProtectedRoute><SpotifyAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/linkedin" element={<ProtectedRoute><LinkedInAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/tumblr" element={<ProtectedRoute><TumblrAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/quora" element={<ProtectedRoute><QuoraAccountsPage /></ProtectedRoute>} />
       <Route path="/proxies" element={<ProtectedRoute><ProxyManagerPage /></ProtectedRoute>} />
       <Route path="/monitor" element={<ProtectedRoute><AutomationMonitorPage /></ProtectedRoute>} />
       <Route path="/scraping-central" element={<ProtectedRoute><UnifiedScrapingPage /></ProtectedRoute>} />
