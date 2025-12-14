@@ -94,10 +94,12 @@ export default function DashboardLayout({ children, title, description }: Dashbo
   };
 
   const handlePlatformClick = (platformId: string) => {
-    toast({
-      title: `${platforms.find((p) => p.id === platformId)?.name} selecionado`,
-      description: "Funcionalidade em desenvolvimento",
-    });
+    if (platformId === "whatsapp") {
+      navigate("/accounts");
+    } else {
+      navigate(`/platform/${platformId}`);
+    }
+    setIsSidebarOpen(false);
   };
 
   return (

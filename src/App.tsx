@@ -31,6 +31,12 @@ import UserCreditsPage from "./pages/UserCreditsPage";
 import AdminPricingPage from "./pages/AdminPricingPage";
 import AdminPaymentMethodsPage from "./pages/AdminPaymentMethodsPage";
 import RechargeCreditsPage from "./pages/RechargeCreditsPage";
+import FacebookAccountsPage from "./pages/FacebookAccountsPage";
+import InstagramAccountsPage from "./pages/InstagramAccountsPage";
+import TelegramAccountsPage from "./pages/TelegramAccountsPage";
+import TwitterAccountsPage from "./pages/TwitterAccountsPage";
+import YouTubeAccountsPage from "./pages/YouTubeAccountsPage";
+import TikTokAccountsPage from "./pages/TikTokAccountsPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -273,6 +279,12 @@ function AppRoutes() {
         }
       />
       <Route path="/optin/:slug" element={<OptInFormPage />} />
+      <Route path="/platform/facebook" element={<ProtectedRoute><FacebookAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/instagram" element={<ProtectedRoute><InstagramAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/telegram" element={<ProtectedRoute><TelegramAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/twitter" element={<ProtectedRoute><TwitterAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/youtube" element={<ProtectedRoute><YouTubeAccountsPage /></ProtectedRoute>} />
+      <Route path="/platform/tiktok" element={<ProtectedRoute><TikTokAccountsPage /></ProtectedRoute>} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );
