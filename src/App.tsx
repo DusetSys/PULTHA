@@ -39,6 +39,7 @@ import TwitterAccountsPage from "./pages/TwitterAccountsPage";
 import YouTubeAccountsPage from "./pages/YouTubeAccountsPage";
 import TikTokAccountsPage from "./pages/TikTokAccountsPage";
 import ProxyManagerPage from "./pages/ProxyManagerPage";
+import AutomationMonitorPage from "./pages/AutomationMonitorPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -296,6 +297,7 @@ function AppRoutes() {
       <Route path="/platform/youtube" element={<ProtectedRoute><YouTubeAccountsPage /></ProtectedRoute>} />
       <Route path="/platform/tiktok" element={<ProtectedRoute><TikTokAccountsPage /></ProtectedRoute>} />
       <Route path="/proxies" element={<ProtectedRoute><ProxyManagerPage /></ProtectedRoute>} />
+      <Route path="/monitor" element={<ProtectedRoute><AutomationMonitorPage /></ProtectedRoute>} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );
