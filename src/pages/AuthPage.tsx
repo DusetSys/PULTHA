@@ -4,7 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Eye, EyeOff, Zap, Copy, Check, Link as LinkIcon, Clock, Crown, Sun, Moon } from "lucide-react";
+import { Eye, EyeOff, Zap, Copy, Check, Link as LinkIcon, Clock, Crown, Sun, Moon, Smartphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PWAInstallButton } from "@/components/PWAInstallButton";
 
@@ -336,6 +336,16 @@ export default function AuthPage() {
 
           {/* PWA Install Button for Mobile */}
           <PWAInstallButton />
+          
+          {/* Link to install page */}
+          <button
+            type="button"
+            onClick={() => navigate("/install")}
+            className="w-full mt-2 text-sm text-primary hover:underline font-bold flex items-center justify-center gap-2"
+          >
+            <Smartphone className="w-4 h-4" />
+            Como instalar no celular?
+          </button>
         </form>
 
         {!isLogin && !isFirstUser && (
