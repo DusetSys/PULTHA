@@ -7,7 +7,8 @@ import {
   Send, Sparkles, Loader2, Copy, Check, 
   MessageCircle, Palette, Code, FileText, TrendingUp,
   Wand2, Image, Megaphone, Lightbulb, Trash2,
-  Download, RefreshCw, Maximize2, Minimize2, History, Plus, Zap
+  Download, RefreshCw, Maximize2, Minimize2, History, Plus, Zap,
+  Volume2, VolumeX, Square
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
@@ -92,6 +93,9 @@ export default function BadaroChatInline() {
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [aiVersion, setAiVersion] = useState<"pro" | "proplus">("pro");
   const [currentProvider, setCurrentProvider] = useState<string | null>(null);
+  const [playingAudioIndex, setPlayingAudioIndex] = useState<number | null>(null);
+  const [isGeneratingAudio, setIsGeneratingAudio] = useState<number | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
@@ -389,6 +393,81 @@ export default function BadaroChatInline() {
     toast({ title: "Download iniciado", description: "Imagem sendo baixada..." });
   };
 
+  const playAudio = async (text: string, index: number) => {
+    // Stop current audio if playing
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+      if (playingAudioIndex === index) {
+        setPlayingAudioIndex(null);
+        return;
+      }
+    }
+
+    setIsGeneratingAudio(index);
+    
+    try {
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/elevenlabs-tts`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+        },
+        body: JSON.stringify({ 
+          text: text.substring(0, 3000), // Limit text
+          voiceId: 'nPczCjzI2devNBz1zQrb' // Brian voice
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Falha ao gerar áudio');
+      }
+
+      const data = await response.json();
+      
+      if (data.audioContent) {
+        const audioBlob = new Blob(
+          [Uint8Array.from(atob(data.audioContent), c => c.charCodeAt(0))],
+          { type: 'audio/mpeg' }
+        );
+        const audioUrl = URL.createObjectURL(audioBlob);
+        const audio = new Audio(audioUrl);
+        
+        audio.onended = () => {
+          setPlayingAudioIndex(null);
+          audioRef.current = null;
+        };
+        
+        audio.onerror = () => {
+          setPlayingAudioIndex(null);
+          audioRef.current = null;
+          toast({ title: "Erro", description: "Falha ao reproduzir áudio", variant: "destructive" });
+        };
+
+        audioRef.current = audio;
+        setPlayingAudioIndex(index);
+        await audio.play();
+      }
+    } catch (error) {
+      console.error('Audio generation error:', error);
+      toast({ 
+        title: "Erro", 
+        description: error instanceof Error ? error.message : "Falha ao gerar áudio", 
+        variant: "destructive" 
+      });
+    } finally {
+      setIsGeneratingAudio(null);
+    }
+  };
+
+  const stopAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+      setPlayingAudioIndex(null);
+    }
+  };
+
   const clearChat = () => {
     setMessages([]);
     setCurrentSessionId(null);
@@ -615,20 +694,44 @@ export default function BadaroChatInline() {
                     )}
                     
                     {msg.role === "assistant" && msg.content && !msg.image && (
-                      <button
-                        onClick={() => copyMessage(msg.content, i)}
-                        className="mt-2 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
-                      >
-                        {copiedIndex === i ? (
-                          <>
-                            <Check className="w-3 h-3 text-green-500" /> Copiado!
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3" /> Copiar
-                          </>
-                        )}
-                      </button>
+                      <div className="mt-2 flex items-center gap-3">
+                        <button
+                          onClick={() => copyMessage(msg.content, i)}
+                          className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
+                        >
+                          {copiedIndex === i ? (
+                            <>
+                              <Check className="w-3 h-3 text-green-500" /> Copiado!
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" /> Copiar
+                            </>
+                          )}
+                        </button>
+                        
+                        {/* Audio TTS Button */}
+                        <button
+                          onClick={() => playingAudioIndex === i ? stopAudio() : playAudio(msg.content, i)}
+                          disabled={isGeneratingAudio === i}
+                          className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors disabled:opacity-50"
+                          title={playingAudioIndex === i ? "Parar áudio" : "Ouvir resposta"}
+                        >
+                          {isGeneratingAudio === i ? (
+                            <>
+                              <Loader2 className="w-3 h-3 animate-spin" /> Gerando...
+                            </>
+                          ) : playingAudioIndex === i ? (
+                            <>
+                              <Square className="w-3 h-3 text-red-500" /> Parar
+                            </>
+                          ) : (
+                            <>
+                              <Volume2 className="w-3 h-3" /> Ouvir
+                            </>
+                          )}
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
