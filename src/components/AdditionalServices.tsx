@@ -1,0 +1,1557 @@
+import { useState, useMemo } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/hooks/use-toast";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Phone,
+  Mail,
+  Hash,
+  Copy,
+  Shuffle,
+  SortAsc,
+  Trash2,
+  Download,
+  Loader2,
+  Sparkles,
+  Globe,
+  User,
+  MapPin,
+  Building,
+  CreditCard,
+  Calendar,
+  Languages,
+  Wand2,
+  CheckCircle,
+  RefreshCw,
+  FileText,
+  Zap,
+} from "lucide-react";
+
+interface Props {
+  onDataProcessed?: (data: string[]) => void;
+}
+
+// Country data for fake generator
+const COUNTRIES = [
+  { code: "BR", name: "Brasil", phonePrefix: "+55", locale: "pt-BR" },
+  { code: "US", name: "Estados Unidos", phonePrefix: "+1", locale: "en-US" },
+  { code: "UK", name: "Reino Unido", phonePrefix: "+44", locale: "en-GB" },
+  { code: "DE", name: "Alemanha", phonePrefix: "+49", locale: "de-DE" },
+  { code: "FR", name: "França", phonePrefix: "+33", locale: "fr-FR" },
+  { code: "ES", name: "Espanha", phonePrefix: "+34", locale: "es-ES" },
+  { code: "IT", name: "Itália", phonePrefix: "+39", locale: "it-IT" },
+  { code: "PT", name: "Portugal", phonePrefix: "+351", locale: "pt-PT" },
+  { code: "JP", name: "Japão", phonePrefix: "+81", locale: "ja-JP" },
+  { code: "CN", name: "China", phonePrefix: "+86", locale: "zh-CN" },
+  { code: "IN", name: "Índia", phonePrefix: "+91", locale: "hi-IN" },
+  { code: "MX", name: "México", phonePrefix: "+52", locale: "es-MX" },
+  { code: "AR", name: "Argentina", phonePrefix: "+54", locale: "es-AR" },
+  { code: "CO", name: "Colômbia", phonePrefix: "+57", locale: "es-CO" },
+  { code: "CL", name: "Chile", phonePrefix: "+56", locale: "es-CL" },
+  { code: "RU", name: "Rússia", phonePrefix: "+7", locale: "ru-RU" },
+  { code: "KR", name: "Coreia do Sul", phonePrefix: "+82", locale: "ko-KR" },
+  { code: "AU", name: "Austrália", phonePrefix: "+61", locale: "en-AU" },
+  { code: "CA", name: "Canadá", phonePrefix: "+1", locale: "en-CA" },
+  { code: "ZA", name: "África do Sul", phonePrefix: "+27", locale: "en-ZA" },
+];
+
+const FIRST_NAMES: Record<string, string[]> = {
+  BR: [
+    "João",
+    "Maria",
+    "Pedro",
+    "Ana",
+    "Carlos",
+    "Juliana",
+    "Lucas",
+    "Beatriz",
+    "Gabriel",
+    "Larissa",
+    "Rafael",
+    "Fernanda",
+    "Matheus",
+    "Amanda",
+    "Gustavo",
+    "Camila",
+  ],
+  US: [
+    "James",
+    "Mary",
+    "John",
+    "Patricia",
+    "Robert",
+    "Jennifer",
+    "Michael",
+    "Linda",
+    "William",
+    "Elizabeth",
+    "David",
+    "Barbara",
+    "Richard",
+    "Susan",
+    "Joseph",
+    "Jessica",
+  ],
+  UK: [
+    "Oliver",
+    "Olivia",
+    "George",
+    "Amelia",
+    "Harry",
+    "Isla",
+    "Jack",
+    "Ava",
+    "Charlie",
+    "Emily",
+    "Thomas",
+    "Sophia",
+    "Oscar",
+    "Grace",
+    "William",
+    "Mia",
+  ],
+  DE: [
+    "Lukas",
+    "Marie",
+    "Leon",
+    "Sophie",
+    "Finn",
+    "Anna",
+    "Paul",
+    "Leonie",
+    "Felix",
+    "Lena",
+    "Noah",
+    "Mia",
+    "Ben",
+    "Emma",
+    "Tim",
+    "Hannah",
+  ],
+  FR: [
+    "Lucas",
+    "Emma",
+    "Gabriel",
+    "Jade",
+    "Louis",
+    "Louise",
+    "Raphaël",
+    "Alice",
+    "Arthur",
+    "Chloé",
+    "Hugo",
+    "Léa",
+    "Jules",
+    "Manon",
+    "Adam",
+    "Inès",
+  ],
+  ES: [
+    "Hugo",
+    "Lucía",
+    "Daniel",
+    "Sofía",
+    "Pablo",
+    "María",
+    "Alejandro",
+    "Paula",
+    "Álvaro",
+    "Daniela",
+    "Adrián",
+    "Alba",
+    "David",
+    "Sara",
+    "Carlos",
+    "Valeria",
+  ],
+  IT: [
+    "Francesco",
+    "Giulia",
+    "Alessandro",
+    "Sofia",
+    "Lorenzo",
+    "Aurora",
+    "Leonardo",
+    "Alice",
+    "Matteo",
+    "Emma",
+    "Andrea",
+    "Ginevra",
+    "Gabriele",
+    "Chiara",
+    "Tommaso",
+    "Anna",
+  ],
+  PT: [
+    "Miguel",
+    "Maria",
+    "João",
+    "Leonor",
+    "Rodrigo",
+    "Matilde",
+    "Martim",
+    "Beatriz",
+    "Afonso",
+    "Carolina",
+    "Tomás",
+    "Ana",
+    "Guilherme",
+    "Mariana",
+    "Santiago",
+    "Inês",
+  ],
+  JP: [
+    "Haruto",
+    "Himari",
+    "Yuto",
+    "Hina",
+    "Sota",
+    "Yui",
+    "Haruki",
+    "Aoi",
+    "Yuki",
+    "Akari",
+    "Hayato",
+    "Mei",
+    "Ren",
+    "Sakura",
+    "Riku",
+    "Koharu",
+  ],
+  CN: [
+    "Wei",
+    "Fang",
+    "Ming",
+    "Xiu",
+    "Jun",
+    "Lan",
+    "Tao",
+    "Mei",
+    "Cheng",
+    "Ying",
+    "Hong",
+    "Jing",
+    "Ping",
+    "Hui",
+    "Lei",
+    "Na",
+  ],
+  IN: [
+    "Aarav",
+    "Aanya",
+    "Vihaan",
+    "Saanvi",
+    "Aditya",
+    "Ishita",
+    "Arjun",
+    "Ananya",
+    "Vivaan",
+    "Diya",
+    "Reyansh",
+    "Myra",
+    "Krishna",
+    "Aadhya",
+    "Kabir",
+    "Kiara",
+  ],
+  MX: [
+    "Santiago",
+    "Sofía",
+    "Mateo",
+    "Valentina",
+    "Sebastián",
+    "Isabella",
+    "Leonardo",
+    "Camila",
+    "Diego",
+    "María",
+    "Emiliano",
+    "Regina",
+    "Miguel",
+    "Ximena",
+    "Daniel",
+    "Natalia",
+  ],
+  AR: [
+    "Benjamín",
+    "Valentina",
+    "Bautista",
+    "Emma",
+    "Mateo",
+    "Catalina",
+    "Santino",
+    "Mía",
+    "Thiago",
+    "Martina",
+    "Agustín",
+    "Delfina",
+    "Lautaro",
+    "Olivia",
+    "Juan",
+    "Josefina",
+  ],
+  CO: [
+    "Samuel",
+    "Valeria",
+    "Santiago",
+    "Gabriela",
+    "Matías",
+    "Sara",
+    "Nicolás",
+    "Isabella",
+    "Alejandro",
+    "María",
+    "Sebastián",
+    "Sofía",
+    "Juan",
+    "Luciana",
+    "Daniel",
+    "Mariana",
+  ],
+  CL: [
+    "Agustín",
+    "Sofía",
+    "Benjamín",
+    "Martina",
+    "Vicente",
+    "Florencia",
+    "Martín",
+    "Isidora",
+    "Matías",
+    "Valentina",
+    "Tomás",
+    "Catalina",
+    "Sebastián",
+    "Emilia",
+    "Joaquín",
+    "Antonella",
+  ],
+  RU: [
+    "Aleksandr",
+    "Anastasiya",
+    "Dmitri",
+    "Anna",
+    "Maxim",
+    "Mariya",
+    "Sergei",
+    "Ekaterina",
+    "Andrei",
+    "Elena",
+    "Ivan",
+    "Olga",
+    "Alexei",
+    "Natalia",
+    "Mikhail",
+    "Tatiana",
+  ],
+  KR: [
+    "Minjun",
+    "Seo-yeon",
+    "Seo-jun",
+    "Ha-yoon",
+    "Do-yoon",
+    "Seo-yoon",
+    "Ye-jun",
+    "Ji-yu",
+    "Si-woo",
+    "Ha-rin",
+    "Yu-jun",
+    "Yun-seo",
+    "Ji-ho",
+    "Ji-woo",
+    "Jun-seo",
+    "Chae-won",
+  ],
+  AU: [
+    "Oliver",
+    "Charlotte",
+    "William",
+    "Olivia",
+    "Jack",
+    "Amelia",
+    "Noah",
+    "Isla",
+    "Thomas",
+    "Ava",
+    "Leo",
+    "Mia",
+    "Henry",
+    "Grace",
+    "Charlie",
+    "Chloe",
+  ],
+  CA: [
+    "Liam",
+    "Emma",
+    "Noah",
+    "Olivia",
+    "Ethan",
+    "Ava",
+    "Lucas",
+    "Sophia",
+    "James",
+    "Isabella",
+    "Benjamin",
+    "Mia",
+    "Logan",
+    "Charlotte",
+    "Alexander",
+    "Amelia",
+  ],
+  ZA: [
+    "Junior",
+    "Enzokuhle",
+    "Liam",
+    "Rethabile",
+    "Lubanzi",
+    "Melokuhle",
+    "Amogelang",
+    "Omphile",
+    "Bandile",
+    "Amahle",
+    "Siyabonga",
+    "Minenhle",
+    "Thabo",
+    "Naledi",
+    "Themba",
+    "Lerato",
+  ],
+};
+
+const LAST_NAMES: Record<string, string[]> = {
+  BR: [
+    "Silva",
+    "Santos",
+    "Oliveira",
+    "Souza",
+    "Rodrigues",
+    "Ferreira",
+    "Alves",
+    "Pereira",
+    "Lima",
+    "Gomes",
+    "Costa",
+    "Ribeiro",
+    "Martins",
+    "Carvalho",
+    "Almeida",
+    "Lopes",
+  ],
+  US: [
+    "Smith",
+    "Johnson",
+    "Williams",
+    "Brown",
+    "Jones",
+    "Garcia",
+    "Miller",
+    "Davis",
+    "Rodriguez",
+    "Martinez",
+    "Hernandez",
+    "Lopez",
+    "Gonzalez",
+    "Wilson",
+    "Anderson",
+    "Thomas",
+  ],
+  UK: [
+    "Smith",
+    "Jones",
+    "Williams",
+    "Taylor",
+    "Brown",
+    "Davies",
+    "Evans",
+    "Wilson",
+    "Thomas",
+    "Johnson",
+    "Roberts",
+    "Robinson",
+    "Thompson",
+    "Wright",
+    "Walker",
+    "White",
+  ],
+  DE: [
+    "Müller",
+    "Schmidt",
+    "Schneider",
+    "Fischer",
+    "Weber",
+    "Meyer",
+    "Wagner",
+    "Becker",
+    "Schulz",
+    "Hoffmann",
+    "Schäfer",
+    "Koch",
+    "Bauer",
+    "Richter",
+    "Klein",
+    "Wolf",
+  ],
+  FR: [
+    "Martin",
+    "Bernard",
+    "Dubois",
+    "Thomas",
+    "Robert",
+    "Richard",
+    "Petit",
+    "Durand",
+    "Leroy",
+    "Moreau",
+    "Simon",
+    "Laurent",
+    "Lefebvre",
+    "Michel",
+    "Garcia",
+    "David",
+  ],
+  ES: [
+    "García",
+    "Rodríguez",
+    "Martínez",
+    "López",
+    "González",
+    "Hernández",
+    "Pérez",
+    "Sánchez",
+    "Ramírez",
+    "Torres",
+    "Flores",
+    "Rivera",
+    "Gómez",
+    "Díaz",
+    "Reyes",
+    "Cruz",
+  ],
+  IT: [
+    "Rossi",
+    "Russo",
+    "Ferrari",
+    "Esposito",
+    "Bianchi",
+    "Romano",
+    "Colombo",
+    "Ricci",
+    "Marino",
+    "Greco",
+    "Bruno",
+    "Gallo",
+    "Conti",
+    "De Luca",
+    "Mancini",
+    "Costa",
+  ],
+  PT: [
+    "Silva",
+    "Santos",
+    "Ferreira",
+    "Pereira",
+    "Oliveira",
+    "Costa",
+    "Rodrigues",
+    "Martins",
+    "Jesus",
+    "Sousa",
+    "Fernandes",
+    "Gonçalves",
+    "Gomes",
+    "Lopes",
+    "Marques",
+    "Alves",
+  ],
+  JP: [
+    "Sato",
+    "Suzuki",
+    "Takahashi",
+    "Tanaka",
+    "Watanabe",
+    "Ito",
+    "Yamamoto",
+    "Nakamura",
+    "Kobayashi",
+    "Kato",
+    "Yoshida",
+    "Yamada",
+    "Sasaki",
+    "Yamaguchi",
+    "Matsumoto",
+    "Inoue",
+  ],
+  CN: [
+    "Wang",
+    "Li",
+    "Zhang",
+    "Liu",
+    "Chen",
+    "Yang",
+    "Huang",
+    "Zhao",
+    "Wu",
+    "Zhou",
+    "Xu",
+    "Sun",
+    "Ma",
+    "Zhu",
+    "Hu",
+    "Guo",
+  ],
+  IN: [
+    "Sharma",
+    "Verma",
+    "Gupta",
+    "Singh",
+    "Kumar",
+    "Patel",
+    "Shah",
+    "Joshi",
+    "Reddy",
+    "Rao",
+    "Nair",
+    "Menon",
+    "Iyer",
+    "Pillai",
+    "Das",
+    "Roy",
+  ],
+  MX: [
+    "Hernández",
+    "García",
+    "Martínez",
+    "López",
+    "González",
+    "Rodríguez",
+    "Pérez",
+    "Sánchez",
+    "Ramírez",
+    "Cruz",
+    "Flores",
+    "Gómez",
+    "Morales",
+    "Vázquez",
+    "Reyes",
+    "Torres",
+  ],
+  AR: [
+    "González",
+    "Rodríguez",
+    "Gómez",
+    "Fernández",
+    "López",
+    "Díaz",
+    "Martínez",
+    "Pérez",
+    "García",
+    "Sánchez",
+    "Romero",
+    "Sosa",
+    "Torres",
+    "Álvarez",
+    "Ruiz",
+    "Ramírez",
+  ],
+  CO: [
+    "Rodríguez",
+    "González",
+    "Gómez",
+    "García",
+    "Martínez",
+    "López",
+    "Hernández",
+    "Sánchez",
+    "Pérez",
+    "Ramírez",
+    "Torres",
+    "Flores",
+    "Rivera",
+    "Díaz",
+    "Reyes",
+    "Cruz",
+  ],
+  CL: [
+    "González",
+    "Muñoz",
+    "Rojas",
+    "Díaz",
+    "Pérez",
+    "Soto",
+    "Contreras",
+    "Silva",
+    "Martínez",
+    "Sepúlveda",
+    "Morales",
+    "Rodríguez",
+    "López",
+    "Fuentes",
+    "Hernández",
+    "García",
+  ],
+  RU: [
+    "Ivanov",
+    "Smirnov",
+    "Kuznetsov",
+    "Popov",
+    "Sokolov",
+    "Lebedev",
+    "Kozlov",
+    "Novikov",
+    "Morozov",
+    "Petrov",
+    "Volkov",
+    "Soloviev",
+    "Vasiliev",
+    "Zaicev",
+    "Pavlov",
+    "Semionov",
+  ],
+  KR: [
+    "Kim",
+    "Lee",
+    "Park",
+    "Choi",
+    "Jung",
+    "Kang",
+    "Cho",
+    "Yoon",
+    "Jang",
+    "Lim",
+    "Han",
+    "Oh",
+    "Seo",
+    "Shin",
+    "Kwon",
+    "Hwang",
+  ],
+  AU: [
+    "Smith",
+    "Jones",
+    "Williams",
+    "Brown",
+    "Wilson",
+    "Taylor",
+    "Johnson",
+    "White",
+    "Martin",
+    "Anderson",
+    "Thompson",
+    "Nguyen",
+    "Thomas",
+    "Walker",
+    "Harris",
+    "Lee",
+  ],
+  CA: [
+    "Smith",
+    "Brown",
+    "Wilson",
+    "Thomson",
+    "Campbell",
+    "Anderson",
+    "MacDonald",
+    "Stewart",
+    "Taylor",
+    "Scott",
+    "Reid",
+    "Murray",
+    "Clark",
+    "Morrison",
+    "Young",
+    "Mitchell",
+  ],
+  ZA: [
+    "Nkosi",
+    "Dlamini",
+    "Ndlovu",
+    "Khumalo",
+    "Zulu",
+    "Mthembu",
+    "Cele",
+    "Mbeki",
+    "Mokoena",
+    "Molefe",
+    "Van der Merwe",
+    "Botha",
+    "Van Wyk",
+    "Pretorius",
+    "Jacobs",
+    "Malan",
+  ],
+};
+
+const DOMAINS = [
+  "gmail.com",
+  "yahoo.com",
+  "hotmail.com",
+  "outlook.com",
+  "icloud.com",
+  "proton.me",
+  "mail.com",
+];
+
+export default function AdditionalServices({ onDataProcessed }: Props) {
+  const { user } = useAuth();
+  const { toast } = useToast();
+
+  // Formatter states
+  const [inputData, setInputData] = useState("");
+  const [outputData, setOutputData] = useState("");
+  const [processing, setProcessing] = useState(false);
+
+  // Fake generator states
+  const [fakeCountry, setFakeCountry] = useState("BR");
+  const [fakeQuantity, setFakeQuantity] = useState(10);
+  const [fakeGeneratedData, setFakeGeneratedData] = useState<any[]>([]);
+  const [generatingFake, setGeneratingFake] = useState(false);
+
+  // Translator states
+  const [translateFrom, setTranslateFrom] = useState("auto");
+  const [translateTo, setTranslateTo] = useState("en");
+  const [translateInput, setTranslateInput] = useState("");
+  const [translateOutput, setTranslateOutput] = useState("");
+  const [translating, setTranslating] = useState(false);
+
+  // AI text enhancement states
+  const [aiInput, setAiInput] = useState("");
+  const [aiOutput, setAiOutput] = useState("");
+  const [aiProcessing, setAiProcessing] = useState(false);
+  const [aiAction, setAiAction] = useState("enhance");
+
+  // ========== FORMATTERS ==========
+
+  const formatPhones = () => {
+    const lines = inputData.split("\n").filter((l) => l.trim());
+    const formatted = lines.map((line) => {
+      // Remove all non-numeric characters except +
+      let phone = line.replace(/[^\d+]/g, "");
+      // Add + if missing and starts with country code
+      if (!phone.startsWith("+") && phone.length > 10) {
+        phone = "+" + phone;
+      }
+      return phone;
+    });
+    setOutputData(formatted.join("\n"));
+    toast({ title: "Telefones formatados!", description: `${formatted.length} números processados` });
+  };
+
+  const formatEmails = () => {
+    const lines = inputData.split("\n").filter((l) => l.trim());
+    const formatted = lines.map((line) => line.trim().toLowerCase());
+    // Filter valid emails
+    const valid = formatted.filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+    setOutputData(valid.join("\n"));
+    toast({ title: "Emails formatados!", description: `${valid.length} emails válidos` });
+  };
+
+  const removeDuplicates = () => {
+    const lines = inputData.split("\n").filter((l) => l.trim());
+    const unique = [...new Set(lines.map((l) => l.trim()))];
+    setOutputData(unique.join("\n"));
+    toast({
+      title: "Duplicatas removidas!",
+      description: `${lines.length - unique.length} duplicatas removidas de ${lines.length}`,
+    });
+  };
+
+  const sortAlphabetically = () => {
+    const lines = inputData.split("\n").filter((l) => l.trim());
+    const sorted = lines.map((l) => l.trim()).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    setOutputData(sorted.join("\n"));
+    toast({ title: "Ordenado alfabeticamente!" });
+  };
+
+  const shuffleData = () => {
+    const lines = inputData.split("\n").filter((l) => l.trim());
+    const shuffled = [...lines].sort(() => Math.random() - 0.5);
+    setOutputData(shuffled.join("\n"));
+    toast({ title: "Dados embaralhados!" });
+  };
+
+  const extractPhones = () => {
+    const phoneRegex = /(\+?\d{1,4}[\s.-]?)?(\(?\d{2,3}\)?[\s.-]?)(\d{4,5}[\s.-]?\d{4})/g;
+    const matches = inputData.match(phoneRegex) || [];
+    setOutputData(matches.join("\n"));
+    toast({ title: "Telefones extraídos!", description: `${matches.length} números encontrados` });
+  };
+
+  const extractEmails = () => {
+    const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+    const matches = inputData.match(emailRegex) || [];
+    setOutputData([...new Set(matches)].join("\n"));
+    toast({ title: "Emails extraídos!", description: `${matches.length} emails encontrados` });
+  };
+
+  const cleanData = () => {
+    const lines = inputData
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l && l.length > 2);
+    // Remove special characters but keep essential ones
+    const cleaned = lines.map((l) => l.replace(/[^\w\s@.+\-_]/g, "").trim());
+    setOutputData(cleaned.filter(Boolean).join("\n"));
+    toast({ title: "Dados limpos!" });
+  };
+
+  const toUpperCase = () => {
+    setOutputData(inputData.toUpperCase());
+  };
+
+  const toLowerCase = () => {
+    setOutputData(inputData.toLowerCase());
+  };
+
+  const toTitleCase = () => {
+    const result = inputData
+      .toLowerCase()
+      .split("\n")
+      .map((line) =>
+        line
+          .split(" ")
+          .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+          .join(" ")
+      )
+      .join("\n");
+    setOutputData(result);
+  };
+
+  // ========== FAKE DATA GENERATOR ==========
+
+  const generateFakeData = () => {
+    setGeneratingFake(true);
+
+    setTimeout(() => {
+      const country = COUNTRIES.find((c) => c.code === fakeCountry)!;
+      const firstNames = FIRST_NAMES[fakeCountry] || FIRST_NAMES.US;
+      const lastNames = LAST_NAMES[fakeCountry] || LAST_NAMES.US;
+
+      const data = Array.from({ length: fakeQuantity }, (_, i) => {
+        const firstName = firstNames[Math.floor(Math.random() * firstNames.length)];
+        const lastName = lastNames[Math.floor(Math.random() * lastNames.length)];
+        const domain = DOMAINS[Math.floor(Math.random() * DOMAINS.length)];
+
+        // Generate phone based on country
+        let phone = country.phonePrefix;
+        const phoneLength = fakeCountry === "BR" ? 11 : 10;
+        for (let j = 0; j < phoneLength; j++) {
+          phone += Math.floor(Math.random() * 10);
+        }
+
+        // Generate email
+        const emailVariants = [
+          `${firstName.toLowerCase()}.${lastName.toLowerCase()}@${domain}`,
+          `${firstName.toLowerCase()}${lastName.toLowerCase()}${Math.floor(Math.random() * 99)}@${domain}`,
+          `${firstName.toLowerCase()}_${lastName.toLowerCase()}@${domain}`,
+        ];
+        const email = emailVariants[Math.floor(Math.random() * emailVariants.length)]
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, ""); // Remove accents
+
+        // Generate username
+        const username = `@${firstName.toLowerCase()}${lastName.toLowerCase()}${Math.floor(Math.random() * 999)}`
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "");
+
+        // Generate birthdate
+        const year = 1960 + Math.floor(Math.random() * 45);
+        const month = String(1 + Math.floor(Math.random() * 12)).padStart(2, "0");
+        const day = String(1 + Math.floor(Math.random() * 28)).padStart(2, "0");
+        const birthdate = `${year}-${month}-${day}`;
+
+        // Generate address
+        const streetNumber = Math.floor(Math.random() * 9999) + 1;
+        const cityIndex = Math.floor(Math.random() * 10);
+
+        return {
+          id: i + 1,
+          firstName,
+          lastName,
+          fullName: `${firstName} ${lastName}`,
+          email,
+          phone,
+          username,
+          birthdate,
+          country: country.name,
+          streetNumber,
+        };
+      });
+
+      setFakeGeneratedData(data);
+      setGeneratingFake(false);
+      toast({ title: "Dados gerados!", description: `${fakeQuantity} registros criados` });
+    }, 500);
+  };
+
+  const exportFakeData = (format: "csv" | "json") => {
+    if (fakeGeneratedData.length === 0) return;
+
+    let content = "";
+    let filename = "";
+
+    if (format === "csv") {
+      const headers = ["Nome", "Email", "Telefone", "Username", "Data Nascimento", "País"];
+      const rows = fakeGeneratedData.map((d) =>
+        [d.fullName, d.email, d.phone, d.username, d.birthdate, d.country].join(",")
+      );
+      content = [headers.join(","), ...rows].join("\n");
+      filename = `fake_data_${fakeCountry}_${Date.now()}.csv`;
+    } else {
+      content = JSON.stringify(fakeGeneratedData, null, 2);
+      filename = `fake_data_${fakeCountry}_${Date.now()}.json`;
+    }
+
+    const blob = new Blob([content], { type: format === "csv" ? "text/csv" : "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // ========== AI TRANSLATOR ==========
+
+  const handleTranslate = async () => {
+    if (!translateInput.trim()) return;
+
+    setTranslating(true);
+    try {
+      const response = await supabase.functions.invoke("badaro-chat", {
+        body: {
+          messages: [
+            {
+              role: "user",
+              content: `Traduza o seguinte texto para ${
+                translateTo === "en"
+                  ? "inglês"
+                  : translateTo === "es"
+                  ? "espanhol"
+                  : translateTo === "pt"
+                  ? "português"
+                  : translateTo === "fr"
+                  ? "francês"
+                  : translateTo === "de"
+                  ? "alemão"
+                  : translateTo === "it"
+                  ? "italiano"
+                  : translateTo === "zh"
+                  ? "chinês"
+                  : translateTo === "ja"
+                  ? "japonês"
+                  : translateTo === "ko"
+                  ? "coreano"
+                  : translateTo === "ru"
+                  ? "russo"
+                  : translateTo === "ar"
+                  ? "árabe"
+                  : "inglês"
+              }. Responda APENAS com a tradução, sem explicações:\n\n${translateInput}`,
+            },
+          ],
+        },
+      });
+
+      if (response.error) throw response.error;
+
+      // Handle streaming response
+      const reader = response.data.getReader?.();
+      if (reader) {
+        let result = "";
+        const decoder = new TextDecoder();
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          const chunk = decoder.decode(value);
+          const lines = chunk.split("\n");
+
+          for (const line of lines) {
+            if (line.startsWith("data: ") && line !== "data: [DONE]") {
+              try {
+                const json = JSON.parse(line.slice(6));
+                const content = json.choices?.[0]?.delta?.content;
+                if (content) {
+                  result += content;
+                  setTranslateOutput(result);
+                }
+              } catch {}
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error("Translation error:", error);
+      toast({ title: "Erro na tradução", variant: "destructive" });
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  // ========== AI TEXT ENHANCEMENT ==========
+
+  const handleAIAction = async () => {
+    if (!aiInput.trim()) return;
+
+    setAiProcessing(true);
+    setAiOutput("");
+
+    const prompts: Record<string, string> = {
+      enhance: "Melhore e profissionalize o seguinte texto, mantendo o significado original. Responda APENAS com o texto melhorado:",
+      summarize: "Resuma o seguinte texto de forma concisa. Responda APENAS com o resumo:",
+      expand: "Expanda o seguinte texto com mais detalhes e informações relevantes. Responda APENAS com o texto expandido:",
+      rewrite: "Reescreva o seguinte texto de forma diferente, mantendo o significado. Responda APENAS com o texto reescrito:",
+      formal: "Transforme o seguinte texto em linguagem formal e profissional. Responda APENAS com o texto formal:",
+      casual: "Transforme o seguinte texto em linguagem casual e amigável. Responda APENAS com o texto casual:",
+      hashtags: "Gere 10-15 hashtags relevantes para o seguinte texto/tema. Responda APENAS com as hashtags:",
+      emojis: "Adicione emojis apropriados ao seguinte texto. Responda APENAS com o texto com emojis:",
+    };
+
+    try {
+      const response = await supabase.functions.invoke("badaro-chat", {
+        body: {
+          messages: [
+            {
+              role: "user",
+              content: `${prompts[aiAction]}\n\n${aiInput}`,
+            },
+          ],
+        },
+      });
+
+      if (response.error) throw response.error;
+
+      const reader = response.data.getReader?.();
+      if (reader) {
+        let result = "";
+        const decoder = new TextDecoder();
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          const chunk = decoder.decode(value);
+          const lines = chunk.split("\n");
+
+          for (const line of lines) {
+            if (line.startsWith("data: ") && line !== "data: [DONE]") {
+              try {
+                const json = JSON.parse(line.slice(6));
+                const content = json.choices?.[0]?.delta?.content;
+                if (content) {
+                  result += content;
+                  setAiOutput(result);
+                }
+              } catch {}
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error("AI action error:", error);
+      toast({ title: "Erro no processamento", variant: "destructive" });
+    } finally {
+      setAiProcessing(false);
+    }
+  };
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    toast({ title: "Copiado!" });
+  };
+
+  return (
+    <div className="space-y-6">
+      <Tabs defaultValue="formatter" className="w-full">
+        <TabsList className="grid grid-cols-2 md:grid-cols-4 w-full">
+          <TabsTrigger value="formatter" className="gap-2">
+            <Hash className="w-4 h-4" /> Formatação
+          </TabsTrigger>
+          <TabsTrigger value="generator" className="gap-2">
+            <Sparkles className="w-4 h-4" /> Gerador
+          </TabsTrigger>
+          <TabsTrigger value="translator" className="gap-2">
+            <Languages className="w-4 h-4" /> Tradutor
+          </TabsTrigger>
+          <TabsTrigger value="ai" className="gap-2">
+            <Wand2 className="w-4 h-4" /> BADARO IA
+          </TabsTrigger>
+        </TabsList>
+
+        {/* FORMATTER TAB */}
+        <TabsContent value="formatter" className="space-y-4 mt-4">
+          <Card className="glass">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Hash className="w-5 h-5 text-primary" />
+                Ferramentas de Formatação
+              </CardTitle>
+              <CardDescription>
+                Formate, limpe e organize dados de contatos em massa
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Dados de Entrada</Label>
+                  <Textarea
+                    placeholder="Cole seus dados aqui (um por linha)..."
+                    value={inputData}
+                    onChange={(e) => setInputData(e.target.value)}
+                    className="min-h-[200px] font-mono text-sm"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {inputData.split("\n").filter((l) => l.trim()).length} linhas
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label>Resultado</Label>
+                    <Button variant="ghost" size="sm" onClick={() => copyToClipboard(outputData)}>
+                      <Copy className="w-4 h-4 mr-1" /> Copiar
+                    </Button>
+                  </div>
+                  <Textarea
+                    value={outputData}
+                    readOnly
+                    className="min-h-[200px] font-mono text-sm bg-muted/50"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {outputData.split("\n").filter((l) => l.trim()).length} linhas
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2">
+                <Button variant="outline" size="sm" onClick={formatPhones}>
+                  <Phone className="w-4 h-4 mr-1" /> Formatar Tel.
+                </Button>
+                <Button variant="outline" size="sm" onClick={formatEmails}>
+                  <Mail className="w-4 h-4 mr-1" /> Formatar Email
+                </Button>
+                <Button variant="outline" size="sm" onClick={removeDuplicates}>
+                  <Trash2 className="w-4 h-4 mr-1" /> Rem. Duplicatas
+                </Button>
+                <Button variant="outline" size="sm" onClick={sortAlphabetically}>
+                  <SortAsc className="w-4 h-4 mr-1" /> Ordenar A-Z
+                </Button>
+                <Button variant="outline" size="sm" onClick={shuffleData}>
+                  <Shuffle className="w-4 h-4 mr-1" /> Embaralhar
+                </Button>
+                <Button variant="outline" size="sm" onClick={extractPhones}>
+                  <Phone className="w-4 h-4 mr-1" /> Extrair Tel.
+                </Button>
+                <Button variant="outline" size="sm" onClick={extractEmails}>
+                  <Mail className="w-4 h-4 mr-1" /> Extrair Email
+                </Button>
+                <Button variant="outline" size="sm" onClick={cleanData}>
+                  <RefreshCw className="w-4 h-4 mr-1" /> Limpar
+                </Button>
+                <Button variant="outline" size="sm" onClick={toUpperCase}>
+                  MAIÚSCULAS
+                </Button>
+                <Button variant="outline" size="sm" onClick={toLowerCase}>
+                  minúsculas
+                </Button>
+                <Button variant="outline" size="sm" onClick={toTitleCase}>
+                  Primeira Maiúscula
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* FAKE GENERATOR TAB */}
+        <TabsContent value="generator" className="space-y-4 mt-4">
+          <Card className="glass">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-yellow-500" />
+                Gerador de Dados Fake
+              </CardTitle>
+              <CardDescription>
+                Gere dados fictícios realistas de qualquer país do mundo
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid md:grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label>País</Label>
+                  <Select value={fakeCountry} onValueChange={setFakeCountry}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COUNTRIES.map((c) => (
+                        <SelectItem key={c.code} value={c.code}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Quantidade</Label>
+                  <Input
+                    type="number"
+                    value={fakeQuantity}
+                    onChange={(e) => setFakeQuantity(Math.min(10000, Math.max(1, parseInt(e.target.value) || 1)))}
+                    min={1}
+                    max={10000}
+                  />
+                </div>
+
+                <div className="flex items-end">
+                  <Button
+                    className="w-full"
+                    onClick={generateFakeData}
+                    disabled={generatingFake}
+                  >
+                    {generatingFake ? (
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-4 h-4 mr-2" />
+                    )}
+                    Gerar Dados
+                  </Button>
+                </div>
+              </div>
+
+              {fakeGeneratedData.length > 0 && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <Badge variant="secondary">
+                      {fakeGeneratedData.length} registros gerados
+                    </Badge>
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="sm" onClick={() => exportFakeData("csv")}>
+                        <Download className="w-4 h-4 mr-1" /> CSV
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => exportFakeData("json")}>
+                        <Download className="w-4 h-4 mr-1" /> JSON
+                      </Button>
+                    </div>
+                  </div>
+
+                  <ScrollArea className="h-[300px] rounded-lg border">
+                    <div className="p-4 space-y-2">
+                      {fakeGeneratedData.slice(0, 50).map((item, i) => (
+                        <div
+                          key={i}
+                          className="glass p-3 rounded-lg text-sm grid grid-cols-2 md:grid-cols-4 gap-2"
+                        >
+                          <div className="flex items-center gap-2">
+                            <User className="w-3 h-3 text-muted-foreground" />
+                            <span className="truncate">{item.fullName}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Mail className="w-3 h-3 text-muted-foreground" />
+                            <span className="truncate font-mono text-xs">{item.email}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Phone className="w-3 h-3 text-muted-foreground" />
+                            <span className="font-mono text-xs">{item.phone}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Globe className="w-3 h-3 text-muted-foreground" />
+                            <span>{item.username}</span>
+                          </div>
+                        </div>
+                      ))}
+                      {fakeGeneratedData.length > 50 && (
+                        <p className="text-center text-muted-foreground text-sm py-2">
+                          ... e mais {fakeGeneratedData.length - 50} registros (exporte para ver todos)
+                        </p>
+                      )}
+                    </div>
+                  </ScrollArea>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* TRANSLATOR TAB */}
+        <TabsContent value="translator" className="space-y-4 mt-4">
+          <Card className="glass">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Languages className="w-5 h-5 text-blue-500" />
+                Tradutor com IA
+              </CardTitle>
+              <CardDescription>
+                Traduza textos para qualquer idioma com inteligência artificial
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex gap-4 items-center">
+                <Select value={translateTo} onValueChange={setTranslateTo}>
+                  <SelectTrigger className="w-48">
+                    <SelectValue placeholder="Traduzir para" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pt">Português</SelectItem>
+                    <SelectItem value="en">Inglês</SelectItem>
+                    <SelectItem value="es">Espanhol</SelectItem>
+                    <SelectItem value="fr">Francês</SelectItem>
+                    <SelectItem value="de">Alemão</SelectItem>
+                    <SelectItem value="it">Italiano</SelectItem>
+                    <SelectItem value="zh">Chinês</SelectItem>
+                    <SelectItem value="ja">Japonês</SelectItem>
+                    <SelectItem value="ko">Coreano</SelectItem>
+                    <SelectItem value="ru">Russo</SelectItem>
+                    <SelectItem value="ar">Árabe</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                <Button onClick={handleTranslate} disabled={translating || !translateInput.trim()}>
+                  {translating ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Languages className="w-4 h-4 mr-2" />
+                  )}
+                  Traduzir
+                </Button>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Texto Original</Label>
+                  <Textarea
+                    placeholder="Digite ou cole o texto para traduzir..."
+                    value={translateInput}
+                    onChange={(e) => setTranslateInput(e.target.value)}
+                    className="min-h-[200px]"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label>Tradução</Label>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => copyToClipboard(translateOutput)}
+                      disabled={!translateOutput}
+                    >
+                      <Copy className="w-4 h-4 mr-1" /> Copiar
+                    </Button>
+                  </div>
+                  <Textarea
+                    value={translateOutput}
+                    readOnly
+                    placeholder="A tradução aparecerá aqui..."
+                    className="min-h-[200px] bg-muted/50"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* AI TAB */}
+        <TabsContent value="ai" className="space-y-4 mt-4">
+          <Card className="glass">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Wand2 className="w-5 h-5 text-purple-500" />
+                BADARO IA - Assistente de Texto
+              </CardTitle>
+              <CardDescription>
+                Use inteligência artificial para melhorar, resumir, expandir e transformar textos
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                <Select value={aiAction} onValueChange={setAiAction}>
+                  <SelectTrigger className="w-48">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="enhance">✨ Melhorar Texto</SelectItem>
+                    <SelectItem value="summarize">📝 Resumir</SelectItem>
+                    <SelectItem value="expand">📖 Expandir</SelectItem>
+                    <SelectItem value="rewrite">🔄 Reescrever</SelectItem>
+                    <SelectItem value="formal">👔 Formalizar</SelectItem>
+                    <SelectItem value="casual">😊 Casualizar</SelectItem>
+                    <SelectItem value="hashtags"># Gerar Hashtags</SelectItem>
+                    <SelectItem value="emojis">😀 Adicionar Emojis</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                <Button
+                  onClick={handleAIAction}
+                  disabled={aiProcessing || !aiInput.trim()}
+                  className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
+                >
+                  {aiProcessing ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Zap className="w-4 h-4 mr-2" />
+                  )}
+                  Processar
+                </Button>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Texto Original</Label>
+                  <Textarea
+                    placeholder="Digite ou cole seu texto aqui..."
+                    value={aiInput}
+                    onChange={(e) => setAiInput(e.target.value)}
+                    className="min-h-[200px]"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label>Resultado</Label>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => copyToClipboard(aiOutput)}
+                      disabled={!aiOutput}
+                    >
+                      <Copy className="w-4 h-4 mr-1" /> Copiar
+                    </Button>
+                  </div>
+                  <Textarea
+                    value={aiOutput}
+                    readOnly
+                    placeholder="O resultado aparecerá aqui..."
+                    className="min-h-[200px] bg-muted/50"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
