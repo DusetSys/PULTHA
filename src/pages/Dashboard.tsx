@@ -76,6 +76,10 @@ export default function Dashboard() {
   };
 
   const handleFeatureClick = (featureId: string) => {
+    if (featureId === "contacts") {
+      navigate("/contacts");
+      return;
+    }
     setActiveFeature(featureId);
     toast({
       title: `${features.find(f => f.id === featureId)?.name}`,
