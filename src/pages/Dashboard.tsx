@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { 
   MessageCircle, 
@@ -18,7 +19,8 @@ import {
   Users,
   BarChart3,
   Menu,
-  X
+  X,
+  FileSpreadsheet
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
@@ -30,24 +32,32 @@ interface SocialPlatform {
   icon: React.ReactNode;
   color: string;
   bgClass: string;
+  route?: string;
+}
+
+interface DashboardStats {
+  contacts: number;
+  campaigns: number;
+  messages: number;
+  leads: number;
 }
 
 const platforms: SocialPlatform[] = [
-  { id: "whatsapp", name: "WhatsApp", icon: <MessageCircle className="w-6 h-6" />, color: "whatsapp", bgClass: "bg-whatsapp" },
-  { id: "telegram", name: "Telegram", icon: <Send className="w-6 h-6" />, color: "telegram", bgClass: "bg-telegram" },
-  { id: "instagram", name: "Instagram", icon: <Instagram className="w-6 h-6" />, color: "instagram-pink", bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange" },
-  { id: "facebook", name: "Facebook", icon: <Facebook className="w-6 h-6" />, color: "facebook", bgClass: "bg-facebook" },
-  { id: "twitter", name: "X (Twitter)", icon: <Twitter className="w-6 h-6" />, color: "foreground", bgClass: "bg-foreground/10" },
-  { id: "youtube", name: "YouTube", icon: <Youtube className="w-6 h-6" />, color: "youtube", bgClass: "bg-youtube" },
-  { id: "tiktok", name: "TikTok", icon: <Music2 className="w-6 h-6" />, color: "tiktok", bgClass: "bg-tiktok" },
+  { id: "whatsapp", name: "WhatsApp", icon: <MessageCircle className="w-6 h-6" />, color: "whatsapp", bgClass: "bg-whatsapp", route: "/whatsapp-settings" },
+  { id: "telegram", name: "Telegram", icon: <Send className="w-6 h-6" />, color: "telegram", bgClass: "bg-telegram", route: "/telegram-accounts" },
+  { id: "instagram", name: "Instagram", icon: <Instagram className="w-6 h-6" />, color: "instagram-pink", bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange", route: "/instagram-accounts" },
+  { id: "facebook", name: "Facebook", icon: <Facebook className="w-6 h-6" />, color: "facebook", bgClass: "bg-facebook", route: "/facebook-accounts" },
+  { id: "twitter", name: "X (Twitter)", icon: <Twitter className="w-6 h-6" />, color: "foreground", bgClass: "bg-foreground/10", route: "/twitter-accounts" },
+  { id: "youtube", name: "YouTube", icon: <Youtube className="w-6 h-6" />, color: "youtube", bgClass: "bg-youtube", route: "/youtube-accounts" },
+  { id: "tiktok", name: "TikTok", icon: <Music2 className="w-6 h-6" />, color: "tiktok", bgClass: "bg-tiktok", route: "/tiktok-accounts" },
 ];
 
 const features = [
-  { id: "scraping", name: "Raspagem", icon: <Database className="w-5 h-5" />, description: "Coletar dados de redes sociais" },
-  { id: "formatting", name: "Formatação", icon: <Settings className="w-5 h-5" />, description: "Formatar e organizar dados" },
-  { id: "automation", name: "Automação", icon: <Rocket className="w-5 h-5" />, description: "Disparos em massa automatizados" },
-  { id: "analytics", name: "Analytics", icon: <BarChart3 className="w-5 h-5" />, description: "Análise de resultados" },
-  { id: "contacts", name: "Contatos", icon: <Users className="w-5 h-5" />, description: "Gerenciar lista de contatos" },
+  { id: "scraping", name: "Raspagem", icon: <Database className="w-5 h-5" />, description: "Coletar dados de redes sociais", route: "/scraping" },
+  { id: "formatting", name: "Formatação", icon: <FileSpreadsheet className="w-5 h-5" />, description: "Formatar e organizar dados", route: "/contacts-cleaner" },
+  { id: "automation", name: "Automação", icon: <Rocket className="w-5 h-5" />, description: "Disparos em massa automatizados", route: "/campaigns" },
+  { id: "analytics", name: "Analytics", icon: <BarChart3 className="w-5 h-5" />, description: "Análise de resultados", route: "/analytics" },
+  { id: "contacts", name: "Contatos", icon: <Users className="w-5 h-5" />, description: "Gerenciar lista de contatos", route: "/contacts" },
 ];
 
 export default function Dashboard() {
@@ -57,6 +67,34 @@ export default function Dashboard() {
   const [activePlatform, setActivePlatform] = useState<string | null>(null);
   const [activeFeature, setActiveFeature] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [stats, setStats] = useState<DashboardStats>({ contacts: 0, campaigns: 0, messages: 0, leads: 0 });
+
+  useEffect(() => {
+    if (user) {
+      fetchStats();
+    }
+  }, [user]);
+
+  const fetchStats = async () => {
+    try {
+      const [contactsRes, campaignsRes, leadsRes] = await Promise.all([
+        supabase.from("contacts").select("id", { count: "exact", head: true }).eq("user_id", user?.id),
+        supabase.from("campaigns").select("id, sent_count", { count: "exact" }).eq("user_id", user?.id),
+        supabase.from("leads").select("id", { count: "exact", head: true }).eq("user_id", user?.id),
+      ]);
+
+      const totalMessages = campaignsRes.data?.reduce((acc, c) => acc + (c.sent_count || 0), 0) || 0;
+
+      setStats({
+        contacts: contactsRes.count || 0,
+        campaigns: campaignsRes.count || 0,
+        messages: totalMessages,
+        leads: leadsRes.count || 0,
+      });
+    } catch (error) {
+      console.error("Error fetching stats:", error);
+    }
+  };
 
   const handleLogout = async () => {
     await signOut();
@@ -67,24 +105,30 @@ export default function Dashboard() {
     });
   };
 
-  const handlePlatformClick = (platformId: string) => {
-    setActivePlatform(platformId);
-    toast({
-      title: `${platforms.find(p => p.id === platformId)?.name} selecionado`,
-      description: "Funcionalidade em desenvolvimento",
-    });
+  const handlePlatformClick = (platform: SocialPlatform) => {
+    setActivePlatform(platform.id);
+    if (platform.route) {
+      navigate(platform.route);
+    } else {
+      toast({
+        title: `${platform.name} selecionado`,
+        description: "Funcionalidade em desenvolvimento",
+      });
+    }
   };
 
-  const handleFeatureClick = (featureId: string) => {
-    if (featureId === "contacts") {
-      navigate("/contacts");
-      return;
+  const handleFeatureClick = (feature: typeof features[0]) => {
+    setActiveFeature(feature.id);
+    if (feature.route) {
+      navigate(feature.route);
     }
-    setActiveFeature(featureId);
-    toast({
-      title: `${features.find(f => f.id === featureId)?.name}`,
-      description: "Funcionalidade em desenvolvimento",
-    });
+  };
+
+  const handleQuickAction = (platformId: string) => {
+    const platform = platforms.find(p => p.id === platformId);
+    if (platform?.route) {
+      navigate(platform.route);
+    }
   };
 
   return (
@@ -138,7 +182,7 @@ export default function Dashboard() {
               {platforms.map((platform) => (
                 <button
                   key={platform.id}
-                  onClick={() => handlePlatformClick(platform.id)}
+                  onClick={() => handlePlatformClick(platform)}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 hover:scale-[1.02] ${
                     activePlatform === platform.id
                       ? `${platform.bgClass} text-foreground shadow-lg`
@@ -154,7 +198,10 @@ export default function Dashboard() {
 
           {/* BADARO AI */}
           <button
-            onClick={() => toast({ title: "BADARO IA", description: "Em desenvolvimento" })}
+            onClick={() => {
+              const chatButton = document.querySelector('[data-badaro-chat]') as HTMLButtonElement;
+              if (chatButton) chatButton.click();
+            }}
             className="w-full flex items-center gap-3 px-4 py-3 rounded-lg bg-gradient-to-r from-primary/20 to-secondary/20 border border-primary/30 text-foreground hover:shadow-neon transition-all duration-300 mb-6"
           >
             <Bot className="w-6 h-6 text-primary" />
@@ -194,7 +241,7 @@ export default function Dashboard() {
             {features.map((feature) => (
               <button
                 key={feature.id}
-                onClick={() => handleFeatureClick(feature.id)}
+                onClick={() => handleFeatureClick(feature)}
                 className={`glass p-6 rounded-xl text-left transition-all duration-300 hover:scale-[1.02] hover:shadow-neon ${
                   activeFeature === feature.id ? 'border-primary shadow-neon' : 'border-border'
                 }`}
@@ -214,20 +261,20 @@ export default function Dashboard() {
 
           {/* Stats */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-            <div className="glass p-4 rounded-xl text-center">
-              <p className="text-3xl font-display font-bold text-whatsapp">0</p>
+            <div className="glass p-4 rounded-xl text-center cursor-pointer hover:shadow-neon transition-all" onClick={() => navigate("/contacts")}>
+              <p className="text-3xl font-display font-bold text-whatsapp">{stats.contacts}</p>
               <p className="text-xs text-muted-foreground uppercase">Contatos</p>
             </div>
-            <div className="glass p-4 rounded-xl text-center">
-              <p className="text-3xl font-display font-bold text-telegram">0</p>
+            <div className="glass p-4 rounded-xl text-center cursor-pointer hover:shadow-neon transition-all" onClick={() => navigate("/campaigns")}>
+              <p className="text-3xl font-display font-bold text-telegram">{stats.campaigns}</p>
               <p className="text-xs text-muted-foreground uppercase">Campanhas</p>
             </div>
-            <div className="glass p-4 rounded-xl text-center">
-              <p className="text-3xl font-display font-bold text-facebook">0</p>
+            <div className="glass p-4 rounded-xl text-center cursor-pointer hover:shadow-neon transition-all" onClick={() => navigate("/analytics")}>
+              <p className="text-3xl font-display font-bold text-facebook">{stats.messages}</p>
               <p className="text-xs text-muted-foreground uppercase">Mensagens</p>
             </div>
-            <div className="glass p-4 rounded-xl text-center">
-              <p className="text-3xl font-display font-bold text-instagram-pink">0</p>
+            <div className="glass p-4 rounded-xl text-center cursor-pointer hover:shadow-neon transition-all" onClick={() => navigate("/leads")}>
+              <p className="text-3xl font-display font-bold text-instagram-pink">{stats.leads}</p>
               <p className="text-xs text-muted-foreground uppercase">Leads</p>
             </div>
           </div>
@@ -238,19 +285,19 @@ export default function Dashboard() {
               Ações Rápidas
             </h2>
             <div className="flex flex-wrap gap-3">
-              <Button variant="whatsapp" onClick={() => handlePlatformClick("whatsapp")}>
+              <Button variant="whatsapp" onClick={() => handleQuickAction("whatsapp")}>
                 <MessageCircle className="w-5 h-5 mr-2" />
                 WhatsApp
               </Button>
-              <Button variant="telegram" onClick={() => handlePlatformClick("telegram")}>
+              <Button variant="telegram" onClick={() => handleQuickAction("telegram")}>
                 <Send className="w-5 h-5 mr-2" />
                 Telegram
               </Button>
-              <Button variant="instagram" onClick={() => handlePlatformClick("instagram")}>
+              <Button variant="instagram" onClick={() => handleQuickAction("instagram")}>
                 <Instagram className="w-5 h-5 mr-2" />
                 Instagram
               </Button>
-              <Button variant="facebook" onClick={() => handlePlatformClick("facebook")}>
+              <Button variant="facebook" onClick={() => handleQuickAction("facebook")}>
                 <Facebook className="w-5 h-5 mr-2" />
                 Facebook
               </Button>
