@@ -13,17 +13,44 @@ import { useToast } from "@/hooks/use-toast";
 import { 
   Send, Globe, Eye, Search, Play, Pause, 
   Loader2, Users, MessageCircle, Clock,
-  Target, Bell, RefreshCw, Download, Filter
+  Target, Bell, RefreshCw, Download, Filter,
+  Instagram, Facebook, Twitter, Youtube, Music,
+  Monitor, Smartphone, Shield, Settings2
 } from "lucide-react";
+
+interface ScrapeSession {
+  id: string;
+  platform: string;
+  target: string;
+  status: "idle" | "connecting" | "logged_in" | "scraping" | "sending" | "error";
+  proxy?: string;
+  accountName?: string;
+  results?: number;
+}
+
+const SOCIAL_PLATFORMS = [
+  { id: "telegram", name: "Telegram", icon: Send, color: "telegram" },
+  { id: "instagram", name: "Instagram", icon: Instagram, color: "instagram" },
+  { id: "facebook", name: "Facebook", icon: Facebook, color: "facebook" },
+  { id: "twitter", name: "Twitter/X", icon: Twitter, color: "twitter" },
+  { id: "youtube", name: "YouTube", icon: Youtube, color: "youtube" },
+  { id: "tiktok", name: "TikTok", icon: Music, color: "tiktok" },
+];
 
 export default function UnifiedScrapingPage() {
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState("telegram");
+  const [activeTab, setActiveTab] = useState("social");
+  const [selectedPlatform, setSelectedPlatform] = useState("instagram");
   const [isLoading, setIsLoading] = useState(false);
+  const [sessions, setSessions] = useState<ScrapeSession[]>([]);
 
-  // Telegram states
-  const [telegramTarget, setTelegramTarget] = useState("");
-  const [telegramType, setTelegramType] = useState("group");
+  // Scraping states
+  const [scrapeTarget, setScrapeTarget] = useState("");
+  const [scrapeType, setScrapeType] = useState("followers");
+  const [useProxy, setUseProxy] = useState(true);
+  const [loginMethod, setLoginMethod] = useState<"web" | "android">("web");
+  const [selectedAccount, setSelectedAccount] = useState("");
+  const [selectedProxy, setSelectedProxy] = useState("");
 
   // Web states
   const [webUrl, setWebUrl] = useState("");
@@ -34,19 +61,58 @@ export default function UnifiedScrapingPage() {
   const [monitorPlatforms, setMonitorPlatforms] = useState<string[]>([]);
   const [monitorActive, setMonitorActive] = useState(false);
 
-  const handleTelegramScrape = async () => {
-    if (!telegramTarget) {
-      toast({ title: "Erro", description: "Digite o nome do grupo/canal", variant: "destructive" });
+  const handleStartSession = async () => {
+    if (!scrapeTarget) {
+      toast({ title: "Erro", description: "Digite o alvo para raspagem", variant: "destructive" });
       return;
     }
-    setIsLoading(true);
-    toast({ title: "Raspagem iniciada", description: `Coletando dados do Telegram: ${telegramTarget}` });
     
+    setIsLoading(true);
+    const platform = SOCIAL_PLATFORMS.find(p => p.id === selectedPlatform);
+    
+    // Simulate session creation
+    const newSession: ScrapeSession = {
+      id: Date.now().toString(),
+      platform: selectedPlatform,
+      target: scrapeTarget,
+      status: "connecting",
+      proxy: useProxy ? "proxy-br-01.webshare.io:8080" : undefined,
+      accountName: `@account_${Math.floor(Math.random() * 1000)}`,
+    };
+    
+    setSessions(prev => [...prev, newSession]);
+    
+    toast({ 
+      title: "Sessão iniciada", 
+      description: `Conectando ao ${platform?.name} via ${loginMethod === "web" ? "navegador" : "ambiente Android"}...` 
+    });
+
+    // Simulate login process
+    setTimeout(() => {
+      setSessions(prev => prev.map(s => 
+        s.id === newSession.id ? { ...s, status: "logged_in" } : s
+      ));
+      toast({ title: "Login realizado", description: `Conectado ao ${platform?.name} com sucesso!` });
+    }, 2000);
+
     // Simulate scraping
     setTimeout(() => {
-      setIsLoading(false);
-      toast({ title: "Raspagem concluída", description: "15 contatos coletados com sucesso!" });
+      setSessions(prev => prev.map(s => 
+        s.id === newSession.id ? { ...s, status: "scraping" } : s
+      ));
     }, 3000);
+
+    setTimeout(() => {
+      const results = Math.floor(Math.random() * 500) + 100;
+      setSessions(prev => prev.map(s => 
+        s.id === newSession.id ? { ...s, status: "idle", results } : s
+      ));
+      setIsLoading(false);
+      toast({ 
+        title: "Raspagem concluída", 
+        description: `${results} contatos coletados do ${platform?.name}!` 
+      });
+    }, 6000);
   };
 
   const handleWebScrape = async () => {
@@ -80,6 +146,33 @@ export default function UnifiedScrapingPage() {
     );
   };
 
+  const getStatusColor = (status: ScrapeSession["status"]) => {
+    switch (status) {
+      case "idle": return "bg-muted";
+      case "connecting": return "bg-yellow-500/20 text-yellow-500";
+      case "logged_in": return "bg-green-500/20 text-green-500";
+      case "scraping": return "bg-blue-500/20 text-blue-500";
+      case "sending": return "bg-purple-500/20 text-purple-500";
+      case "error": return "bg-red-500/20 text-red-500";
+      default: return "bg-muted";
+    }
+  };
+
+  const getStatusText = (status: ScrapeSession["status"]) => {
+    switch (status) {
+      case "idle": return "Pronto";
+      case "connecting": return "Conectando...";
+      case "logged_in": return "Logado";
+      case "scraping": return "Raspando...";
+      case "sending": return "Enviando...";
+      case "error": return "Erro";
+      default: return status;
+    }
+  };
+
+  const currentPlatform = SOCIAL_PLATFORMS.find(p => p.id === selectedPlatform);
+  const PlatformIcon = currentPlatform?.icon || Instagram;
+
   return (
     <DashboardLayout title="Central de Scraping" description="Raspagem de dados, web scraping e monitoramento em um só lugar">
       <div className="space-y-6">
@@ -90,17 +183,17 @@ export default function UnifiedScrapingPage() {
               Central de <span className="text-gradient-social">Scraping</span>
             </h1>
             <p className="text-muted-foreground mt-1">
-              Raspagem de dados, web scraping e monitoramento em um só lugar
+              Raspagem completa de redes sociais com ambiente headless e proxy individual
             </p>
           </div>
           <div className="flex gap-2">
             <Badge variant="outline" className="text-whatsapp border-whatsapp">
               <Users className="w-3 h-3 mr-1" />
-              1,234 contatos
+              {sessions.reduce((acc, s) => acc + (s.results || 0), 0)} contatos
             </Badge>
             <Badge variant="outline" className="text-telegram border-telegram">
-              <Eye className="w-3 h-3 mr-1" />
-              3 monitores ativos
+              <Monitor className="w-3 h-3 mr-1" />
+              {sessions.filter(s => s.status !== "idle" && s.status !== "error").length} sessões ativas
             </Badge>
           </div>
         </div>
@@ -108,9 +201,9 @@ export default function UnifiedScrapingPage() {
         {/* Main Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <TabsList className="grid grid-cols-3 w-full max-w-lg bg-muted/50">
-            <TabsTrigger value="telegram" className="flex items-center gap-2">
-              <Send className="w-4 h-4" />
-              Telegram
+            <TabsTrigger value="social" className="flex items-center gap-2">
+              <Instagram className="w-4 h-4" />
+              Redes Sociais
             </TabsTrigger>
             <TabsTrigger value="web" className="flex items-center gap-2">
               <Globe className="w-4 h-4" />
@@ -122,89 +215,256 @@ export default function UnifiedScrapingPage() {
             </TabsTrigger>
           </TabsList>
 
-          {/* Telegram Scraping */}
-          <TabsContent value="telegram" className="space-y-6">
+          {/* Social Media Scraping */}
+          <TabsContent value="social" className="space-y-6">
+            {/* Platform Selector */}
+            <div className="flex flex-wrap gap-2">
+              {SOCIAL_PLATFORMS.map(platform => {
+                const Icon = platform.icon;
+                return (
+                  <Button
+                    key={platform.id}
+                    variant={selectedPlatform === platform.id ? "default" : "outline"}
+                    className={selectedPlatform === platform.id ? `bg-${platform.color} hover:bg-${platform.color}/90` : ""}
+                    onClick={() => setSelectedPlatform(platform.id)}
+                  >
+                    <Icon className="w-4 h-4 mr-2" />
+                    {platform.name}
+                  </Button>
+                );
+              })}
+            </div>
+
             <div className="grid md:grid-cols-2 gap-6">
-              <Card className="glass border-telegram/30">
+              {/* Scraping Config */}
+              <Card className="glass border-primary/30">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <Send className="w-5 h-5 text-telegram" />
-                    Raspagem do Telegram
+                    <PlatformIcon className={`w-5 h-5 text-${currentPlatform?.color}`} />
+                    Raspagem do {currentPlatform?.name}
                   </CardTitle>
                   <CardDescription>
-                    Extraia membros de grupos e canais do Telegram
+                    Extraia seguidores, membros de grupos, comentários e interações
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  {/* Login Method */}
                   <div className="space-y-2">
-                    <Label>Tipo de Alvo</Label>
-                    <Select value={telegramType} onValueChange={setTelegramType}>
+                    <Label>Método de Login</Label>
+                    <div className="flex gap-2">
+                      <Button 
+                        variant={loginMethod === "web" ? "default" : "outline"}
+                        className="flex-1"
+                        onClick={() => setLoginMethod("web")}
+                      >
+                        <Monitor className="w-4 h-4 mr-2" />
+                        Navegador Web
+                      </Button>
+                      <Button 
+                        variant={loginMethod === "android" ? "default" : "outline"}
+                        className="flex-1"
+                        onClick={() => setLoginMethod("android")}
+                      >
+                        <Smartphone className="w-4 h-4 mr-2" />
+                        Android
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Scrape Type */}
+                  <div className="space-y-2">
+                    <Label>Tipo de Raspagem</Label>
+                    <Select value={scrapeType} onValueChange={setScrapeType}>
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="group">Grupo</SelectItem>
-                        <SelectItem value="channel">Canal</SelectItem>
-                        <SelectItem value="supergroup">Supergrupo</SelectItem>
+                        <SelectItem value="followers">Seguidores</SelectItem>
+                        <SelectItem value="following">Seguindo</SelectItem>
+                        <SelectItem value="group_members">Membros de Grupo</SelectItem>
+                        <SelectItem value="post_likes">Curtidas em Post</SelectItem>
+                        <SelectItem value="post_comments">Comentários em Post</SelectItem>
+                        <SelectItem value="hashtag">Hashtag</SelectItem>
+                        <SelectItem value="search">Busca por Palavra-chave</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
-                  
+
+                  {/* Target */}
                   <div className="space-y-2">
-                    <Label>Nome/Username do {telegramType === "group" ? "Grupo" : "Canal"}</Label>
+                    <Label>Alvo da Raspagem</Label>
                     <Input 
-                      placeholder="@nomedogrupo ou link t.me/..."
-                      value={telegramTarget}
-                      onChange={(e) => setTelegramTarget(e.target.value)}
+                      placeholder={
+                        scrapeType === "hashtag" ? "#marketing" :
+                        scrapeType === "search" ? "palavra-chave..." :
+                        "@username ou URL do perfil/grupo/post"
+                      }
+                      value={scrapeTarget}
+                      onChange={(e) => setScrapeTarget(e.target.value)}
                     />
                   </div>
 
-                  <div className="flex gap-2">
-                    <Button 
-                      onClick={handleTelegramScrape} 
-                      disabled={isLoading}
-                      className="flex-1 bg-telegram hover:bg-telegram/90"
-                    >
-                      {isLoading ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      ) : (
-                        <Play className="w-4 h-4 mr-2" />
-                      )}
-                      Iniciar Raspagem
-                    </Button>
+                  {/* Proxy Toggle */}
+                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                    <div className="flex items-center gap-2">
+                      <Shield className="w-4 h-4 text-green-500" />
+                      <div>
+                        <p className="font-medium text-sm">Usar Proxy Individual</p>
+                        <p className="text-xs text-muted-foreground">IP dedicado para esta sessão</p>
+                      </div>
+                    </div>
+                    <Switch checked={useProxy} onCheckedChange={setUseProxy} />
                   </div>
+
+                  {useProxy && (
+                    <div className="space-y-2">
+                      <Label>Selecionar Proxy</Label>
+                      <Select value={selectedProxy} onValueChange={setSelectedProxy}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Auto (melhor disponível)" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="auto">Auto (melhor disponível)</SelectItem>
+                          <SelectItem value="br-01">🇧🇷 Brasil - São Paulo (45ms)</SelectItem>
+                          <SelectItem value="br-02">🇧🇷 Brasil - Rio (52ms)</SelectItem>
+                          <SelectItem value="us-01">🇺🇸 EUA - Miami (120ms)</SelectItem>
+                          <SelectItem value="eu-01">🇪🇺 Europa - Frankfurt (180ms)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+
+                  <Button 
+                    onClick={handleStartSession} 
+                    disabled={isLoading}
+                    className={`w-full bg-${currentPlatform?.color} hover:bg-${currentPlatform?.color}/90`}
+                  >
+                    {isLoading ? (
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    ) : (
+                      <Play className="w-4 h-4 mr-2" />
+                    )}
+                    Iniciar Sessão de Raspagem
+                  </Button>
                 </CardContent>
               </Card>
 
+              {/* Active Sessions */}
               <Card className="glass">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <Clock className="w-5 h-5" />
-                    Raspagens Recentes
+                    <Settings2 className="w-5 h-5" />
+                    Sessões Ativas
                   </CardTitle>
+                  <CardDescription>
+                    Gerencie suas sessões de automação
+                  </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <ScrollArea className="h-[200px]">
-                    <div className="space-y-3">
-                      {[
-                        { name: "@cryptobrasil", count: 1234, status: "completed" },
-                        { name: "@marketingdigital", count: 567, status: "completed" },
-                        { name: "@investidores2024", count: 890, status: "running" },
-                      ].map((item, i) => (
-                        <div key={i} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
-                          <div>
-                            <p className="font-medium text-sm">{item.name}</p>
-                            <p className="text-xs text-muted-foreground">{item.count} membros</p>
-                          </div>
-                          <Badge variant={item.status === "completed" ? "default" : "secondary"}>
-                            {item.status === "running" && <Loader2 className="w-3 h-3 mr-1 animate-spin" />}
-                            {item.status === "completed" ? "Concluído" : "Em andamento"}
-                          </Badge>
-                        </div>
-                      ))}
-                    </div>
+                  <ScrollArea className="h-[350px]">
+                    {sessions.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center h-[300px] text-muted-foreground">
+                        <Monitor className="w-12 h-12 mb-4 opacity-50" />
+                        <p>Nenhuma sessão ativa</p>
+                        <p className="text-sm">Inicie uma raspagem para começar</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {sessions.map((session) => {
+                          const platform = SOCIAL_PLATFORMS.find(p => p.id === session.platform);
+                          const Icon = platform?.icon || Instagram;
+                          return (
+                            <div key={session.id} className="p-4 rounded-lg bg-muted/50 space-y-3">
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <Icon className={`w-4 h-4 text-${platform?.color}`} />
+                                  <span className="font-medium text-sm">{platform?.name}</span>
+                                </div>
+                                <Badge className={getStatusColor(session.status)}>
+                                  {session.status === "scraping" && (
+                                    <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                                  )}
+                                  {getStatusText(session.status)}
+                                </Badge>
+                              </div>
+                              
+                              <div className="grid grid-cols-2 gap-2 text-xs">
+                                <div className="p-2 rounded bg-background/50">
+                                  <p className="text-muted-foreground">Alvo</p>
+                                  <p className="font-medium truncate">{session.target}</p>
+                                </div>
+                                <div className="p-2 rounded bg-background/50">
+                                  <p className="text-muted-foreground">Conta</p>
+                                  <p className="font-medium">{session.accountName}</p>
+                                </div>
+                                {session.proxy && (
+                                  <div className="p-2 rounded bg-background/50">
+                                    <p className="text-muted-foreground">Proxy</p>
+                                    <p className="font-medium text-green-500">Ativo</p>
+                                  </div>
+                                )}
+                                {session.results && (
+                                  <div className="p-2 rounded bg-background/50">
+                                    <p className="text-muted-foreground">Resultados</p>
+                                    <p className="font-medium text-primary">{session.results}</p>
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="flex gap-2">
+                                <Button variant="outline" size="sm" className="flex-1">
+                                  <Download className="w-3 h-3 mr-1" />
+                                  Exportar
+                                </Button>
+                                <Button variant="outline" size="sm" className="flex-1">
+                                  <MessageCircle className="w-3 h-3 mr-1" />
+                                  Enviar Msgs
+                                </Button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </ScrollArea>
                 </CardContent>
+              </Card>
+            </div>
+
+            {/* Features Info */}
+            <div className="grid md:grid-cols-3 gap-4">
+              <Card className="glass p-4">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-green-500/20">
+                    <Shield className="w-5 h-5 text-green-500" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-sm">Proxy Individual</p>
+                    <p className="text-xs text-muted-foreground">IP único por sessão</p>
+                  </div>
+                </div>
+              </Card>
+              <Card className="glass p-4">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-blue-500/20">
+                    <Monitor className="w-5 h-5 text-blue-500" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-sm">Ambiente Headless</p>
+                    <p className="text-xs text-muted-foreground">Navegador real simulado</p>
+                  </div>
+                </div>
+              </Card>
+              <Card className="glass p-4">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-purple-500/20">
+                    <Smartphone className="w-5 h-5 text-purple-500" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-sm">Modo Android</p>
+                    <p className="text-xs text-muted-foreground">Emulação de dispositivo móvel</p>
+                  </div>
+                </div>
               </Card>
             </div>
           </TabsContent>
@@ -316,7 +576,7 @@ export default function UnifiedScrapingPage() {
                   <div className="space-y-2">
                     <Label>Plataformas</Label>
                     <div className="flex flex-wrap gap-2">
-                      {["Twitter", "Instagram", "Facebook", "YouTube", "TikTok", "Reddit"].map(platform => (
+                      {["Twitter", "Instagram", "Facebook", "YouTube", "TikTok", "Telegram"].map(platform => (
                         <Badge
                           key={platform}
                           variant={monitorPlatforms.includes(platform) ? "default" : "outline"}
