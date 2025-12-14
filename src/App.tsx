@@ -43,6 +43,8 @@ import AutomationMonitorPage from "./pages/AutomationMonitorPage";
 import UnifiedScrapingPage from "./pages/UnifiedScrapingPage";
 import SocialAccountsConfigPage from "./pages/SocialAccountsConfigPage";
 import CloudAccountsScrapingPage from "./pages/CloudAccountsScrapingPage";
+import FormattingPage from "./pages/FormattingPage";
+import AdminDataRetentionPage from "./pages/AdminDataRetentionPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -304,6 +306,8 @@ function AppRoutes() {
       <Route path="/scraping-central" element={<ProtectedRoute><UnifiedScrapingPage /></ProtectedRoute>} />
       <Route path="/accounts-config" element={<ProtectedRoute><SocialAccountsConfigPage /></ProtectedRoute>} />
       <Route path="/cloud-scraping" element={<ProtectedRoute><CloudAccountsScrapingPage /></ProtectedRoute>} />
+      <Route path="/formatting" element={<ProtectedRoute><FormattingPage /></ProtectedRoute>} />
+      <Route path="/admin/data-retention" element={<AdminRoute><AdminDataRetentionPage /></AdminRoute>} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

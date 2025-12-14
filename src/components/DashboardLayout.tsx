@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 import NotificationsPopover from "@/components/NotificationsPopover";
+import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -85,6 +86,7 @@ export default function DashboardLayout({ children, title, description }: Dashbo
   const navigate = useNavigate();
   const location = useLocation();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  useKeyboardShortcuts();
 
   const handleLogout = async () => {
     await signOut();
@@ -180,6 +182,10 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                     Métodos de Pagamento
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => navigate("/admin/data-retention")} className="gap-2">
+                    <Database className="w-4 h-4" />
+                    Retenção de Dados
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => navigate("/settings")} className="gap-2">
                     <Settings className="w-4 h-4" />
                     Configurações

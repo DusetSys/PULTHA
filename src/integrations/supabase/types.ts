@@ -458,6 +458,51 @@ export type Database = {
         }
         Relationships: []
       }
+      data_retention_settings: {
+        Row: {
+          created_at: string
+          delete_campaign_logs: boolean
+          delete_contacts: boolean
+          delete_images: boolean
+          delete_logs: boolean
+          delete_notifications: boolean
+          delete_scrape_history: boolean
+          id: string
+          is_active: boolean
+          last_cleanup_at: string | null
+          retention_hours: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          delete_campaign_logs?: boolean
+          delete_contacts?: boolean
+          delete_images?: boolean
+          delete_logs?: boolean
+          delete_notifications?: boolean
+          delete_scrape_history?: boolean
+          id?: string
+          is_active?: boolean
+          last_cleanup_at?: string | null
+          retention_hours?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          delete_campaign_logs?: boolean
+          delete_contacts?: boolean
+          delete_images?: boolean
+          delete_logs?: boolean
+          delete_notifications?: boolean
+          delete_scrape_history?: boolean
+          id?: string
+          is_active?: boolean
+          last_cleanup_at?: string | null
+          retention_hours?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       keyword_mentions: {
         Row: {
           found_at: string
@@ -1650,6 +1695,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      cleanup_old_data: { Args: never; Returns: undefined }
       generate_user_code: { Args: never; Returns: string }
       get_profile_by_code: {
         Args: { p_code: string }
