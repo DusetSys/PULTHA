@@ -64,7 +64,7 @@ export default function DashboardLayout({ children, title, description }: Dashbo
   };
 
   const handleNavClick = (path: string) => {
-    if (path === "/analytics" || path === "/settings") {
+    if (path === "/settings") {
       toast({ title: "Em breve", description: "Funcionalidade em desenvolvimento" });
       return;
     }
