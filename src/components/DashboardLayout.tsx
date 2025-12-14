@@ -1,8 +1,9 @@
-import { useState, ReactNode } from "react";
+import { useState, ReactNode, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { Input } from "@/components/ui/input";
 import {
   MessageCircle,
   Send,
@@ -44,10 +45,13 @@ import {
   Linkedin,
   BookOpen,
   HelpCircle,
+  Search,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 import NotificationsPopover from "@/components/NotificationsPopover";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import { usePlatformAccountCounts } from "@/hooks/usePlatformAccountCounts";
+import { useCategoryStates } from "@/hooks/useCategoryStates";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -147,7 +151,30 @@ export default function DashboardLayout({ children, title, description }: Dashbo
   const navigate = useNavigate();
   const location = useLocation();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [platformSearch, setPlatformSearch] = useState("");
+  const { counts: platformCounts } = usePlatformAccountCounts();
+  const { isOpen, toggleCategory } = useCategoryStates({
+    "Mensagens": true,
+    "Social": true,
+    "Vídeo": false,
+    "Áudio": false,
+  });
   useKeyboardShortcuts();
+
+  // Filter platforms based on search
+  const filteredCategories = useMemo(() => {
+    if (!platformSearch.trim()) return platformCategories;
+    
+    const searchLower = platformSearch.toLowerCase();
+    return platformCategories
+      .map((category) => ({
+        ...category,
+        platforms: category.platforms.filter((p) =>
+          p.name.toLowerCase().includes(searchLower)
+        ),
+      }))
+      .filter((category) => category.platforms.length > 0);
+  }, [platformSearch]);
 
   const handleLogout = async () => {
     await signOut();
@@ -297,12 +324,31 @@ export default function DashboardLayout({ children, title, description }: Dashbo
             </div>
           </div>
 
+          {/* Platform Search */}
+          <div className="mb-3 px-2">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                type="text"
+                placeholder="Buscar plataforma..."
+                value={platformSearch}
+                onChange={(e) => setPlatformSearch(e.target.value)}
+                className="pl-9 h-8 text-sm bg-muted/50 border-0"
+              />
+            </div>
+          </div>
+
           {/* Platforms by Category */}
           <div className="mb-6 flex-1 overflow-auto space-y-1">
-            {platformCategories.map((category) => {
+            {filteredCategories.map((category) => {
               const CategoryIcon = category.icon;
+              const categoryOpen = isOpen(category.name);
               return (
-                <Collapsible key={category.name} defaultOpen={category.defaultOpen}>
+                <Collapsible 
+                  key={category.name} 
+                  open={platformSearch ? true : categoryOpen}
+                  onOpenChange={() => !platformSearch && toggleCategory(category.name)}
+                >
                   <CollapsibleTrigger className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-muted/50 transition-colors group">
                     <div className="flex items-center gap-2">
                       <CategoryIcon className="w-4 h-4 text-muted-foreground" />
@@ -319,16 +365,22 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                     <div className="space-y-0.5 mt-1 ml-2">
                       {category.platforms.map((platform) => {
                         const Icon = platform.icon;
+                        const count = platformCounts[platform.id] || 0;
                         return (
                           <button
                             key={platform.id}
                             onClick={() => handlePlatformClick(platform.id)}
                             className="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg transition-all duration-300 hover:bg-muted text-muted-foreground hover:text-foreground group/item"
                           >
-                            <div className={`w-6 h-6 rounded-md ${platform.bgClass} flex items-center justify-center`}>
+                            <div className={`w-6 h-6 rounded-md ${platform.bgClass} flex items-center justify-center flex-shrink-0`}>
                               <Icon className="w-3.5 h-3.5 text-white" />
                             </div>
-                            <span className="text-sm">{platform.name}</span>
+                            <span className="text-sm flex-1 text-left">{platform.name}</span>
+                            {count > 0 && (
+                              <span className="text-[10px] font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded-full">
+                                {count}
+                              </span>
+                            )}
                           </button>
                         );
                       })}
