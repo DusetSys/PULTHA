@@ -16,10 +16,12 @@ import {
 } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
-import { Music, AudioWaveform, Volume2, Play, Pause, Check, Library } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Music, AudioWaveform, Volume2, Play, Pause, Check, Library, Search, Tag } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import AudioWaveformPlayer from "@/components/AudioWaveformPlayer";
 
 interface AudioItem {
   id: string;
@@ -28,6 +30,7 @@ interface AudioItem {
   audio_type: string;
   audio_content: string;
   prompt: string | null;
+  tags: string[] | null;
   created_at: string;
 }
 
@@ -42,8 +45,11 @@ export default function CampaignAudioSelector({ onSelectAudio, selectedAudioId }
   const [audios, setAudios] = useState<AudioItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filterType, setFilterType] = useState<string>("all");
+  const [filterTag, setFilterTag] = useState<string>("all");
+  const [search, setSearch] = useState("");
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [audioElement, setAudioElement] = useState<HTMLAudioElement | null>(null);
+  const [previewAudio, setPreviewAudio] = useState<AudioItem | null>(null);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -106,8 +112,15 @@ export default function CampaignAudioSelector({ onSelectAudio, selectedAudioId }
     toast({ title: "Áudio selecionado", description: audio.name });
   };
 
+  // Get all unique tags
+  const allTags = Array.from(new Set(audios.flatMap(a => a.tags || [])));
+
   const filteredAudios = audios.filter((audio) => {
-    return filterType === "all" || audio.audio_type === filterType;
+    const matchesSearch = audio.name.toLowerCase().includes(search.toLowerCase()) ||
+      (audio.prompt?.toLowerCase().includes(search.toLowerCase()));
+    const matchesType = filterType === "all" || audio.audio_type === filterType;
+    const matchesTag = filterTag === "all" || (audio.tags || []).includes(filterTag);
+    return matchesSearch && matchesType && matchesTag;
   });
 
   const getTypeIcon = (type: string) => {
@@ -136,7 +149,7 @@ export default function CampaignAudioSelector({ onSelectAudio, selectedAudioId }
           Selecionar Áudio
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-lg max-h-[70vh]">
+      <DialogContent className="max-w-2xl max-h-[80vh]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Music className="w-5 h-5 text-purple-500" />
@@ -145,21 +158,89 @@ export default function CampaignAudioSelector({ onSelectAudio, selectedAudioId }
         </DialogHeader>
 
         <div className="space-y-3">
-          {/* Filter */}
-          <Select value={filterType} onValueChange={setFilterType}>
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="Filtrar por tipo" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos os tipos</SelectItem>
-              <SelectItem value="music">Músicas</SelectItem>
-              <SelectItem value="sfx">Efeitos Sonoros</SelectItem>
-              <SelectItem value="tts">Vozes (TTS)</SelectItem>
-            </SelectContent>
-          </Select>
+          {/* Filters */}
+          <div className="flex flex-col gap-2">
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  placeholder="Buscar áudios..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+              <Select value={filterType} onValueChange={setFilterType}>
+                <SelectTrigger className="w-[120px]">
+                  <SelectValue placeholder="Tipo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos</SelectItem>
+                  <SelectItem value="music">Músicas</SelectItem>
+                  <SelectItem value="sfx">Efeitos</SelectItem>
+                  <SelectItem value="tts">Vozes</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {allTags.length > 0 && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <Tag className="w-3 h-3 text-muted-foreground" />
+                <Badge 
+                  variant={filterTag === "all" ? "default" : "outline"}
+                  className="cursor-pointer text-xs"
+                  onClick={() => setFilterTag("all")}
+                >
+                  Todas
+                </Badge>
+                {allTags.map(tag => (
+                  <Badge 
+                    key={tag}
+                    variant={filterTag === tag ? "default" : "outline"}
+                    className="cursor-pointer text-xs"
+                    onClick={() => setFilterTag(tag)}
+                  >
+                    {tag}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Preview Panel */}
+          {previewAudio && (
+            <div className="p-3 rounded-lg border border-primary/30 bg-primary/5">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2">
+                  {getTypeIcon(previewAudio.audio_type)}
+                  <span className="font-medium text-sm">{previewAudio.name}</span>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setPreviewAudio(null)}
+                  className="text-xs h-6"
+                >
+                  Fechar Preview
+                </Button>
+              </div>
+              <AudioWaveformPlayer
+                audioBase64={previewAudio.audio_content}
+                className="w-full"
+              />
+              <div className="flex justify-end mt-2">
+                <Button
+                  size="sm"
+                  onClick={() => handleSelect(previewAudio)}
+                  className="gap-1"
+                >
+                  <Check className="w-3 h-3" /> Usar este áudio
+                </Button>
+              </div>
+            </div>
+          )}
 
           {/* Audio List */}
-          <ScrollArea className="h-[350px] pr-2">
+          <ScrollArea className="h-[300px] pr-2">
             {isLoading ? (
               <div className="flex items-center justify-center h-32 text-muted-foreground">
                 Carregando...
@@ -175,12 +256,11 @@ export default function CampaignAudioSelector({ onSelectAudio, selectedAudioId }
                 {filteredAudios.map((audio) => (
                   <div
                     key={audio.id}
-                    className={`flex items-center gap-3 p-3 rounded-lg border transition-colors cursor-pointer hover:bg-muted/50 ${
+                    className={`flex items-center gap-3 p-3 rounded-lg border transition-colors ${
                       selectedAudioId === audio.id 
                         ? 'border-primary bg-primary/10' 
-                        : 'border-border'
+                        : 'border-border hover:bg-muted/50'
                     }`}
-                    onClick={() => handleSelect(audio)}
                   >
                     {/* Play Button */}
                     <Button
@@ -205,20 +285,44 @@ export default function CampaignAudioSelector({ onSelectAudio, selectedAudioId }
                         {getTypeIcon(audio.audio_type)}
                         <span className="font-medium text-sm truncate">{audio.name}</span>
                       </div>
-                      <div className="flex items-center gap-2 mt-0.5">
+                      <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                         <Badge variant="secondary" className="text-[10px]">
                           {getTypeLabel(audio.audio_type)}
                         </Badge>
+                        {(audio.tags || []).slice(0, 2).map(tag => (
+                          <Badge key={tag} variant="outline" className="text-[9px]">
+                            {tag}
+                          </Badge>
+                        ))}
                         <span className="text-[10px] text-muted-foreground">
                           {new Date(audio.created_at).toLocaleDateString("pt-BR")}
                         </span>
                       </div>
                     </div>
 
-                    {/* Selected Check */}
-                    {selectedAudioId === audio.id && (
-                      <Check className="w-5 h-5 text-primary shrink-0" />
-                    )}
+                    {/* Actions */}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setPreviewAudio(audio)}
+                        className="text-xs h-7"
+                      >
+                        Preview
+                      </Button>
+                      <Button
+                        variant={selectedAudioId === audio.id ? "default" : "ghost"}
+                        size="sm"
+                        onClick={() => handleSelect(audio)}
+                        className="text-xs h-7"
+                      >
+                        {selectedAudioId === audio.id ? (
+                          <><Check className="w-3 h-3 mr-1" /> Selecionado</>
+                        ) : (
+                          "Usar"
+                        )}
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
