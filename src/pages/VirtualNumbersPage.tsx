@@ -20,8 +20,11 @@ import {
   Globe,
   Copy,
   History,
-  Server
+  Server,
+  Download,
+  FileSpreadsheet
 } from "lucide-react";
+import * as XLSX from 'xlsx';
 
 interface Country {
   name: string;
@@ -394,6 +397,64 @@ export default function VirtualNumbersPage() {
     return symbols[currency] || currency;
   };
 
+  const exportHistoryCSV = () => {
+    if (history.length === 0) {
+      toast({ title: "Erro", description: "Nenhum dado para exportar", variant: "destructive" });
+      return;
+    }
+    
+    const csvContent = [
+      ['Data', 'Provedor', 'Número', 'País', 'Serviço', 'Status', 'Código SMS', 'Preço', 'Moeda'].join(','),
+      ...history.map(order => [
+        new Date(order.created_at).toLocaleString('pt-BR'),
+        order.provider,
+        order.phone_number,
+        order.country,
+        order.service,
+        order.status,
+        order.sms_code || '',
+        order.price?.toFixed(2) || '',
+        order.currency
+      ].join(','))
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `numeros-virtuais-${new Date().toISOString().split('T')[0]}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    
+    toast({ title: "Exportado!", description: "Histórico exportado em CSV" });
+  };
+
+  const exportHistoryExcel = () => {
+    if (history.length === 0) {
+      toast({ title: "Erro", description: "Nenhum dado para exportar", variant: "destructive" });
+      return;
+    }
+    
+    const data = history.map(order => ({
+      'Data': new Date(order.created_at).toLocaleString('pt-BR'),
+      'Provedor': order.provider,
+      'Número': order.phone_number,
+      'País': order.country,
+      'Serviço': order.service,
+      'Status': order.status,
+      'Código SMS': order.sms_code || '-',
+      'Preço': order.price?.toFixed(2) || '-',
+      'Moeda': order.currency
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Histórico');
+    XLSX.writeFile(wb, `numeros-virtuais-${new Date().toISOString().split('T')[0]}.xlsx`);
+    
+    toast({ title: "Exportado!", description: "Histórico exportado em Excel" });
+  };
+
   return (
     <DashboardLayout title="Números Virtuais" description="Compre números temporários para verificação SMS">
       <div className="space-y-6">
@@ -696,14 +757,24 @@ export default function VirtualNumbersPage() {
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <CardTitle>Histórico de Compras</CardTitle>
-                  <Button variant="outline" size="sm" onClick={loadHistory} disabled={loadingHistory}>
-                    {loadingHistory ? (
-                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    ) : (
-                      <RefreshCw className="h-4 w-4 mr-2" />
-                    )}
-                    Atualizar
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" onClick={exportHistoryCSV} disabled={history.length === 0}>
+                      <Download className="h-4 w-4 mr-2" />
+                      CSV
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={exportHistoryExcel} disabled={history.length === 0}>
+                      <FileSpreadsheet className="h-4 w-4 mr-2" />
+                      Excel
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={loadHistory} disabled={loadingHistory}>
+                      {loadingHistory ? (
+                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                      ) : (
+                        <RefreshCw className="h-4 w-4 mr-2" />
+                      )}
+                      Atualizar
+                    </Button>
+                  </div>
                 </div>
               </CardHeader>
               <CardContent>
