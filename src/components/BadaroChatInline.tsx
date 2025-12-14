@@ -22,6 +22,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import badaroBear from "@/assets/badaro-bear.png";
 import BadaroChatProPlus from "./BadaroChatProPlus";
+import AudioLibrary from "./AudioLibrary";
+import { Library, Save } from "lucide-react";
 
 interface Message {
   role: "user" | "assistant";
@@ -60,6 +62,13 @@ const VOICES = [
   { id: "cjVigY5qzO86Huf0OWal", name: "Eric", gender: "Masculina", lang: "EN" },
   { id: "iP95p4xoKVk53GoZ742B", name: "Chris", gender: "Masculina", lang: "EN" },
   { id: "FGY2WhTYpPnrIDTdsKH5", name: "Laura", gender: "Feminina", lang: "EN" },
+];
+
+const STT_LANGUAGES = [
+  { code: "pt", name: "Português" },
+  { code: "en", name: "English" },
+  { code: "es", name: "Español" },
+  { code: "fr", name: "Français" },
 ];
 
 const SUGGESTIONS: Record<string, string[]> = {
@@ -125,6 +134,8 @@ export default function BadaroChatInline() {
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [isGeneratingMedia, setIsGeneratingMedia] = useState(false);
+  const [sttLanguage, setSttLanguage] = useState("pt");
+  const [isSavingAudio, setIsSavingAudio] = useState<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -565,6 +576,7 @@ export default function BadaroChatInline() {
         
         const formData = new FormData();
         formData.append('audioBase64', base64Audio);
+        formData.append('language', sttLanguage);
 
         const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/elevenlabs-stt`, {
           method: 'POST',
@@ -589,6 +601,36 @@ export default function BadaroChatInline() {
       console.error('Transcription error:', error);
       toast({ title: "Erro", description: "Falha ao transcrever áudio", variant: "destructive" });
       setIsTranscribing(false);
+    }
+  };
+
+  // Save audio to library
+  const saveAudioToLibrary = async (audioContent: string, prompt: string, audioType: 'sfx' | 'music', index: number) => {
+    if (!user) return;
+    setIsSavingAudio(index);
+    
+    try {
+      const name = prompt.substring(0, 50) || `Audio ${Date.now()}`;
+      const base64Content = audioContent.replace('data:audio/mpeg;base64,', '');
+      
+      const { error } = await supabase
+        .from("audio_library")
+        .insert({
+          user_id: user.id,
+          name,
+          audio_type: audioType,
+          audio_content: base64Content,
+          prompt,
+          duration_seconds: audioType === 'music' ? 30 : 5,
+        });
+
+      if (error) throw error;
+      toast({ title: "Salvo na biblioteca!", description: "Áudio disponível para reutilização" });
+    } catch (error) {
+      console.error('Save audio error:', error);
+      toast({ title: "Erro", description: "Falha ao salvar áudio", variant: "destructive" });
+    } finally {
+      setIsSavingAudio(null);
     }
   };
 
@@ -859,7 +901,7 @@ export default function BadaroChatInline() {
                             <source src={msg.image} type="audio/mpeg" />
                           </audio>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 flex-wrap">
                           <Button 
                             size="sm" 
                             variant="outline" 
@@ -882,6 +924,24 @@ export default function BadaroChatInline() {
                           >
                             <RefreshCw className="w-3 h-3 mr-1" />
                             Regenerar
+                          </Button>
+                          <Button 
+                            size="sm" 
+                            variant="outline" 
+                            onClick={() => {
+                              const prompt = msg.content.split('"')[1] || "";
+                              const isMusic = msg.content.includes('Música');
+                              saveAudioToLibrary(msg.image!, prompt, isMusic ? 'music' : 'sfx', i);
+                            }}
+                            disabled={isSavingAudio === i}
+                            className="text-xs"
+                          >
+                            {isSavingAudio === i ? (
+                              <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                            ) : (
+                              <Save className="w-3 h-3 mr-1" />
+                            )}
+                            Salvar na Biblioteca
                           </Button>
                         </div>
                       </div>
@@ -950,21 +1010,41 @@ export default function BadaroChatInline() {
 
       {/* Input */}
       <div className="p-4 border-t border-border bg-muted/20">
-        {/* Voice Selector */}
-        <div className="flex items-center gap-2 mb-2">
-          <span className="text-xs text-muted-foreground">Voz TTS:</span>
-          <Select value={selectedVoice} onValueChange={setSelectedVoice}>
-            <SelectTrigger className="w-[180px] h-7 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {VOICES.map((voice) => (
-                <SelectItem key={voice.id} value={voice.id} className="text-xs">
-                  {voice.name} ({voice.gender})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        {/* Voice Selector and STT Language */}
+        <div className="flex items-center gap-4 mb-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">Voz TTS:</span>
+            <Select value={selectedVoice} onValueChange={setSelectedVoice}>
+              <SelectTrigger className="w-[150px] h-7 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {VOICES.map((voice) => (
+                  <SelectItem key={voice.id} value={voice.id} className="text-xs">
+                    {voice.name} ({voice.gender})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">Idioma STT:</span>
+            <Select value={sttLanguage} onValueChange={setSttLanguage}>
+              <SelectTrigger className="w-[120px] h-7 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STT_LANGUAGES.map((lang) => (
+                  <SelectItem key={lang.code} value={lang.code} className="text-xs">
+                    {lang.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <AudioLibrary />
         </div>
 
         <div className="flex gap-2">

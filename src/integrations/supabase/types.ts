@@ -14,6 +14,54 @@ export type Database = {
   }
   public: {
     Tables: {
+      audio_library: {
+        Row: {
+          audio_content: string
+          audio_type: string
+          created_at: string
+          description: string | null
+          duration_seconds: number | null
+          id: string
+          language: string | null
+          name: string
+          prompt: string | null
+          tags: string[] | null
+          updated_at: string
+          user_id: string
+          voice_id: string | null
+        }
+        Insert: {
+          audio_content: string
+          audio_type: string
+          created_at?: string
+          description?: string | null
+          duration_seconds?: number | null
+          id?: string
+          language?: string | null
+          name: string
+          prompt?: string | null
+          tags?: string[] | null
+          updated_at?: string
+          user_id: string
+          voice_id?: string | null
+        }
+        Update: {
+          audio_content?: string
+          audio_type?: string
+          created_at?: string
+          description?: string | null
+          duration_seconds?: number | null
+          id?: string
+          language?: string | null
+          name?: string
+          prompt?: string | null
+          tags?: string[] | null
+          updated_at?: string
+          user_id?: string
+          voice_id?: string | null
+        }
+        Relationships: []
+      }
       badaro_chat_history: {
         Row: {
           created_at: string
