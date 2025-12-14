@@ -1410,18 +1410,23 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
                           <div
                             key={i}
                             className={`flex items-center gap-2 text-xs p-1 rounded ${
-                              result.isValid
+                            result.isValid
                                 ? "bg-green-500/10 text-green-600"
                                 : "bg-red-500/10 text-red-600"
                             }`}
                           >
                             {result.isValid ? (
-                              <CheckCircle className="w-3 h-3" />
+                              <CheckCircle className="w-3 h-3 flex-shrink-0" />
                             ) : (
-                              <XCircle className="w-3 h-3" />
+                              <XCircle className="w-3 h-3 flex-shrink-0" />
                             )}
                             <span className="font-mono truncate flex-1">{result.email}</span>
-                            <span className="text-muted-foreground">{result.reason}</span>
+                            {result.score !== undefined && (
+                              <Badge variant={result.score >= 70 ? "default" : result.score >= 40 ? "secondary" : "destructive"} className="text-[10px] px-1">
+                                {result.score}%
+                              </Badge>
+                            )}
+                            <span className="text-muted-foreground text-[10px]">{result.reason}</span>
                           </div>
                         ))}
                         {emailValidationResults.length > 100 && (
@@ -1445,31 +1450,66 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
               )}
 
               {emailValidationSummary && (
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <Card className="bg-muted/50">
-                    <CardContent className="p-3 text-center">
-                      <p className="text-2xl font-bold">{emailValidationSummary.total}</p>
-                      <p className="text-xs text-muted-foreground">Total</p>
-                    </CardContent>
-                  </Card>
-                  <Card className="bg-green-500/10 border-green-500/30">
-                    <CardContent className="p-3 text-center">
-                      <p className="text-2xl font-bold text-green-600">{emailValidationSummary.valid}</p>
-                      <p className="text-xs text-muted-foreground">Válidos</p>
-                    </CardContent>
-                  </Card>
-                  <Card className="bg-red-500/10 border-red-500/30">
-                    <CardContent className="p-3 text-center">
-                      <p className="text-2xl font-bold text-red-600">{emailValidationSummary.invalid}</p>
-                      <p className="text-xs text-muted-foreground">Inválidos</p>
-                    </CardContent>
-                  </Card>
-                  <Card className="bg-yellow-500/10 border-yellow-500/30">
-                    <CardContent className="p-3 text-center">
-                      <p className="text-2xl font-bold text-yellow-600">{emailValidationSummary.disposable}</p>
-                      <p className="text-xs text-muted-foreground">Descartáveis</p>
-                    </CardContent>
-                  </Card>
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                    <Card className="bg-muted/50">
+                      <CardContent className="p-3 text-center">
+                        <p className="text-2xl font-bold">{emailValidationSummary.total}</p>
+                        <p className="text-xs text-muted-foreground">Total</p>
+                      </CardContent>
+                    </Card>
+                    <Card className="bg-green-500/10 border-green-500/30">
+                      <CardContent className="p-3 text-center">
+                        <p className="text-2xl font-bold text-green-600">{emailValidationSummary.valid}</p>
+                        <p className="text-xs text-muted-foreground">Válidos</p>
+                      </CardContent>
+                    </Card>
+                    <Card className="bg-red-500/10 border-red-500/30">
+                      <CardContent className="p-3 text-center">
+                        <p className="text-2xl font-bold text-red-600">{emailValidationSummary.invalid}</p>
+                        <p className="text-xs text-muted-foreground">Inválidos</p>
+                      </CardContent>
+                    </Card>
+                    <Card className="bg-yellow-500/10 border-yellow-500/30">
+                      <CardContent className="p-3 text-center">
+                        <p className="text-2xl font-bold text-yellow-600">{emailValidationSummary.disposable}</p>
+                        <p className="text-xs text-muted-foreground">Descartáveis</p>
+                      </CardContent>
+                    </Card>
+                    <Card className="bg-blue-500/10 border-blue-500/30">
+                      <CardContent className="p-3 text-center">
+                        <p className="text-2xl font-bold text-blue-600">{emailValidationSummary.averageScore || 0}%</p>
+                        <p className="text-xs text-muted-foreground">Score Médio</p>
+                      </CardContent>
+                    </Card>
+                  </div>
+                  
+                  <div className="grid grid-cols-3 md:grid-cols-6 gap-2 text-center">
+                    <div className="p-2 bg-muted/30 rounded">
+                      <p className="text-sm font-medium">{emailValidationSummary.formatErrors}</p>
+                      <p className="text-[10px] text-muted-foreground">Formato</p>
+                    </div>
+                    <div className="p-2 bg-muted/30 rounded">
+                      <p className="text-sm font-medium">{emailValidationSummary.domainErrors}</p>
+                      <p className="text-[10px] text-muted-foreground">Domínio</p>
+                    </div>
+                    <div className="p-2 bg-muted/30 rounded">
+                      <p className="text-sm font-medium">{emailValidationSummary.mxErrors}</p>
+                      <p className="text-[10px] text-muted-foreground">MX</p>
+                    </div>
+                    <div className="p-2 bg-muted/30 rounded">
+                      <p className="text-sm font-medium">{emailValidationSummary.smtpErrors || 0}</p>
+                      <p className="text-[10px] text-muted-foreground">SMTP</p>
+                    </div>
+                    <div className="p-2 bg-muted/30 rounded">
+                      <p className="text-sm font-medium">{emailValidationSummary.catchAll || 0}</p>
+                      <p className="text-[10px] text-muted-foreground">Catch-All</p>
+                    </div>
+                    <div className="p-2 bg-muted/30 rounded">
+                      <p className="text-sm font-medium">{emailValidationSummary.disposable}</p>
+                      <p className="text-[10px] text-muted-foreground">Temporário</p>
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -1510,7 +1550,10 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
                   <li>✓ Formato do email (sintaxe válida)</li>
                   <li>✓ Domínio válido (estrutura correta)</li>
                   <li>✓ Registros MX (servidor de email configurado)</li>
+                  <li>✓ <strong>Verificação SMTP</strong> (servidor acessível)</li>
                   <li>✓ Detecção de emails descartáveis/temporários</li>
+                  <li>✓ Detecção de domínios catch-all</li>
+                  <li>✓ Score de qualidade (0-100%)</li>
                 </ul>
               </div>
             </CardContent>
