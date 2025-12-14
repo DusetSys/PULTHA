@@ -7,8 +7,9 @@ interface AuthContextType {
   session: Session | null;
   userCode: string | null;
   isAdmin: boolean;
+  isApproved: boolean;
   isLoading: boolean;
-  signUp: (password: string) => Promise<{ error: Error | null; userCode: string | null }>;
+  signUp: (password: string, referralCode: string) => Promise<{ error: Error | null; userCode: string | null }>;
   signIn: (userCode: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
 }
@@ -20,6 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [userCode, setUserCode] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isApproved, setIsApproved] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -35,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           setUserCode(null);
           setIsAdmin(false);
+          setIsApproved(false);
         }
       }
     );
@@ -56,12 +59,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const { data: profile } = await supabase
         .from("profiles")
-        .select("user_code")
+        .select("user_code, is_approved")
         .eq("id", userId)
         .maybeSingle();
       
       if (profile) {
         setUserCode(profile.user_code);
+        setIsApproved(profile.is_approved || false);
       }
 
       const { data: roleData } = await supabase
@@ -72,14 +76,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       
       if (roleData) {
         setIsAdmin(roleData.role === "admin");
+        // Admin is always approved
+        if (roleData.role === "admin") {
+          setIsApproved(true);
+        }
       }
     } catch (error) {
       console.error("Error fetching profile:", error);
     }
   };
 
-  const signUp = async (password: string): Promise<{ error: Error | null; userCode: string | null }> => {
+  const signUp = async (password: string, referralCode: string): Promise<{ error: Error | null; userCode: string | null }> => {
     try {
+      // Validate referral code first
+      const { data: codeId, error: codeError } = await supabase.rpc('validate_referral_code', {
+        p_code: referralCode.toUpperCase()
+      });
+
+      if (codeError) throw codeError;
+      
+      if (!codeId) {
+        throw new Error("Código de referência inválido ou expirado");
+      }
+
       const email = `user_${Date.now()}@badaro.system`;
       
       const { data, error } = await supabase.auth.signUp({
@@ -87,6 +106,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password,
         options: {
           emailRedirectTo: `${window.location.origin}/`,
+          data: {
+            referral_code_id: codeId
+          }
         },
       });
 
@@ -113,7 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Look up the email from profiles using user_code
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
-        .select("email")
+        .select("email, is_approved")
         .eq("user_code", userCode)
         .maybeSingle();
 
@@ -147,10 +169,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null);
     setUserCode(null);
     setIsAdmin(false);
+    setIsApproved(false);
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, userCode, isAdmin, isLoading, signUp, signIn, signOut }}>
+    <AuthContext.Provider value={{ user, session, userCode, isAdmin, isApproved, isLoading, signUp, signIn, signOut }}>
       {children}
     </AuthContext.Provider>
   );

@@ -45,12 +45,14 @@ import SocialAccountsConfigPage from "./pages/SocialAccountsConfigPage";
 import CloudAccountsScrapingPage from "./pages/CloudAccountsScrapingPage";
 import FormattingPage from "./pages/FormattingPage";
 import AdminDataRetentionPage from "./pages/AdminDataRetentionPage";
+import AdminUserApprovalsPage from "./pages/AdminUserApprovalsPage";
+import PendingApprovalPage from "./pages/PendingApprovalPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, isApproved, isAdmin } = useAuth();
 
   if (isLoading) {
     return (
@@ -62,6 +64,11 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (!user) {
     return <Navigate to="/auth" replace />;
+  }
+
+  // If user is not approved and not admin, show pending page
+  if (!isApproved && !isAdmin) {
+    return <Navigate to="/pending" replace />;
   }
 
   return <>{children}</>;
@@ -94,6 +101,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/" element={<Index />} />
       <Route path="/auth" element={<AuthPage />} />
+      <Route path="/pending" element={<PendingApprovalPage />} />
       <Route
         path="/dashboard"
         element={
@@ -308,6 +316,7 @@ function AppRoutes() {
       <Route path="/cloud-scraping" element={<ProtectedRoute><CloudAccountsScrapingPage /></ProtectedRoute>} />
       <Route path="/formatting" element={<ProtectedRoute><FormattingPage /></ProtectedRoute>} />
       <Route path="/admin/data-retention" element={<AdminRoute><AdminDataRetentionPage /></AdminRoute>} />
+      <Route path="/admin/user-approvals" element={<AdminRoute><AdminUserApprovalsPage /></AdminRoute>} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

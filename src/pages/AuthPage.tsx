@@ -4,16 +4,18 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Eye, EyeOff, Zap, Copy, Check } from "lucide-react";
+import { Eye, EyeOff, Zap, Copy, Check, Link as LinkIcon, Clock } from "lucide-react";
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);
   const [userIdInput, setUserIdInput] = useState("");
   const [password, setPassword] = useState("");
+  const [referralCode, setReferralCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [newUserCode, setNewUserCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [pendingApproval, setPendingApproval] = useState(false);
   
   const { signUp, signIn } = useAuth();
   const { toast } = useToast();
@@ -40,7 +42,17 @@ export default function AuthPage() {
           navigate("/dashboard");
         }
       } else {
-        const { error, userCode } = await signUp(password);
+        if (!referralCode.trim()) {
+          toast({
+            title: "Código obrigatório",
+            description: "Você precisa de um código de referência para criar conta",
+            variant: "destructive",
+          });
+          setIsLoading(false);
+          return;
+        }
+
+        const { error, userCode } = await signUp(password, referralCode);
         if (error) {
           toast({
             title: "Erro no cadastro",
@@ -49,9 +61,10 @@ export default function AuthPage() {
           });
         } else if (userCode) {
           setNewUserCode(userCode);
+          setPendingApproval(true);
           toast({
             title: "Cadastro realizado!",
-            description: "Copie seu ID e guarde em local seguro",
+            description: "Copie seu ID e aguarde aprovação do administrador",
           });
         }
       }
@@ -72,11 +85,15 @@ export default function AuthPage() {
     }
   };
 
-  const continueToApp = () => {
-    navigate("/dashboard");
+  const goToLogin = () => {
+    setNewUserCode(null);
+    setPendingApproval(false);
+    setIsLogin(true);
+    setPassword("");
+    setReferralCode("");
   };
 
-  if (newUserCode) {
+  if (newUserCode && pendingApproval) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-4">
         <div className="absolute inset-0 overflow-hidden">
@@ -85,15 +102,15 @@ export default function AuthPage() {
         </div>
         
         <div className="glass rounded-2xl p-8 w-full max-w-md relative z-10 text-center">
-          <div className="w-20 h-20 mx-auto mb-6 rounded-full bg-gradient-to-r from-whatsapp via-telegram to-facebook flex items-center justify-center">
-            <Check className="w-10 h-10 text-foreground" />
+          <div className="w-20 h-20 mx-auto mb-6 rounded-full bg-gradient-to-r from-yellow-500 to-orange-500 flex items-center justify-center">
+            <Clock className="w-10 h-10 text-foreground" />
           </div>
           
           <h1 className="text-2xl font-display font-bold text-foreground mb-2">
-            CADASTRO CONCLUÍDO
+            AGUARDANDO APROVAÇÃO
           </h1>
           <p className="text-muted-foreground mb-6">
-            Guarde seu ID em local seguro. Você precisará dele para fazer login.
+            Seu cadastro foi enviado para análise. Um administrador irá revisar e aprovar sua conta.
           </p>
           
           <div className="bg-muted rounded-lg p-4 mb-6">
@@ -112,10 +129,16 @@ export default function AuthPage() {
               </Button>
             </div>
           </div>
+
+          <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-4 mb-6">
+            <p className="text-sm text-yellow-600 dark:text-yellow-400">
+              <strong>Importante:</strong> Guarde seu ID em local seguro. Após a aprovação, use este ID e sua senha para fazer login.
+            </p>
+          </div>
           
-          <Button onClick={continueToApp} className="w-full" size="lg">
+          <Button onClick={goToLogin} className="w-full" size="lg" variant="outline">
             <Zap className="w-5 h-5 mr-2" />
-            ENTRAR NO SISTEMA
+            IR PARA LOGIN
           </Button>
         </div>
       </div>
@@ -161,7 +184,7 @@ export default function AuthPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {isLogin && (
+          {isLogin ? (
             <div>
               <label className="block text-sm font-medium text-muted-foreground mb-2">
                 ID DO USUÁRIO
@@ -175,6 +198,24 @@ export default function AuthPage() {
                 maxLength={7}
                 className="text-center tracking-widest text-lg"
               />
+            </div>
+          ) : (
+            <div>
+              <label className="block text-sm font-medium text-muted-foreground mb-2">
+                <LinkIcon className="w-4 h-4 inline mr-1" />
+                CÓDIGO DE REFERÊNCIA
+              </label>
+              <Input
+                type="text"
+                placeholder="CODIGO2024"
+                value={referralCode}
+                onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                required
+                className="text-center tracking-widest text-lg uppercase"
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Obrigatório para criar conta
+              </p>
             </div>
           )}
 
@@ -217,7 +258,7 @@ export default function AuthPage() {
           <p className="text-center text-xs text-muted-foreground mt-4">
             Ao criar sua conta, um ID será gerado automaticamente.
             <br />
-            <span className="text-primary">Guarde-o em local seguro!</span>
+            <span className="text-yellow-500">Sua conta precisará ser aprovada por um administrador.</span>
           </p>
         )}
       </div>
