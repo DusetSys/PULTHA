@@ -46,7 +46,9 @@ import {
   ExternalLink,
   CircleDot,
   AlertCircle,
+  Smartphone,
 } from "lucide-react";
+import AndroidAuthEnvironment from "@/components/AndroidAuthEnvironment";
 
 interface CloudAccount {
   id: string;
@@ -112,6 +114,7 @@ export default function CloudAccountsScrapingPage() {
   const [selectedAccount, setSelectedAccount] = useState<CloudAccount | null>(null);
   const [showAuthGuide, setShowAuthGuide] = useState<CloudAccount | null>(null);
   const [verifying, setVerifying] = useState(false);
+  const [showAndroidAuth, setShowAndroidAuth] = useState<CloudAccount | null>(null);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -149,6 +152,39 @@ export default function CloudAccountsScrapingPage() {
     } finally {
       setVerifying(false);
     }
+  };
+
+  const handleAndroidAuthComplete = async (verified: boolean, sessionData: Record<string, any>) => {
+    if (!showAndroidAuth) return;
+    
+    try {
+      await supabase
+        .from("social_accounts")
+        .update({ 
+          is_verified: verified,
+          metadata: { 
+            ...showAndroidAuth.metadata, 
+            ...sessionData,
+            auth_step: 4,
+            login_method: "android_environment"
+          }
+        })
+        .eq("id", showAndroidAuth.id);
+
+      toast({ 
+        title: "Autenticação concluída!", 
+        description: `Conta ${showAndroidAuth.platform === 'google' ? 'Google' : 'Microsoft'} verificada via ambiente Android` 
+      });
+      setShowAndroidAuth(null);
+      fetchAccounts();
+    } catch (error) {
+      toast({ title: "Erro", description: "Falha ao salvar autenticação", variant: "destructive" });
+    }
+  };
+
+  const handleStartAndroidAuth = (account: CloudAccount) => {
+    setShowAuthGuide(null);
+    setShowAndroidAuth(account);
   };
 
   useEffect(() => {
@@ -1081,6 +1117,28 @@ export default function CloudAccountsScrapingPage() {
                 })}
               </div>
 
+              {/* Android Environment Option */}
+              <Card className="p-4 bg-gradient-to-r from-green-500/10 to-emerald-500/10 border-green-500/30">
+                <div className="flex items-center gap-3">
+                  <div className="p-3 rounded-xl bg-green-500/20">
+                    <Smartphone className="w-6 h-6 text-green-500" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="font-semibold text-green-500">Ambiente Android</p>
+                    <p className="text-xs text-muted-foreground">
+                      Autentique usando nosso ambiente Android pré-instalado
+                    </p>
+                  </div>
+                  <Button 
+                    onClick={() => handleStartAndroidAuth(showAuthGuide)}
+                    className="bg-green-500 hover:bg-green-600"
+                  >
+                    <Smartphone className="w-4 h-4 mr-2" />
+                    Iniciar
+                  </Button>
+                </div>
+              </Card>
+
               {/* Tips */}
               <Card className="p-3 bg-blue-500/10 border-blue-500/30">
                 <div className="flex items-start gap-2">
@@ -1088,12 +1146,10 @@ export default function CloudAccountsScrapingPage() {
                   <div className="text-xs space-y-1">
                     <p className="font-medium text-blue-500">Dicas Importantes</p>
                     <ul className="text-muted-foreground space-y-1 list-disc list-inside">
-                      <li>Certifique-se de que a verificação em 2 etapas está ativa</li>
-                      <li>Use uma senha de app se disponível</li>
-                      <li>Mantenha o navegador aberto durante o processo</li>
-                      {showAuthGuide.platform === "google" && (
-                        <li>Ative "Acesso a apps menos seguros" nas configurações</li>
-                      )}
+                      <li>Use o ambiente Android para autenticação segura</li>
+                      <li>O app {showAuthGuide.platform === "google" ? "Google" : "Microsoft"} já vem pré-instalado</li>
+                      <li>Suas credenciais são processadas localmente</li>
+                      <li>Suporte completo a verificação em 2 etapas</li>
                     </ul>
                   </div>
                 </div>
@@ -1109,6 +1165,7 @@ export default function CloudAccountsScrapingPage() {
               <Button 
                 onClick={() => handleVerifyAccount(showAuthGuide)}
                 disabled={verifying}
+                variant="outline"
               >
                 {verifying ? (
                   <>
@@ -1118,7 +1175,7 @@ export default function CloudAccountsScrapingPage() {
                 ) : (
                   <>
                     <CheckCircle className="w-4 h-4 mr-2" />
-                    Marcar como Verificado
+                    Marcar Manualmente
                   </>
                 )}
               </Button>
@@ -1126,6 +1183,16 @@ export default function CloudAccountsScrapingPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Android Auth Environment */}
+      {showAndroidAuth && (
+        <AndroidAuthEnvironment
+          platform={showAndroidAuth.platform as "google" | "microsoft"}
+          accountEmail={showAndroidAuth.metadata?.email}
+          onAuthComplete={handleAndroidAuthComplete}
+          onClose={() => setShowAndroidAuth(null)}
+        />
+      )}
     </DashboardLayout>
   );
 }
