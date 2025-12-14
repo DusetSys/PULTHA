@@ -8,15 +8,27 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Loader2, CheckCircle, XCircle, Wifi, WifiOff, Plus, Shield, Globe,
-  Eye, EyeOff, QrCode, Smartphone, Monitor, Lock, RefreshCw,
-  Instagram, Facebook, Twitter, Youtube, Music, Send, Play, Pause
+  Eye, EyeOff, QrCode, Smartphone, Monitor, Lock, RefreshCw, Link2,
+  Instagram, Facebook, Twitter, Youtube, Music, Send, Play, Pause, Settings
 } from "lucide-react";
+
+interface ProxyFromPool {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  proxy_type: string;
+  username: string | null;
+  password: string | null;
+  is_healthy: boolean;
+  is_active: boolean;
+}
 
 interface SocialAccount {
   id: string;
@@ -119,13 +131,19 @@ export default function SocialLoginPanel({ platform, onAccountSelect, onSessionS
   const { user } = useAuth();
   const { toast } = useToast();
   const [accounts, setAccounts] = useState<SocialAccount[]>([]);
+  const [proxiesFromPool, setProxiesFromPool] = useState<ProxyFromPool[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddDialog, setShowAddDialog] = useState(false);
+  const [showProxyDialog, setShowProxyDialog] = useState(false);
+  const [selectedAccountForProxy, setSelectedAccountForProxy] = useState<SocialAccount | null>(null);
+  const [selectedProxyId, setSelectedProxyId] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loginMethod, setLoginMethod] = useState<"qr" | "credentials" | "android">("credentials");
   const [connectingAccount, setConnectingAccount] = useState<string | null>(null);
   const [qrCodeData, setQrCodeData] = useState<string | null>(null);
+  const [usePoolProxy, setUsePoolProxy] = useState(false);
+  const [selectedPoolProxyId, setSelectedPoolProxyId] = useState<string>("");
 
   const [formData, setFormData] = useState<Record<string, string>>({
     name: "",
@@ -140,7 +158,10 @@ export default function SocialLoginPanel({ platform, onAccountSelect, onSessionS
   const PlatformIcon = config.icon;
 
   useEffect(() => {
-    if (user) fetchAccounts();
+    if (user) {
+      fetchAccounts();
+      fetchProxies();
+    }
   }, [user, platform]);
 
   const fetchAccounts = async () => {
@@ -155,6 +176,18 @@ export default function SocialLoginPanel({ platform, onAccountSelect, onSessionS
     if (data) setAccounts(data as SocialAccount[]);
     if (error) console.error(error);
     setLoading(false);
+  };
+
+  const fetchProxies = async () => {
+    const { data, error } = await supabase
+      .from("proxy_pool")
+      .select("id, name, host, port, proxy_type, username, password, is_healthy, is_active")
+      .eq("user_id", user?.id)
+      .eq("is_active", true)
+      .order("name");
+
+    if (data) setProxiesFromPool(data as ProxyFromPool[]);
+    if (error) console.error(error);
   };
 
   const handleAddAccount = async () => {
@@ -177,8 +210,19 @@ export default function SocialLoginPanel({ platform, onAccountSelect, onSessionS
         }
       });
 
-      // Add proxy config
-      if (formData.proxy_host) {
+      // Add proxy config - either from pool or manual
+      if (usePoolProxy && selectedPoolProxyId) {
+        const poolProxy = proxiesFromPool.find(p => p.id === selectedPoolProxyId);
+        if (poolProxy) {
+          metadata.proxy_id = poolProxy.id;
+          metadata.proxy_type = poolProxy.proxy_type;
+          metadata.proxy_host = poolProxy.host;
+          metadata.proxy_port = String(poolProxy.port);
+          metadata.proxy_username = poolProxy.username || "";
+          metadata.proxy_password = poolProxy.password || "";
+          metadata.proxy_name = poolProxy.name;
+        }
+      } else if (formData.proxy_host) {
         metadata.proxy_type = formData.proxy_type;
         metadata.proxy_host = formData.proxy_host;
         metadata.proxy_port = formData.proxy_port;
@@ -199,6 +243,20 @@ export default function SocialLoginPanel({ platform, onAccountSelect, onSessionS
 
       if (error) throw error;
 
+      // Update proxy assigned_accounts count if using pool proxy
+      if (usePoolProxy && selectedPoolProxyId) {
+        const { data: proxyData } = await supabase
+          .from("proxy_pool")
+          .select("assigned_accounts")
+          .eq("id", selectedPoolProxyId)
+          .single();
+        
+        await supabase
+          .from("proxy_pool")
+          .update({ assigned_accounts: (proxyData?.assigned_accounts || 0) + 1 })
+          .eq("id", selectedPoolProxyId);
+      }
+
       toast({ title: "Conta adicionada!", description: `Conta ${config.name} criada. Inicie o login.` });
       setShowAddDialog(false);
       resetForm();
@@ -212,6 +270,67 @@ export default function SocialLoginPanel({ platform, onAccountSelect, onSessionS
       toast({ title: "Erro", description: "Erro ao adicionar conta", variant: "destructive" });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleAssignProxy = async () => {
+    if (!selectedAccountForProxy || !selectedProxyId) {
+      toast({ title: "Erro", description: "Selecione uma conta e um proxy", variant: "destructive" });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const poolProxy = proxiesFromPool.find(p => p.id === selectedProxyId);
+      if (!poolProxy) throw new Error("Proxy não encontrado");
+
+      const currentMetadata = selectedAccountForProxy.metadata || {};
+      const updatedMetadata = {
+        ...currentMetadata,
+        proxy_id: poolProxy.id,
+        proxy_type: poolProxy.proxy_type,
+        proxy_host: poolProxy.host,
+        proxy_port: String(poolProxy.port),
+        proxy_username: poolProxy.username || "",
+        proxy_password: poolProxy.password || "",
+        proxy_name: poolProxy.name,
+      };
+
+      const { error } = await supabase
+        .from("social_accounts")
+        .update({ metadata: updatedMetadata })
+        .eq("id", selectedAccountForProxy.id);
+
+      if (error) throw error;
+
+      toast({ title: "Proxy associado!", description: `Proxy ${poolProxy.name} associado à conta` });
+      setShowProxyDialog(false);
+      setSelectedAccountForProxy(null);
+      setSelectedProxyId("");
+      fetchAccounts();
+    } catch (error) {
+      toast({ title: "Erro", description: "Falha ao associar proxy", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemoveProxy = async (account: SocialAccount) => {
+    try {
+      const currentMetadata = account.metadata || {};
+      const { proxy_id, proxy_type, proxy_host, proxy_port, proxy_username, proxy_password, proxy_name, ...restMetadata } = currentMetadata;
+
+      const { error } = await supabase
+        .from("social_accounts")
+        .update({ metadata: restMetadata })
+        .eq("id", account.id);
+
+      if (error) throw error;
+
+      toast({ title: "Proxy removido", description: "Proxy desassociado da conta" });
+      fetchAccounts();
+    } catch (error) {
+      toast({ title: "Erro", description: "Falha ao remover proxy", variant: "destructive" });
     }
   };
 
@@ -382,15 +501,47 @@ export default function SocialLoginPanel({ platform, onAccountSelect, onSessionS
                               Pendente
                             </Badge>
                           )}
-                          {account.metadata?.proxy_host && (
-                            <Badge variant="outline" className="text-blue-500 border-blue-500 text-xs">
-                              <Shield className="w-3 h-3 mr-1" /> Proxy
+                          {account.metadata?.proxy_host ? (
+                            <Badge 
+                              variant="outline" 
+                              className="text-blue-500 border-blue-500 text-xs cursor-pointer hover:bg-blue-500/10"
+                              onClick={(e) => { e.stopPropagation(); handleRemoveProxy(account); }}
+                            >
+                              <Shield className="w-3 h-3 mr-1" /> 
+                              {account.metadata?.proxy_name || 'Proxy'}
+                              <XCircle className="w-3 h-3 ml-1" />
+                            </Badge>
+                          ) : (
+                            <Badge 
+                              variant="outline" 
+                              className="text-muted-foreground border-dashed text-xs cursor-pointer hover:bg-muted"
+                              onClick={(e) => { 
+                                e.stopPropagation(); 
+                                setSelectedAccountForProxy(account);
+                                setShowProxyDialog(true);
+                              }}
+                            >
+                              <Link2 className="w-3 h-3 mr-1" /> Associar Proxy
                             </Badge>
                           )}
                         </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
+                      {!account.metadata?.proxy_host && (
+                        <Button 
+                          size="sm" 
+                          variant="ghost"
+                          className="text-blue-500"
+                          onClick={(e) => { 
+                            e.stopPropagation(); 
+                            setSelectedAccountForProxy(account);
+                            setShowProxyDialog(true);
+                          }}
+                        >
+                          <Shield className="w-4 h-4" />
+                        </Button>
+                      )}
                       {connectingAccount === account.id ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : account.is_verified ? (
@@ -570,63 +721,103 @@ export default function SocialLoginPanel({ platform, onAccountSelect, onSessionS
                 <Shield className="w-4 h-4 text-blue-500" />
                 Configurar Proxy (recomendado)
               </Label>
+              {proxiesFromPool.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <Label className="text-xs text-muted-foreground">Usar do Pool</Label>
+                  <Switch 
+                    checked={usePoolProxy} 
+                    onCheckedChange={(checked) => {
+                      setUsePoolProxy(checked);
+                      if (!checked) setSelectedPoolProxyId("");
+                    }} 
+                  />
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <Label className="text-xs">Tipo</Label>
-                <Select value={formData.proxy_type} onValueChange={(v) => setFormData({ ...formData, proxy_type: v })}>
-                  <SelectTrigger className="h-9">
-                    <SelectValue />
+            {usePoolProxy ? (
+              <div className="space-y-2">
+                <Label className="text-xs">Selecionar Proxy do Pool</Label>
+                <Select value={selectedPoolProxyId} onValueChange={setSelectedPoolProxyId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione um proxy..." />
                   </SelectTrigger>
                   <SelectContent>
-                    {PROXY_TYPES.map(type => (
-                      <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>
+                    {proxiesFromPool.map(proxy => (
+                      <SelectItem key={proxy.id} value={proxy.id}>
+                        <div className="flex items-center gap-2">
+                          <span className={`w-2 h-2 rounded-full ${proxy.is_healthy ? 'bg-green-500' : 'bg-red-500'}`} />
+                          {proxy.name} ({proxy.host}:{proxy.port})
+                        </div>
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                {proxiesFromPool.length === 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    Nenhum proxy disponível. Adicione proxies na página de Gerenciamento de Proxies.
+                  </p>
+                )}
               </div>
-              <div className="col-span-2">
-                <Label className="text-xs">Host</Label>
-                <Input
-                  className="h-9"
-                  placeholder="proxy.example.com"
-                  value={formData.proxy_host}
-                  onChange={(e) => setFormData({ ...formData, proxy_host: e.target.value })}
-                />
-              </div>
-            </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <Label className="text-xs">Tipo</Label>
+                    <Select value={formData.proxy_type} onValueChange={(v) => setFormData({ ...formData, proxy_type: v })}>
+                      <SelectTrigger className="h-9">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PROXY_TYPES.map(type => (
+                          <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="col-span-2">
+                    <Label className="text-xs">Host</Label>
+                    <Input
+                      className="h-9"
+                      placeholder="proxy.example.com"
+                      value={formData.proxy_host}
+                      onChange={(e) => setFormData({ ...formData, proxy_host: e.target.value })}
+                    />
+                  </div>
+                </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <Label className="text-xs">Porta</Label>
-                <Input
-                  className="h-9"
-                  placeholder="8080"
-                  value={formData.proxy_port}
-                  onChange={(e) => setFormData({ ...formData, proxy_port: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label className="text-xs">Usuário</Label>
-                <Input
-                  className="h-9"
-                  placeholder="user"
-                  value={formData.proxy_username}
-                  onChange={(e) => setFormData({ ...formData, proxy_username: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label className="text-xs">Senha</Label>
-                <Input
-                  className="h-9"
-                  type="password"
-                  placeholder="••••"
-                  value={formData.proxy_password}
-                  onChange={(e) => setFormData({ ...formData, proxy_password: e.target.value })}
-                />
-              </div>
-            </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <Label className="text-xs">Porta</Label>
+                    <Input
+                      className="h-9"
+                      placeholder="8080"
+                      value={formData.proxy_port}
+                      onChange={(e) => setFormData({ ...formData, proxy_port: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Usuário</Label>
+                    <Input
+                      className="h-9"
+                      placeholder="user"
+                      value={formData.proxy_username}
+                      onChange={(e) => setFormData({ ...formData, proxy_username: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Senha</Label>
+                    <Input
+                      className="h-9"
+                      type="password"
+                      placeholder="••••"
+                      value={formData.proxy_password}
+                      onChange={(e) => setFormData({ ...formData, proxy_password: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 pt-4">
@@ -640,6 +831,75 @@ export default function SocialLoginPanel({ platform, onAccountSelect, onSessionS
               Adicionar e Conectar
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Proxy Assignment Dialog */}
+      <Dialog open={showProxyDialog} onOpenChange={setShowProxyDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Link2 className="w-5 h-5 text-blue-500" />
+              Associar Proxy à Conta
+            </DialogTitle>
+            <DialogDescription>
+              {selectedAccountForProxy?.account_name && (
+                <>Selecione um proxy para a conta <strong>{selectedAccountForProxy.account_name}</strong></>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4">
+            {proxiesFromPool.length > 0 ? (
+              <div className="space-y-2">
+                <Label>Selecionar Proxy</Label>
+                <Select value={selectedProxyId} onValueChange={setSelectedProxyId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Escolha um proxy do pool..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {proxiesFromPool.map(proxy => (
+                      <SelectItem key={proxy.id} value={proxy.id}>
+                        <div className="flex items-center gap-2">
+                          <span className={`w-2 h-2 rounded-full ${proxy.is_healthy ? 'bg-green-500' : 'bg-red-500'}`} />
+                          <span className="font-medium">{proxy.name}</span>
+                          <span className="text-muted-foreground text-xs">
+                            {proxy.host}:{proxy.port} ({proxy.proxy_type.toUpperCase()})
+                          </span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <Card className="bg-yellow-500/10 border-yellow-500/30 p-4 text-center">
+                <WifiOff className="w-8 h-8 mx-auto mb-2 text-yellow-500" />
+                <p className="font-medium text-yellow-500">Nenhum proxy disponível</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Você precisa adicionar proxies na página de Gerenciamento de Proxies primeiro.
+                </p>
+              </Card>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => {
+              setShowProxyDialog(false);
+              setSelectedAccountForProxy(null);
+              setSelectedProxyId("");
+            }}>
+              Cancelar
+            </Button>
+            <Button 
+              onClick={handleAssignProxy}
+              disabled={saving || !selectedProxyId || proxiesFromPool.length === 0}
+              className="bg-blue-500 hover:bg-blue-600"
+            >
+              {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Link2 className="w-4 h-4 mr-2" />}
+              Associar Proxy
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
