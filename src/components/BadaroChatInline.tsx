@@ -720,12 +720,12 @@ export default function BadaroChatInline() {
           {/* PRO+ Switch Button */}
           <Button 
             variant="outline" 
-            size="sm" 
+            size="default" 
             onClick={() => setAiVersion("proplus")}
-            className="text-xs font-bold bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-orange-500/10 border-purple-500/30 hover:border-purple-500/50 hover:bg-purple-500/20 gap-1.5 pl-1.5"
+            className="text-sm font-bold bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-orange-500/10 border-purple-500/30 hover:border-purple-500/50 hover:bg-purple-500/20 gap-2 pl-1.5 pr-3"
             title="Usar BADARO PRO+"
           >
-            <img src={badaroBear} alt="" className="w-5 h-5 rounded-md" />
+            <img src={badaroBear} alt="" className="w-7 h-7 rounded-lg border border-purple-500/30" />
             PRO+
           </Button>
           <Button 
