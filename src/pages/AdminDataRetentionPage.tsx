@@ -23,8 +23,12 @@ import {
   Bell,
   Image,
   Database,
-  Play
+  Play,
+  HardDrive,
+  RefreshCw,
+  Timer
 } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -41,15 +45,30 @@ interface RetentionSettings {
   last_cleanup_at: string | null;
 }
 
+interface StorageStats {
+  contacts: { count: number; estimated_size_kb: number };
+  campaign_logs: { count: number; estimated_size_kb: number };
+  scrape_history: { count: number; estimated_size_kb: number };
+  notifications: { count: number; estimated_size_kb: number };
+  proxy_health_history: { count: number; estimated_size_kb: number };
+  proxy_rotation_logs: { count: number; estimated_size_kb: number };
+  scraping_analytics: { count: number; estimated_size_kb: number };
+  number_validations: { count: number; estimated_size_kb: number };
+  credit_transactions: { count: number; estimated_size_kb: number };
+}
+
 export default function AdminDataRetentionPage() {
   const { user } = useAuth();
   const [settings, setSettings] = useState<RetentionSettings | null>(null);
+  const [storageStats, setStorageStats] = useState<StorageStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingStats, setIsLoadingStats] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
 
   useEffect(() => {
     fetchSettings();
+    fetchStorageStats();
   }, []);
 
   const fetchSettings = async () => {
@@ -58,22 +77,22 @@ export default function AdminDataRetentionPage() {
         .from('data_retention_settings')
         .select('*')
         .limit(1)
-        .single();
+        .maybeSingle();
 
       if (error) {
-        if (error.code === 'PGRST116') {
-          // No settings found, create default
-          const { data: newData, error: insertError } = await supabase
-            .from('data_retention_settings')
-            .insert({ retention_hours: 24, is_active: false })
-            .select()
-            .single();
-          
-          if (insertError) throw insertError;
-          setSettings(newData);
-        } else {
-          throw error;
-        }
+        throw error;
+      }
+      
+      if (!data) {
+        // No settings found, create default
+        const { data: newData, error: insertError } = await supabase
+          .from('data_retention_settings')
+          .insert({ retention_hours: 24, is_active: false })
+          .select()
+          .single();
+        
+        if (insertError) throw insertError;
+        setSettings(newData);
       } else {
         setSettings(data);
       }
@@ -82,6 +101,20 @@ export default function AdminDataRetentionPage() {
       toast.error('Erro ao carregar configurações');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const fetchStorageStats = async () => {
+    setIsLoadingStats(true);
+    try {
+      const { data, error } = await supabase.rpc('get_storage_statistics');
+      
+      if (error) throw error;
+      setStorageStats(data as unknown as StorageStats);
+    } catch (error) {
+      console.error('Error fetching storage stats:', error);
+    } finally {
+      setIsLoadingStats(false);
     }
   };
 
@@ -118,12 +151,18 @@ export default function AdminDataRetentionPage() {
   const runCleanupNow = async () => {
     setIsRunning(true);
     try {
-      const { error } = await supabase.rpc('cleanup_old_data');
+      // Try edge function first
+      const { data, error } = await supabase.functions.invoke('scheduled-cleanup');
       
-      if (error) throw error;
+      if (error) {
+        // Fallback to database function
+        const { error: rpcError } = await supabase.rpc('cleanup_old_data');
+        if (rpcError) throw rpcError;
+      }
       
-      toast.success('Limpeza executada com sucesso!');
+      toast.success(`Limpeza executada com sucesso!${data?.deleted ? ` ${data.deleted} registros removidos.` : ''}`);
       await fetchSettings();
+      await fetchStorageStats();
     } catch (error) {
       console.error('Error running cleanup:', error);
       toast.error('Erro ao executar limpeza');
@@ -307,6 +346,107 @@ export default function AdminDataRetentionPage() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Storage Statistics */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <HardDrive className="h-5 w-5" />
+                  Estatísticas de Armazenamento
+                </CardTitle>
+                <CardDescription>
+                  Uso estimado de armazenamento por tipo de dados
+                </CardDescription>
+              </div>
+              <Button 
+                variant="outline" 
+                size="sm"
+                onClick={fetchStorageStats}
+                disabled={isLoadingStats}
+              >
+                {isLoadingStats ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4" />
+                )}
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {isLoadingStats ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin" />
+              </div>
+            ) : storageStats ? (
+              <div className="space-y-4">
+                {[
+                  { key: 'contacts', label: 'Contatos', icon: Users },
+                  { key: 'campaign_logs', label: 'Logs de Campanhas', icon: MessageSquare },
+                  { key: 'scrape_history', label: 'Histórico de Scraping', icon: FileText },
+                  { key: 'notifications', label: 'Notificações', icon: Bell },
+                  { key: 'proxy_health_history', label: 'Saúde de Proxies', icon: Shield },
+                  { key: 'proxy_rotation_logs', label: 'Rotação de Proxies', icon: RefreshCw },
+                  { key: 'scraping_analytics', label: 'Analytics de Scraping', icon: Database },
+                  { key: 'number_validations', label: 'Validações de Números', icon: Users },
+                  { key: 'credit_transactions', label: 'Transações de Crédito', icon: HardDrive },
+                ].map(({ key, label, icon: Icon }) => {
+                  const stat = storageStats[key as keyof StorageStats];
+                  const totalSizeKb = Object.values(storageStats).reduce((acc, s) => acc + (s?.estimated_size_kb || 0), 0);
+                  const percentage = totalSizeKb > 0 ? ((stat?.estimated_size_kb || 0) / totalSizeKb) * 100 : 0;
+                  
+                  return (
+                    <div key={key} className="space-y-2">
+                      <div className="flex items-center justify-between text-sm">
+                        <div className="flex items-center gap-2">
+                          <Icon className="h-4 w-4 text-muted-foreground" />
+                          <span>{label}</span>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <Badge variant="outline">{(stat?.count || 0).toLocaleString()} registros</Badge>
+                          <span className="text-muted-foreground w-20 text-right">
+                            {((stat?.estimated_size_kb || 0) / 1024).toFixed(2)} MB
+                          </span>
+                        </div>
+                      </div>
+                      <Progress value={percentage} className="h-2" />
+                    </div>
+                  );
+                })}
+                
+                <Separator className="my-4" />
+                
+                <div className="flex items-center justify-between font-semibold">
+                  <span>Total Estimado</span>
+                  <span>
+                    {(Object.values(storageStats).reduce((acc, s) => acc + (s?.estimated_size_kb || 0), 0) / 1024).toFixed(2)} MB
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <p className="text-muted-foreground text-center py-4">
+                Clique em atualizar para carregar as estatísticas
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Scheduled Cleanup Info */}
+        <Card className="border-primary/20 bg-primary/5">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Timer className="h-5 w-5" />
+              Limpeza Agendada
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-muted-foreground">
+              A limpeza automática é executada <strong>a cada hora</strong> verificando dados mais antigos que o período configurado.
+              Quando ativada, os dados selecionados serão excluídos automaticamente após {settings?.retention_hours || 24} horas.
+            </p>
+          </CardContent>
+        </Card>
 
         <Card className="border-yellow-500/50 bg-yellow-500/5">
           <CardHeader>
