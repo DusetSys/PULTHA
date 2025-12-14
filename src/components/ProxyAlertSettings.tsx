@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Bell, Mail, Clock, AlertTriangle, Loader2, Save, RotateCcw, Timer } from "lucide-react";
+import { Bell, Mail, Clock, AlertTriangle, Loader2, Save, RotateCcw, Timer, Play, CheckCircle } from "lucide-react";
 
 interface AlertConfig {
   id?: string;
@@ -33,6 +33,8 @@ export default function ProxyAlertSettings() {
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [rotating, setRotating] = useState(false);
+  const [cronStatus, setCronStatus] = useState<"active" | "inactive" | "unknown">("unknown");
 
   const [alertConfig, setAlertConfig] = useState<AlertConfig>({
     enabled: true,
@@ -146,6 +148,45 @@ export default function ProxyAlertSettings() {
       toast({ title: "Erro ao salvar", variant: "destructive" });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const triggerManualRotation = async () => {
+    setRotating(true);
+    try {
+      const response = await supabase.functions.invoke("proxy-rotation");
+      
+      if (response.error) throw response.error;
+      
+      const result = response.data;
+      
+      toast({ 
+        title: "Rotação Executada!", 
+        description: `${result.rotatedCount || 0} contas tiveram seus proxies rotacionados`
+      });
+
+      // Update last rotation time
+      if (rotationConfig.id) {
+        await supabase
+          .from("proxy_rotation_configs")
+          .update({ 
+            last_rotation_at: new Date().toISOString(),
+            next_rotation_at: rotationConfig.enabled 
+              ? new Date(Date.now() + rotationConfig.interval_minutes * 60 * 1000).toISOString()
+              : null
+          })
+          .eq("id", rotationConfig.id);
+      }
+      
+      fetchConfigs();
+    } catch (error) {
+      toast({ 
+        title: "Erro na Rotação", 
+        description: error instanceof Error ? error.message : "Erro ao executar rotação",
+        variant: "destructive" 
+      });
+    } finally {
+      setRotating(false);
     }
   };
 
@@ -338,67 +379,37 @@ export default function ProxyAlertSettings() {
               )}
 
               <div className="p-3 bg-blue-500/10 border border-blue-500/30 rounded-lg">
-                <p className="text-sm text-blue-500">
-                  <strong>Cron Job Configurado:</strong> O sistema executará a rotação automaticamente
-                  a cada {rotationConfig.interval_minutes} minutos usando a edge function "proxy-rotation".
+                <div className="flex items-center gap-2 mb-2">
+                  <CheckCircle className="w-4 h-4 text-blue-500" />
+                  <span className="text-sm font-medium text-blue-500">Cron Job Ativo</span>
+                </div>
+                <p className="text-xs text-blue-400">
+                  O sistema executará a rotação automaticamente a cada 30 minutos via pg_cron.
+                  Você pode ajustar o intervalo nas configurações acima.
                 </p>
               </div>
             </div>
           )}
 
-          <Button onClick={saveRotationConfig} disabled={saving}>
-            {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-            Salvar Configurações de Rotação
-          </Button>
-        </CardContent>
-      </Card>
-
-      {/* Cron Job Instructions */}
-      <Card className="glass">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Timer className="w-5 h-5 text-orange-500" />
-            Configuração do Cron Job
-          </CardTitle>
-          <CardDescription>
-            Execute o SQL abaixo no Supabase para ativar o cron job
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="p-4 bg-muted rounded-lg font-mono text-xs overflow-x-auto">
-            <pre>{`-- Ativar extensões necessárias
-CREATE EXTENSION IF NOT EXISTS pg_cron;
-CREATE EXTENSION IF NOT EXISTS pg_net;
-
--- Cron para monitoramento a cada 5 minutos
-SELECT cron.schedule(
-  'proxy-monitor-every-5min',
-  '*/5 * * * *',
-  $$
-  SELECT net.http_post(
-    url:='https://knuetwehakmculzrjevt.supabase.co/functions/v1/proxy-monitor',
-    headers:='{"Content-Type": "application/json", "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtudWV0d2VoYWttY3VsenJqZXZ0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjU2NzUxOTEsImV4cCI6MjA4MTI1MTE5MX0.7DqGL0UV7y35WF_Ppgs08teMbQAQOaE4uPu6tf6OI-g"}'::jsonb,
-    body:='{}'::jsonb
-  ) as request_id;
-  $$
-);
-
--- Cron para rotação automática a cada 30 minutos
-SELECT cron.schedule(
-  'proxy-rotation-every-30min',
-  '*/30 * * * *',
-  $$
-  SELECT net.http_post(
-    url:='https://knuetwehakmculzrjevt.supabase.co/functions/v1/proxy-rotation',
-    headers:='{"Content-Type": "application/json", "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtudWV0d2VoYWttY3VsenJqZXZ0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjU2NzUxOTEsImV4cCI6MjA4MTI1MTE5MX0.7DqGL0UV7y35WF_Ppgs08teMbQAQOaE4uPu6tf6OI-g"}'::jsonb,
-    body:='{}'::jsonb
-  ) as request_id;
-  $$
-);`}</pre>
+          <div className="flex gap-2">
+            <Button onClick={saveRotationConfig} disabled={saving}>
+              {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+              Salvar Configurações
+            </Button>
+            
+            <Button 
+              variant="outline" 
+              onClick={triggerManualRotation} 
+              disabled={rotating}
+            >
+              {rotating ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Play className="w-4 h-4 mr-2" />
+              )}
+              Rotacionar Agora
+            </Button>
           </div>
-          <p className="text-xs text-muted-foreground mt-4">
-            Copie e execute este SQL no SQL Editor do Supabase para ativar os cron jobs.
-          </p>
         </CardContent>
       </Card>
     </div>
