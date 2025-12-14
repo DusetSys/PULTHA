@@ -1045,6 +1045,7 @@ export type Database = {
           email: string | null
           id: string
           is_approved: boolean | null
+          is_blocked: boolean | null
           updated_at: string | null
           user_code: string
         }
@@ -1053,6 +1054,7 @@ export type Database = {
           email?: string | null
           id: string
           is_approved?: boolean | null
+          is_blocked?: boolean | null
           updated_at?: string | null
           user_code: string
         }
@@ -1061,6 +1063,7 @@ export type Database = {
           email?: string | null
           id?: string
           is_approved?: boolean | null
+          is_blocked?: boolean | null
           updated_at?: string | null
           user_code?: string
         }
@@ -1306,6 +1309,7 @@ export type Database = {
           id: string
           is_active: boolean | null
           max_uses: number | null
+          owner_user_id: string | null
           updated_at: string | null
         }
         Insert: {
@@ -1317,6 +1321,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           max_uses?: number | null
+          owner_user_id?: string | null
           updated_at?: string | null
         }
         Update: {
@@ -1328,6 +1333,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           max_uses?: number | null
+          owner_user_id?: string | null
           updated_at?: string | null
         }
         Relationships: []
@@ -1778,6 +1784,22 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_add_credits: {
+        Args: { p_amount: number; p_description: string; p_user_id: string }
+        Returns: undefined
+      }
+      admin_change_user_role: {
+        Args: {
+          p_role: Database["public"]["Enums"]["app_role"]
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      admin_delete_user: { Args: { p_user_id: string }; Returns: undefined }
+      admin_toggle_user_block: {
+        Args: { p_blocked: boolean; p_user_id: string }
+        Returns: undefined
+      }
       approve_user: {
         Args: { p_admin_id: string; p_user_id: string }
         Returns: undefined

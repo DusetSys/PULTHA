@@ -9,7 +9,7 @@ interface AuthContextType {
   isAdmin: boolean;
   isApproved: boolean;
   isLoading: boolean;
-  signUp: (password: string, referralCode: string) => Promise<{ error: Error | null; userCode: string | null }>;
+  signUp: (password: string, referralCode: string) => Promise<{ error: Error | null; userCode: string | null; isAutoApproved?: boolean }>;
   signIn: (userCode: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
 }
@@ -86,17 +86,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signUp = async (password: string, referralCode: string): Promise<{ error: Error | null; userCode: string | null }> => {
+  const signUp = async (password: string, referralCode: string): Promise<{ error: Error | null; userCode: string | null; isAutoApproved?: boolean }> => {
     try {
-      // Validate referral code first
-      const { data: codeId, error: codeError } = await supabase.rpc('validate_referral_code', {
-        p_code: referralCode.toUpperCase()
-      });
+      // Check if this is the first user (admin)
+      const { count } = await supabase
+        .from("profiles")
+        .select("*", { count: 'exact', head: true });
 
-      if (codeError) throw codeError;
+      const isFirstUser = count === 0;
+
+      let codeId = null;
       
-      if (!codeId) {
-        throw new Error("Código de referência inválido ou expirado");
+      // Only validate referral code if NOT the first user
+      if (!isFirstUser) {
+        if (!referralCode.trim()) {
+          throw new Error("Código de referência obrigatório");
+        }
+
+        const { data, error: codeError } = await supabase.rpc('validate_referral_code', {
+          p_code: referralCode.toUpperCase()
+        });
+
+        if (codeError) throw codeError;
+        
+        if (!data) {
+          throw new Error("Código de referência inválido ou expirado");
+        }
+        
+        codeId = data;
       }
 
       const email = `user_${Date.now()}@badaro.system`;
@@ -117,11 +134,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data.user) {
         const { data: profile } = await supabase
           .from("profiles")
-          .select("user_code")
+          .select("user_code, is_approved")
           .eq("id", data.user.id)
           .maybeSingle();
 
-        return { error: null, userCode: profile?.user_code ?? null };
+        return { 
+          error: null, 
+          userCode: profile?.user_code ?? null,
+          isAutoApproved: profile?.is_approved || isFirstUser
+        };
       }
 
       return { error: null, userCode: null };

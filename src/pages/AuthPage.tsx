@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Eye, EyeOff, Zap, Copy, Check, Link as LinkIcon, Clock } from "lucide-react";
+import { Eye, EyeOff, Zap, Copy, Check, Link as LinkIcon, Clock, Crown } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);
@@ -16,10 +17,30 @@ export default function AuthPage() {
   const [newUserCode, setNewUserCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [pendingApproval, setPendingApproval] = useState(false);
+  const [isFirstUser, setIsFirstUser] = useState(false);
+  const [checkingFirstUser, setCheckingFirstUser] = useState(true);
   
   const { signUp, signIn } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
+
+  // Check if there are any users in the system
+  useEffect(() => {
+    const checkFirstUser = async () => {
+      try {
+        const { count } = await supabase
+          .from("profiles")
+          .select("*", { count: 'exact', head: true });
+        
+        setIsFirstUser(count === 0);
+      } catch (error) {
+        console.error("Error checking first user:", error);
+      } finally {
+        setCheckingFirstUser(false);
+      }
+    };
+    checkFirstUser();
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,7 +63,8 @@ export default function AuthPage() {
           navigate("/dashboard");
         }
       } else {
-        if (!referralCode.trim()) {
+        // Only require referral code if NOT first user
+        if (!isFirstUser && !referralCode.trim()) {
           toast({
             title: "Código obrigatório",
             description: "Você precisa de um código de referência para criar conta",
@@ -52,20 +74,30 @@ export default function AuthPage() {
           return;
         }
 
-        const { error, userCode } = await signUp(password, referralCode);
-        if (error) {
+        const result = await signUp(password, referralCode);
+        if (result.error) {
           toast({
             title: "Erro no cadastro",
-            description: error.message,
+            description: result.error.message,
             variant: "destructive",
           });
-        } else if (userCode) {
-          setNewUserCode(userCode);
-          setPendingApproval(true);
-          toast({
-            title: "Cadastro realizado!",
-            description: "Copie seu ID e aguarde aprovação do administrador",
-          });
+        } else if (result.userCode) {
+          setNewUserCode(result.userCode);
+          
+          // First user (admin) is auto-approved, redirect to dashboard
+          if (result.isAutoApproved || isFirstUser) {
+            toast({
+              title: "Conta de Admin criada!",
+              description: "Você é o primeiro usuário e foi aprovado automaticamente.",
+            });
+            navigate("/dashboard");
+          } else {
+            setPendingApproval(true);
+            toast({
+              title: "Cadastro realizado!",
+              description: "Copie seu ID e aguarde aprovação do administrador",
+            });
+          }
         }
       }
     } finally {
@@ -199,6 +231,16 @@ export default function AuthPage() {
                 className="text-center tracking-widest text-lg"
               />
             </div>
+          ) : isFirstUser ? (
+            <div className="bg-gradient-to-r from-yellow-500/10 to-orange-500/10 border border-yellow-500/20 rounded-lg p-4">
+              <div className="flex items-center gap-2 text-yellow-500 mb-2">
+                <Crown className="w-5 h-5" />
+                <span className="font-bold">PRIMEIRO USUÁRIO - ADMIN</span>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Você será o administrador do sistema e não precisa de código de referência.
+              </p>
+            </div>
           ) : (
             <div>
               <label className="block text-sm font-medium text-muted-foreground mb-2">
@@ -254,7 +296,7 @@ export default function AuthPage() {
           </Button>
         </form>
 
-        {!isLogin && (
+        {!isLogin && !isFirstUser && (
           <p className="text-center text-xs text-muted-foreground mt-4">
             Ao criar sua conta, um ID será gerado automaticamente.
             <br />
