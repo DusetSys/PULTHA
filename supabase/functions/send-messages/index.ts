@@ -6,6 +6,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
+
 interface SendMessageRequest {
   campaignId: string;
   contactId: string;
@@ -132,6 +134,67 @@ async function createNotification(
   }
 }
 
+async function sendEmailNotification(
+  userEmail: string,
+  contactName: string,
+  campaignName: string,
+  errorMessage: string,
+  retryCount: number
+): Promise<void> {
+  if (!RESEND_API_KEY) {
+    console.log("RESEND_API_KEY not configured, skipping email notification");
+    return;
+  }
+
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: "BADARO System <onboarding@resend.dev>",
+        to: [userEmail],
+        subject: `⚠️ Falha definitiva no envio - Campanha "${campaignName}"`,
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); padding: 20px; border-radius: 8px 8px 0 0;">
+              <h1 style="color: white; margin: 0; font-size: 24px;">⚠️ Falha Definitiva no Envio</h1>
+            </div>
+            <div style="background: #1a1a2e; padding: 30px; border-radius: 0 0 8px 8px; color: #e0e0e0;">
+              <p style="margin-bottom: 20px;">Uma mensagem não pôde ser entregue após todas as tentativas de reenvio.</p>
+              
+              <div style="background: #252540; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+                <p style="margin: 0 0 10px 0;"><strong style="color: #a78bfa;">Campanha:</strong> ${campaignName}</p>
+                <p style="margin: 0 0 10px 0;"><strong style="color: #a78bfa;">Contato:</strong> ${contactName}</p>
+                <p style="margin: 0 0 10px 0;"><strong style="color: #a78bfa;">Tentativas:</strong> ${retryCount}</p>
+                <p style="margin: 0;"><strong style="color: #a78bfa;">Erro:</strong> <span style="color: #f87171;">${errorMessage}</span></p>
+              </div>
+              
+              <p style="color: #9ca3af; font-size: 14px;">
+                Você pode tentar reenviar manualmente acessando a página de Retries no sistema BADARO.
+              </p>
+            </div>
+            <div style="text-align: center; padding: 20px; color: #6b7280; font-size: 12px;">
+              <p>Este é um email automático do sistema BADARO.</p>
+            </div>
+          </div>
+        `,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error("Error sending email notification:", errorData);
+    } else {
+      console.log(`Email notification sent to ${userEmail}`);
+    }
+  } catch (error) {
+    console.error("Failed to send email notification:", error);
+  }
+}
+
 async function scheduleRetry(
   supabase: any,
   campaignId: string,
@@ -161,7 +224,7 @@ async function scheduleRetry(
         .eq("id", existing.id);
     }
 
-    // Create notification for definitive failure
+    // Create in-app notification for definitive failure
     await createNotification(
       supabase,
       userId,
@@ -175,6 +238,23 @@ async function scheduleRetry(
         retry_count: retryCount,
       }
     );
+
+    // Get user email for email notification
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("email")
+      .eq("id", userId)
+      .single();
+
+    if (profile?.email) {
+      await sendEmailNotification(
+        profile.email,
+        contactName,
+        campaignName,
+        errorMessage,
+        retryCount
+      );
+    }
 
     return;
   }
