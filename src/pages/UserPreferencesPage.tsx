@@ -37,6 +37,15 @@ interface AIPreferences {
 }
 
 const VOICES = [
+  // Português Brasileiro
+  { id: 'ThT5KcBeYPX3keUQqHPh', name: 'Dorothy (PT-BR)', lang: 'pt' },
+  { id: 'AZnzlk1XvdvUeBnXmlld', name: 'Domi (PT-BR)', lang: 'pt' },
+  { id: 'MF3mGyEYCl7XYWbV9V6O', name: 'Elli (PT-BR)', lang: 'pt' },
+  { id: 'TxGEqnHWrfWFTfGW9XjX', name: 'Josh (PT-BR)', lang: 'pt' },
+  { id: 'VR6AewLTigWG4xSOukaG', name: 'Arnold (PT-BR)', lang: 'pt' },
+  { id: 'pNInz6obpgDQGcFmaJgB', name: 'Adam (PT-BR)', lang: 'pt' },
+  { id: 'yoZ06aMxZJJ28mfd3POQ', name: 'Sam (PT-BR)', lang: 'pt' },
+  // English
   { id: 'nPczCjzI2devNBz1zQrb', name: 'Brian (EN)', lang: 'en' },
   { id: 'EXAVITQu4vr4xnSDxMaL', name: 'Bella (EN)', lang: 'en' },
   { id: 'pFZP5JQG7iQjIQuC4Bku', name: 'Lily (EN)', lang: 'en' },
@@ -50,7 +59,6 @@ const VOICES = [
   { id: 'cgSgspJ2msm6clMCkdW9', name: 'Jessica (EN)', lang: 'en' },
   { id: 'FGY2WhTYpPnrIDTdsKH5', name: 'Laura (EN)', lang: 'en' },
   { id: 'pMsXgVXv3BLzUgSXRplE', name: 'Serena (EN)', lang: 'en' },
-  { id: 'yoZ06aMxZJJ28mfd3POQ', name: 'Sam (EN)', lang: 'en' },
   { id: 'IKne3meq5aSn9XLyUdCD', name: 'Charlie (EN)', lang: 'en' },
 ];
 
