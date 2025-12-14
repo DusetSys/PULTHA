@@ -54,6 +54,7 @@ const navItems = [
   { id: "campaigns", name: "Campanhas", icon: Rocket, path: "/campaigns" },
   { id: "retries", name: "Retries", icon: Zap, path: "/retries" },
   { id: "scraping", name: "Raspagem", icon: ScanSearch, path: "/scraping" },
+  { id: "scraping-analytics", name: "Scraping Analytics", icon: BarChart3, path: "/scraping/analytics", highlight: true },
   { id: "analytics", name: "Analytics", icon: BarChart3, path: "/analytics" },
   { id: "plans", name: "Planos", icon: CreditCard, path: "/plans" },
   { id: "settings", name: "Configurações", icon: Settings, path: "/settings" },
@@ -146,6 +147,7 @@ export default function DashboardLayout({ children, title, description }: Dashbo
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = location.pathname === item.path;
+                const isHighlighted = 'highlight' in item && item.highlight;
                 return (
                   <button
                     key={item.id}
@@ -153,11 +155,16 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                     className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
                       isActive
                         ? "bg-primary text-primary-foreground shadow-neon"
+                        : isHighlighted
+                        ? "bg-gradient-to-r from-telegram/20 to-whatsapp/20 border border-telegram/30 text-telegram hover:bg-telegram/30"
                         : "hover:bg-muted text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     <Icon className="w-5 h-5" />
                     <span className="font-medium">{item.name}</span>
+                    {isHighlighted && !isActive && (
+                      <span className="ml-auto px-1.5 py-0.5 text-[10px] bg-telegram text-white rounded font-bold">NEW</span>
+                    )}
                   </button>
                 );
               })}
