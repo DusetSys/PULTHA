@@ -95,11 +95,6 @@ export default function BadaroChatInline() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
-  // If using PRO+, render the iframe component
-  if (aiVersion === "proplus") {
-    return <BadaroChatProPlus onBack={() => setAiVersion("pro")} />;
-  }
-
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -119,6 +114,11 @@ export default function BadaroChatInline() {
       saveCurrentSession();
     }
   }, [messages, currentSessionId]);
+
+  // If using PRO+, render the iframe component (AFTER all hooks)
+  if (aiVersion === "proplus") {
+    return <BadaroChatProPlus onBack={() => setAiVersion("pro")} />;
+  }
 
   const loadChatSessions = async () => {
     try {
