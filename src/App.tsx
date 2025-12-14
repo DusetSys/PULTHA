@@ -29,6 +29,7 @@ import NumberValidationPage from "./pages/NumberValidationPage";
 import UserCreditsPage from "./pages/UserCreditsPage";
 import AdminPricingPage from "./pages/AdminPricingPage";
 import AdminPaymentMethodsPage from "./pages/AdminPaymentMethodsPage";
+import RechargeCreditsPage from "./pages/RechargeCreditsPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -251,6 +252,14 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <UserCreditsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/recharge"
+        element={
+          <ProtectedRoute>
+            <RechargeCreditsPage />
           </ProtectedRoute>
         }
       />

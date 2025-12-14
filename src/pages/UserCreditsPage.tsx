@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -42,6 +43,7 @@ interface Transaction {
 export default function UserCreditsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [credits, setCredits] = useState<UserCredit | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -126,7 +128,7 @@ export default function UserCreditsPage() {
               </div>
               <span className="text-sm text-muted-foreground">Adicionar Créditos</span>
             </div>
-            <Button variant="whatsapp" className="w-full mt-2">
+            <Button variant="whatsapp" className="w-full mt-2" onClick={() => navigate("/recharge")}>
               <DollarSign className="w-4 h-4 mr-2" /> Comprar Créditos
             </Button>
           </div>

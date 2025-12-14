@@ -60,6 +60,7 @@ const navItems = [
   { id: "campaigns", name: "Campanhas", icon: Rocket, path: "/campaigns" },
   { id: "retries", name: "Retries", icon: Zap, path: "/retries" },
   { id: "credits", name: "Meus Créditos", icon: Wallet, path: "/credits" },
+  { id: "recharge", name: "Recarga", icon: CreditCard, path: "/recharge", highlight: true },
   { id: "scraping", name: "Telegram", icon: ScanSearch, path: "/scraping" },
   { id: "web-scraping", name: "Web & Redes", icon: Globe, path: "/web-scraping" },
   { id: "keyword-monitor", name: "Monitoramento", icon: Bot, path: "/keyword-monitor" },
