@@ -202,7 +202,7 @@ export default function DashboardLayout({ children, title, description }: Dashbo
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background safe-area-top safe-area-bottom">
       {/* Background effects - Warm Sand/Beige/Rose */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-0 left-0 w-full h-full bg-gradient-warm" />
@@ -213,7 +213,8 @@ export default function DashboardLayout({ children, title, description }: Dashbo
       {/* Mobile menu button */}
       <button
         onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-        className="lg:hidden fixed top-4 left-4 z-50 p-2 rounded-lg bg-card/80 backdrop-blur-sm border border-border"
+        className="lg:hidden fixed top-4 left-4 z-50 p-3 rounded-lg bg-card/90 backdrop-blur-sm border border-border shadow-lg active:scale-95 transition-transform"
+        aria-label={isSidebarOpen ? "Fechar menu" : "Abrir menu"}
       >
         {isSidebarOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
       </button>

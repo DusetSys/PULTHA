@@ -33,7 +33,7 @@ export default function Index() {
   }
 
   return (
-    <div className="min-h-screen bg-background overflow-hidden">
+    <div className="min-h-screen bg-background overflow-hidden safe-area-top safe-area-bottom">
       {/* Background effects */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-whatsapp/10 via-transparent to-facebook/10" />
