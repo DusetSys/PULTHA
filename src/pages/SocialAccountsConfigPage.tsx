@@ -12,12 +12,15 @@ import {
 import { useNavigate } from "react-router-dom";
 
 const PLATFORMS = [
+  { id: "whatsapp", name: "WhatsApp", icon: Settings2, color: "whatsapp", description: "Contatos e grupos" },
   { id: "telegram", name: "Telegram", icon: Send, color: "telegram", description: "Grupos, canais e contatos" },
   { id: "instagram", name: "Instagram", icon: Instagram, color: "instagram", description: "Seguidores e DMs" },
   { id: "facebook", name: "Facebook", icon: Facebook, color: "facebook", description: "Páginas e grupos" },
   { id: "twitter", name: "Twitter/X", icon: Twitter, color: "twitter", description: "Seguidores e menções" },
   { id: "youtube", name: "YouTube", icon: Youtube, color: "youtube", description: "Inscritos e comentários" },
   { id: "tiktok", name: "TikTok", icon: Music, color: "tiktok", description: "Seguidores e vídeos" },
+  { id: "google", name: "Google", icon: Shield, color: "primary", description: "Gmail e Google Contacts" },
+  { id: "microsoft", name: "Microsoft", icon: Monitor, color: "primary", description: "Outlook e contatos" },
 ];
 
 export default function SocialAccountsConfigPage() {
