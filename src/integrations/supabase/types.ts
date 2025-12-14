@@ -274,6 +274,7 @@ export type Database = {
           consent_date: string | null
           consent_given: boolean | null
           created_at: string | null
+          custom_data: Json | null
           email: string | null
           form_id: string | null
           id: string
@@ -291,6 +292,7 @@ export type Database = {
           consent_date?: string | null
           consent_given?: boolean | null
           created_at?: string | null
+          custom_data?: Json | null
           email?: string | null
           form_id?: string | null
           id?: string
@@ -308,6 +310,7 @@ export type Database = {
           consent_date?: string | null
           consent_given?: boolean | null
           created_at?: string | null
+          custom_data?: Json | null
           email?: string | null
           form_id?: string | null
           id?: string
@@ -367,7 +370,10 @@ export type Database = {
       opt_in_forms: {
         Row: {
           created_at: string | null
+          custom_fields: Json | null
           description: string | null
+          from_email: string | null
+          from_name: string | null
           id: string
           is_active: boolean | null
           name: string
@@ -378,10 +384,16 @@ export type Database = {
           total_leads: number | null
           updated_at: string | null
           user_id: string
+          welcome_email_body: string | null
+          welcome_email_enabled: boolean | null
+          welcome_email_subject: string | null
         }
         Insert: {
           created_at?: string | null
+          custom_fields?: Json | null
           description?: string | null
+          from_email?: string | null
+          from_name?: string | null
           id?: string
           is_active?: boolean | null
           name: string
@@ -392,10 +404,16 @@ export type Database = {
           total_leads?: number | null
           updated_at?: string | null
           user_id: string
+          welcome_email_body?: string | null
+          welcome_email_enabled?: boolean | null
+          welcome_email_subject?: string | null
         }
         Update: {
           created_at?: string | null
+          custom_fields?: Json | null
           description?: string | null
+          from_email?: string | null
+          from_name?: string | null
           id?: string
           is_active?: boolean | null
           name?: string
@@ -406,6 +424,9 @@ export type Database = {
           total_leads?: number | null
           updated_at?: string | null
           user_id?: string
+          welcome_email_body?: string | null
+          welcome_email_enabled?: boolean | null
+          welcome_email_subject?: string | null
         }
         Relationships: []
       }

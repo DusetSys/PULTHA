@@ -3,10 +3,21 @@ import { useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { CheckCircle, Loader2, MessageCircle, Send, Mail } from "lucide-react";
+
+interface CustomField {
+  id: string;
+  label: string;
+  type: "text" | "email" | "phone" | "select" | "textarea";
+  required: boolean;
+  placeholder?: string;
+  options?: string[];
+}
 
 interface FormData {
   id: string;
@@ -17,6 +28,8 @@ interface FormData {
   platform: string;
   thank_you_message: string | null;
   is_active: boolean;
+  custom_fields: CustomField[] | null;
+  welcome_email_enabled: boolean;
 }
 
 export default function OptInFormPage() {
@@ -32,6 +45,7 @@ export default function OptInFormPage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [consent, setConsent] = useState(false);
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (slug) {
@@ -49,12 +63,25 @@ export default function OptInFormPage() {
         .select("*")
         .eq("slug", slug)
         .eq("is_active", true)
-        .single();
+        .maybeSingle();
 
-      if (error || !data) {
+      if (error) {
+        setError("Erro ao carregar formulário");
+      } else if (!data) {
         setError("Formulário não encontrado ou inativo");
       } else {
-        setForm(data);
+        const formData = {
+          ...data,
+          custom_fields: Array.isArray(data.custom_fields) ? data.custom_fields as unknown as CustomField[] : [],
+        } as FormData;
+        setForm(formData);
+        // Initialize custom field values
+        const fields = formData.custom_fields || [];
+        const initialValues: Record<string, string> = {};
+        fields.forEach(field => {
+          initialValues[field.id] = "";
+        });
+        setCustomFieldValues(initialValues);
       }
     } catch (err) {
       setError("Erro ao carregar formulário");
@@ -64,10 +91,7 @@ export default function OptInFormPage() {
   };
 
   const formatPhone = (value: string) => {
-    // Remove non-digits
     const digits = value.replace(/\D/g, "");
-    
-    // Format as Brazilian phone
     if (digits.length <= 2) return digits;
     if (digits.length <= 7) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
     if (digits.length <= 11) return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
@@ -76,6 +100,14 @@ export default function OptInFormPage() {
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setPhone(formatPhone(e.target.value));
+  };
+
+  const handleCustomFieldChange = (fieldId: string, value: string, type?: string) => {
+    let formattedValue = value;
+    if (type === "phone") {
+      formattedValue = formatPhone(value);
+    }
+    setCustomFieldValues(prev => ({ ...prev, [fieldId]: formattedValue }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -93,25 +125,42 @@ export default function OptInFormPage() {
       return;
     }
 
-    // Require at least one contact method
     if (!email && !phone) {
       toast.error("Informe pelo menos um meio de contato (email ou telefone)");
       return;
     }
 
-    // Validate email if provided
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       toast.error("Email inválido");
       return;
     }
 
+    // Validate required custom fields
+    const customFields = (form.custom_fields as CustomField[]) || [];
+    for (const field of customFields) {
+      if (field.required && !customFieldValues[field.id]?.trim()) {
+        toast.error(`Campo "${field.label}" é obrigatório`);
+        return;
+      }
+    }
+
     setSubmitting(true);
 
     try {
-      // Clean phone number for storage
       const cleanPhone = phone.replace(/\D/g, "");
 
-      const { error } = await supabase.from("leads").insert({
+      // Clean custom field phone values
+      const cleanedCustomData: Record<string, string> = {};
+      Object.entries(customFieldValues).forEach(([key, value]) => {
+        const field = customFields.find(f => f.id === key);
+        if (field?.type === "phone") {
+          cleanedCustomData[key] = value.replace(/\D/g, "");
+        } else {
+          cleanedCustomData[key] = value;
+        }
+      });
+
+      const { data: lead, error } = await supabase.from("leads").insert({
         form_id: form.id,
         user_id: form.user_id,
         name: name.trim(),
@@ -121,10 +170,22 @@ export default function OptInFormPage() {
         consent_given: true,
         consent_date: new Date().toISOString(),
         source: window.location.href,
-      });
+        custom_data: cleanedCustomData,
+      }).select().single();
 
       if (error) {
         throw error;
+      }
+
+      // Send welcome email if enabled
+      if (form.welcome_email_enabled && email && lead) {
+        try {
+          await supabase.functions.invoke("send-welcome-email", {
+            body: { leadId: lead.id, formId: form.id }
+          });
+        } catch (emailError) {
+          console.error("Failed to send welcome email:", emailError);
+        }
       }
 
       setSubmitted(true);
@@ -146,6 +207,81 @@ export default function OptInFormPage() {
         return <Mail className="h-6 w-6 text-orange-500" />;
       default:
         return <MessageCircle className="h-6 w-6" />;
+    }
+  };
+
+  const renderCustomField = (field: CustomField) => {
+    const value = customFieldValues[field.id] || "";
+
+    switch (field.type) {
+      case "textarea":
+        return (
+          <div key={field.id}>
+            <label className="text-sm font-medium mb-1 block">
+              {field.label} {field.required && "*"}
+            </label>
+            <Textarea
+              placeholder={field.placeholder || ""}
+              value={value}
+              onChange={(e) => handleCustomFieldChange(field.id, e.target.value)}
+              required={field.required}
+              rows={3}
+            />
+          </div>
+        );
+      case "select":
+        return (
+          <div key={field.id}>
+            <label className="text-sm font-medium mb-1 block">
+              {field.label} {field.required && "*"}
+            </label>
+            <Select
+              value={value}
+              onValueChange={(v) => handleCustomFieldChange(field.id, v)}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder={field.placeholder || "Selecione..."} />
+              </SelectTrigger>
+              <SelectContent>
+                {field.options?.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        );
+      case "phone":
+        return (
+          <div key={field.id}>
+            <label className="text-sm font-medium mb-1 block">
+              {field.label} {field.required && "*"}
+            </label>
+            <Input
+              type="tel"
+              placeholder={field.placeholder || "(00) 00000-0000"}
+              value={value}
+              onChange={(e) => handleCustomFieldChange(field.id, e.target.value, "phone")}
+              required={field.required}
+            />
+          </div>
+        );
+      default:
+        return (
+          <div key={field.id}>
+            <label className="text-sm font-medium mb-1 block">
+              {field.label} {field.required && "*"}
+            </label>
+            <Input
+              type={field.type === "email" ? "email" : "text"}
+              placeholder={field.placeholder || ""}
+              value={value}
+              onChange={(e) => handleCustomFieldChange(field.id, e.target.value)}
+              required={field.required}
+            />
+          </div>
+        );
     }
   };
 
@@ -185,6 +321,8 @@ export default function OptInFormPage() {
       </div>
     );
   }
+
+  const customFields = (form.custom_fields as CustomField[]) || [];
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted p-4">
@@ -232,6 +370,9 @@ export default function OptInFormPage() {
                 required={form.platform === "whatsapp" || form.platform === "telegram"}
               />
             </div>
+
+            {/* Custom Fields */}
+            {customFields.map(renderCustomField)}
 
             <div className="flex items-start space-x-3 py-2">
               <Checkbox
