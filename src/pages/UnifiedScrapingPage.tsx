@@ -109,24 +109,109 @@ export default function UnifiedScrapingPage() {
   const [linkedInScheduleHistory, setLinkedInScheduleHistory] = useState<LinkedInScheduleHistory[]>([]);
   const [showScheduleHistory, setShowScheduleHistory] = useState(false);
   const [showPerformanceCharts, setShowPerformanceCharts] = useState(false);
+  const [performancePeriod, setPerformancePeriod] = useState<"7" | "14" | "30" | "90">("14");
 
-  // Mock performance data for charts
-  const linkedInPerformanceData = [
-    { date: "01/12", contacts: 45, success_rate: 98, executions: 3 },
-    { date: "02/12", contacts: 78, success_rate: 95, executions: 4 },
-    { date: "03/12", contacts: 123, success_rate: 100, executions: 5 },
-    { date: "04/12", contacts: 89, success_rate: 92, executions: 3 },
-    { date: "05/12", contacts: 156, success_rate: 97, executions: 6 },
-    { date: "06/12", contacts: 201, success_rate: 99, executions: 7 },
-    { date: "07/12", contacts: 134, success_rate: 94, executions: 4 },
-    { date: "08/12", contacts: 167, success_rate: 100, executions: 5 },
-    { date: "09/12", contacts: 245, success_rate: 98, executions: 8 },
-    { date: "10/12", contacts: 189, success_rate: 96, executions: 6 },
-    { date: "11/12", contacts: 312, success_rate: 100, executions: 9 },
-    { date: "12/12", contacts: 278, success_rate: 97, executions: 7 },
-    { date: "13/12", contacts: 356, success_rate: 99, executions: 10 },
-    { date: "14/12", contacts: 298, success_rate: 95, executions: 8 },
-  ];
+  // Generate mock performance data based on period
+  const generatePerformanceData = (days: number) => {
+    const data = [];
+    const today = new Date();
+    for (let i = days - 1; i >= 0; i--) {
+      const date = new Date(today);
+      date.setDate(date.getDate() - i);
+      data.push({
+        date: date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
+        fullDate: date.toISOString().split("T")[0],
+        contacts: Math.floor(Math.random() * 300) + 50,
+        success_rate: Math.floor(Math.random() * 10) + 90,
+        executions: Math.floor(Math.random() * 8) + 2,
+      });
+    }
+    return data;
+  };
+
+  const linkedInPerformanceData = generatePerformanceData(parseInt(performancePeriod));
+
+  const exportPerformanceToPDF = () => {
+    const doc = new jsPDF();
+    
+    doc.setFontSize(18);
+    doc.text("LinkedIn Performance Report", 14, 22);
+    doc.setFontSize(11);
+    doc.text(`Period: Last ${performancePeriod} days`, 14, 32);
+    doc.text(`Generated: ${new Date().toLocaleString("pt-BR")}`, 14, 40);
+    
+    const totalContacts = linkedInPerformanceData.reduce((acc, d) => acc + d.contacts, 0);
+    const avgSuccessRate = (linkedInPerformanceData.reduce((acc, d) => acc + d.success_rate, 0) / linkedInPerformanceData.length).toFixed(1);
+    const totalExecutions = linkedInPerformanceData.reduce((acc, d) => acc + d.executions, 0);
+    
+    doc.setFontSize(12);
+    doc.text("Summary:", 14, 55);
+    doc.setFontSize(10);
+    doc.text(`Total Contacts: ${totalContacts}`, 20, 65);
+    doc.text(`Average Success Rate: ${avgSuccessRate}%`, 20, 73);
+    doc.text(`Total Executions: ${totalExecutions}`, 20, 81);
+    doc.text(`Daily Average: ${Math.round(totalContacts / linkedInPerformanceData.length)} contacts`, 20, 89);
+    
+    doc.setFontSize(12);
+    doc.text("Daily Breakdown:", 14, 105);
+    doc.setFontSize(9);
+    
+    let yPos = 115;
+    doc.text("Date", 20, yPos);
+    doc.text("Contacts", 50, yPos);
+    doc.text("Success Rate", 85, yPos);
+    doc.text("Executions", 130, yPos);
+    yPos += 8;
+    
+    linkedInPerformanceData.forEach((d) => {
+      if (yPos > 270) {
+        doc.addPage();
+        yPos = 20;
+      }
+      doc.text(d.date, 20, yPos);
+      doc.text(d.contacts.toString(), 50, yPos);
+      doc.text(`${d.success_rate}%`, 85, yPos);
+      doc.text(d.executions.toString(), 130, yPos);
+      yPos += 6;
+    });
+    
+    doc.save(`linkedin_performance_${performancePeriod}days_${new Date().toISOString().split("T")[0]}.pdf`);
+    toast({ title: "PDF exportado", description: "Relatório de performance gerado com sucesso!" });
+  };
+
+  const exportPerformanceToExcel = () => {
+    const exportData = linkedInPerformanceData.map(d => ({
+      Data: d.date,
+      "Data Completa": d.fullDate,
+      Contatos: d.contacts,
+      "Taxa de Sucesso (%)": d.success_rate,
+      Execucoes: d.executions,
+    }));
+    
+    // Add summary row
+    const totalContacts = linkedInPerformanceData.reduce((acc, d) => acc + d.contacts, 0);
+    const avgSuccessRate = (linkedInPerformanceData.reduce((acc, d) => acc + d.success_rate, 0) / linkedInPerformanceData.length).toFixed(1);
+    const totalExecutions = linkedInPerformanceData.reduce((acc, d) => acc + d.executions, 0);
+    
+    exportData.push({
+      Data: "TOTAL",
+      "Data Completa": "",
+      Contatos: totalContacts,
+      "Taxa de Sucesso (%)": parseFloat(avgSuccessRate),
+      Execucoes: totalExecutions,
+    });
+    
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Performance LinkedIn");
+    
+    worksheet["!cols"] = [
+      { wch: 10 }, { wch: 15 }, { wch: 12 }, { wch: 20 }, { wch: 12 }
+    ];
+    
+    XLSX.writeFile(workbook, `linkedin_performance_${performancePeriod}days_${new Date().toISOString().split("T")[0]}.xlsx`);
+    toast({ title: "Excel exportado", description: "Dados de performance exportados com sucesso!" });
+  };
 
   // Load LinkedIn schedule history
   useEffect(() => {
@@ -1099,10 +1184,50 @@ export default function UnifiedScrapingPage() {
                 </CardHeader>
                 {showPerformanceCharts && (
                   <CardContent className="space-y-6">
+                    {/* Period Filter and Export */}
+                    <div className="flex items-center justify-between flex-wrap gap-4">
+                      <div className="flex items-center gap-2">
+                        <Label className="text-sm">Período:</Label>
+                        <div className="flex gap-1">
+                          {(["7", "14", "30", "90"] as const).map((period) => (
+                            <Button
+                              key={period}
+                              variant={performancePeriod === period ? "default" : "outline"}
+                              size="sm"
+                              onClick={() => setPerformancePeriod(period)}
+                              className={performancePeriod === period ? "bg-linkedin hover:bg-linkedin/90" : ""}
+                            >
+                              {period} dias
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={exportPerformanceToExcel}
+                          className="border-green-500 text-green-500 hover:bg-green-500/10"
+                        >
+                          <FileSpreadsheet className="w-4 h-4 mr-2" />
+                          Exportar Excel
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={exportPerformanceToPDF}
+                          className="border-red-500 text-red-500 hover:bg-red-500/10"
+                        >
+                          <FileText className="w-4 h-4 mr-2" />
+                          Exportar PDF
+                        </Button>
+                      </div>
+                    </div>
+
                     {/* Stats Summary */}
                     <div className="grid grid-cols-4 gap-4">
                       <div className="p-4 rounded-lg bg-linkedin/10 border border-linkedin/30">
-                        <p className="text-xs text-muted-foreground">Total Contatos</p>
+                        <p className="text-xs text-muted-foreground">Total Contatos ({performancePeriod}d)</p>
                         <p className="text-2xl font-bold text-linkedin">
                           {linkedInPerformanceData.reduce((acc, d) => acc + d.contacts, 0)}
                         </p>
