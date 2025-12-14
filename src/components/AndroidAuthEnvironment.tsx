@@ -5,12 +5,13 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Card } from "@/components/ui/card";
+import { supabase } from "@/integrations/supabase/client";
 import { 
   Smartphone, Wifi, Battery, Signal, Clock, 
   ArrowLeft, Home, Square, 
   CheckCircle, Loader2, Lock, Eye, EyeOff,
   Globe, Shield, AlertCircle, X, Download,
-  Users, Plus, Trash2, RefreshCw
+  Users, Plus, Trash2, RefreshCw, Bell, BellRing
 } from "lucide-react";
 
 interface AndroidSession {
@@ -21,6 +22,15 @@ interface AndroidSession {
   permissions: string[];
   session_fingerprint: string;
   last_accessed?: string;
+}
+
+interface AndroidNotification {
+  id: string;
+  title: string;
+  message: string;
+  type: "success" | "warning" | "info" | "error";
+  timestamp: string;
+  read: boolean;
 }
 
 interface AndroidAuthEnvironmentProps {
@@ -66,6 +76,33 @@ const saveSessions = (sessions: AndroidSession[]) => {
   localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessions));
 };
 
+const NOTIFICATIONS_STORAGE_KEY = "badaro_android_notifications";
+
+const getNotifications = (): AndroidNotification[] => {
+  try {
+    const saved = localStorage.getItem(NOTIFICATIONS_STORAGE_KEY);
+    return saved ? JSON.parse(saved) : [];
+  } catch {
+    return [];
+  }
+};
+
+const saveNotifications = (notifications: AndroidNotification[]) => {
+  localStorage.setItem(NOTIFICATIONS_STORAGE_KEY, JSON.stringify(notifications));
+};
+
+const addNotification = (notification: Omit<AndroidNotification, "id" | "timestamp" | "read">) => {
+  const notifications = getNotifications();
+  const newNotification: AndroidNotification = {
+    ...notification,
+    id: `notif_${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    read: false,
+  };
+  saveNotifications([newNotification, ...notifications].slice(0, 50)); // Keep last 50
+  return newNotification;
+};
+
 export default function AndroidAuthEnvironment({ 
   platform, 
   accountEmail,
@@ -73,7 +110,7 @@ export default function AndroidAuthEnvironment({
   onAuthComplete, 
   onClose 
 }: AndroidAuthEnvironmentProps) {
-  const [view, setView] = useState<"accounts" | "login" | "apk">("accounts");
+  const [view, setView] = useState<"accounts" | "login" | "apk" | "notifications">("accounts");
   const [step, setStep] = useState<"email" | "password" | "2fa" | "permissions" | "complete">("email");
   const [email, setEmail] = useState(accountEmail || "");
   const [password, setPassword] = useState("");
@@ -85,6 +122,9 @@ export default function AndroidAuthEnvironment({
   const [permissionsGranted, setPermissionsGranted] = useState<string[]>([]);
   const [savedSessions, setSavedSessions] = useState<AndroidSession[]>([]);
   const [selectedSession, setSelectedSession] = useState<AndroidSession | null>(null);
+  const [notifications, setNotifications] = useState<AndroidNotification[]>([]);
+  const [showNotificationBanner, setShowNotificationBanner] = useState(false);
+  const [latestNotification, setLatestNotification] = useState<AndroidNotification | null>(null);
 
   const isGoogle = platform === "google";
   const Logo = isGoogle ? GOOGLE_LOGO : MICROSOFT_LOGO;
@@ -95,10 +135,11 @@ export default function AndroidAuthEnvironment({
     ? ["Contatos", "Agenda", "Gmail", "Drive"] 
     : ["Contatos Outlook", "Teams", "OneDrive", "Calendar"];
 
-  // Load saved sessions on mount
+  // Load saved sessions and notifications on mount
   useEffect(() => {
     const sessions = getSavedSessions().filter(s => s.platform === platform);
     setSavedSessions(sessions);
+    setNotifications(getNotifications());
     
     // Check if there's an existing session for this account
     if (accountEmail) {
@@ -107,6 +148,37 @@ export default function AndroidAuthEnvironment({
         setSelectedSession(existingSession);
       }
     }
+
+    // Subscribe to realtime notifications from database
+    const channel = supabase
+      .channel('android-notifications')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'notifications',
+        },
+        (payload) => {
+          const newNotif = payload.new as any;
+          const androidNotif = addNotification({
+            title: newNotif.title,
+            message: newNotif.message || "",
+            type: newNotif.type === "success" ? "success" : 
+                  newNotif.type === "warning" ? "warning" : 
+                  newNotif.type === "error" ? "error" : "info",
+          });
+          setNotifications(getNotifications());
+          setLatestNotification(androidNotif);
+          setShowNotificationBanner(true);
+          setTimeout(() => setShowNotificationBanner(false), 5000);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [platform, accountEmail]);
 
   useEffect(() => {
@@ -228,6 +300,15 @@ export default function AndroidAuthEnvironment({
     URL.revokeObjectURL(url);
   };
 
+  const markNotificationRead = (id: string) => {
+    const updated = notifications.map(n => 
+      n.id === id ? { ...n, read: true } : n
+    );
+    saveNotifications(updated);
+    setNotifications(updated);
+  };
+
+  const unreadCount = notifications.filter(n => !n.read).length;
   const platformSessions = savedSessions.filter(s => s.platform === platform);
 
   return (
@@ -235,6 +316,43 @@ export default function AndroidAuthEnvironment({
       <div className="relative w-[380px] h-[760px] bg-gradient-to-b from-zinc-900 to-black rounded-[40px] border-4 border-zinc-800 shadow-2xl overflow-hidden">
         {/* Phone Notch */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-7 bg-black rounded-b-2xl z-10" />
+        
+        {/* Notification Banner */}
+        {showNotificationBanner && latestNotification && (
+          <div 
+            className="absolute top-10 left-4 right-4 z-30 p-3 bg-card/95 backdrop-blur border rounded-xl shadow-lg animate-fade-in cursor-pointer"
+            onClick={() => {
+              setShowNotificationBanner(false);
+              setView("notifications");
+            }}
+          >
+            <div className="flex items-start gap-2">
+              <div className={`p-1.5 rounded-full ${
+                latestNotification.type === "success" ? "bg-green-500/20" :
+                latestNotification.type === "warning" ? "bg-amber-500/20" :
+                latestNotification.type === "error" ? "bg-red-500/20" : "bg-blue-500/20"
+              }`}>
+                <BellRing className={`w-4 h-4 ${
+                  latestNotification.type === "success" ? "text-green-500" :
+                  latestNotification.type === "warning" ? "text-amber-500" :
+                  latestNotification.type === "error" ? "text-red-500" : "text-blue-500"
+                }`} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="font-medium text-sm truncate">{latestNotification.title}</p>
+                <p className="text-xs text-muted-foreground truncate">{latestNotification.message}</p>
+              </div>
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="h-6 w-6"
+                onClick={(e) => { e.stopPropagation(); setShowNotificationBanner(false); }}
+              >
+                <X className="w-3 h-3" />
+              </Button>
+            </div>
+          </div>
+        )}
         
         {/* Close Button */}
         <Button 
@@ -253,6 +371,15 @@ export default function AndroidAuthEnvironment({
             <span>{currentTime.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
           </div>
           <div className="flex items-center gap-2">
+            <button 
+              className="relative"
+              onClick={() => setView("notifications")}
+            >
+              <Bell className="w-3 h-3" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full" />
+              )}
+            </button>
             <Signal className="w-3 h-3" />
             <Wifi className="w-3 h-3" />
             <div className="flex items-center gap-0.5">
@@ -271,6 +398,72 @@ export default function AndroidAuthEnvironment({
                 {Logo}
               </div>
             </div>
+
+            {/* Notifications View */}
+            {view === "notifications" && (
+              <div className="space-y-4 animate-fade-in">
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  onClick={() => setView("accounts")}
+                  className="mb-2"
+                >
+                  <ArrowLeft className="w-4 h-4 mr-1" /> Voltar
+                </Button>
+
+                <div className="text-center mb-4">
+                  <div className="w-12 h-12 mx-auto mb-2 rounded-full bg-primary/20 flex items-center justify-center">
+                    <Bell className="w-6 h-6 text-primary" />
+                  </div>
+                  <h2 className="text-xl font-bold">Notificações</h2>
+                  <p className="text-sm text-muted-foreground">
+                    {unreadCount > 0 ? `${unreadCount} não lida(s)` : "Todas lidas"}
+                  </p>
+                </div>
+
+                {notifications.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <Bell className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                    <p className="text-sm">Nenhuma notificação</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {notifications.slice(0, 20).map((notif) => (
+                      <Card 
+                        key={notif.id}
+                        className={`p-3 cursor-pointer transition-all ${
+                          notif.read ? "opacity-60" : "bg-primary/5 border-primary/20"
+                        }`}
+                        onClick={() => markNotificationRead(notif.id)}
+                      >
+                        <div className="flex items-start gap-2">
+                          <div className={`p-1.5 rounded-full mt-0.5 ${
+                            notif.type === "success" ? "bg-green-500/20" :
+                            notif.type === "warning" ? "bg-amber-500/20" :
+                            notif.type === "error" ? "bg-red-500/20" : "bg-blue-500/20"
+                          }`}>
+                            {notif.type === "success" ? <CheckCircle className="w-3 h-3 text-green-500" /> :
+                             notif.type === "warning" ? <AlertCircle className="w-3 h-3 text-amber-500" /> :
+                             notif.type === "error" ? <AlertCircle className="w-3 h-3 text-red-500" /> :
+                             <Bell className="w-3 h-3 text-blue-500" />}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="font-medium text-sm">{notif.title}</p>
+                            <p className="text-xs text-muted-foreground">{notif.message}</p>
+                            <p className="text-[10px] text-muted-foreground mt-1">
+                              {new Date(notif.timestamp).toLocaleString('pt-BR')}
+                            </p>
+                          </div>
+                          {!notif.read && (
+                            <div className="w-2 h-2 bg-primary rounded-full" />
+                          )}
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Accounts View */}
             {view === "accounts" && (
