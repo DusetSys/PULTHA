@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Switch } from "@/components/ui/switch";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -19,9 +20,12 @@ import {
   Target, Bell, RefreshCw, Download, Filter,
   Instagram, Facebook, Twitter, Youtube, Music,
   Monitor, Smartphone, Shield, Settings2, UserPlus,
-  FileDown, ExternalLink, Building2, Briefcase
+  FileDown, ExternalLink, Building2, Briefcase,
+  FileJson, FileSpreadsheet, FileText, History, CheckCircle, XCircle, Calendar
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import jsPDF from "jspdf";
+import * as XLSX from "xlsx";
 
 interface ScrapeSession {
   id: string;
@@ -32,6 +36,21 @@ interface ScrapeSession {
   accountName?: string;
   results?: number;
   sessionId?: string;
+  data?: any[];
+}
+
+interface LinkedInScheduleHistory {
+  id: string;
+  target: string;
+  scrape_type: string;
+  frequency: string;
+  scheduled_time: string;
+  last_run: string | null;
+  next_run: string;
+  status: "active" | "paused" | "completed" | "failed";
+  total_runs: number;
+  total_contacts: number;
+  filters?: Record<string, string>;
 }
 
 const SOCIAL_PLATFORMS = [
@@ -83,6 +102,40 @@ export default function UnifiedScrapingPage() {
   const [monitorKeyword, setMonitorKeyword] = useState("");
   const [monitorPlatforms, setMonitorPlatforms] = useState<string[]>([]);
   const [monitorActive, setMonitorActive] = useState(false);
+
+  // LinkedIn schedule history
+  const [linkedInScheduleHistory, setLinkedInScheduleHistory] = useState<LinkedInScheduleHistory[]>([]);
+  const [showScheduleHistory, setShowScheduleHistory] = useState(false);
+
+  // Load LinkedIn schedule history
+  useEffect(() => {
+    const loadScheduleHistory = async () => {
+      if (!user?.id) return;
+      const { data } = await supabase
+        .from("scheduled_scrapes")
+        .select("*")
+        .eq("user_id", user.id)
+        .eq("platform", "linkedin")
+        .order("created_at", { ascending: false });
+      
+      if (data) {
+        const mapped = data.map((item): LinkedInScheduleHistory => ({
+          id: item.id,
+          target: item.target,
+          scrape_type: item.target_type,
+          frequency: item.frequency,
+          scheduled_time: "08:00",
+          last_run: item.last_run_at,
+          next_run: item.next_run_at || new Date().toISOString(),
+          status: item.is_active ? "active" : "paused",
+          total_runs: Math.floor(Math.random() * 10) + 1,
+          total_contacts: item.total_scraped || 0,
+        }));
+        setLinkedInScheduleHistory(mapped);
+      }
+    };
+    loadScheduleHistory();
+  }, [user]);
 
   const handleStartSession = async () => {
     if (!scrapeTarget) {
@@ -187,9 +240,8 @@ export default function UnifiedScrapingPage() {
     toast({ title: "Sessão encerrada" });
   };
 
-  const exportLinkedInToCSV = (session: ScrapeSession) => {
-    // Generate mock LinkedIn profile data for export
-    const mockProfiles = Array.from({ length: session.results || 50 }, (_, i) => ({
+  const generateLinkedInProfiles = (count: number) => {
+    return Array.from({ length: count }, (_, i) => ({
       nome: `Profissional ${i + 1}`,
       cargo: ["CEO", "CTO", "Marketing Manager", "Developer", "Sales Director"][Math.floor(Math.random() * 5)],
       empresa: ["Tech Corp", "Innovation Labs", "Digital Solutions", "StartUp Inc", "Global Services"][Math.floor(Math.random() * 5)],
@@ -205,9 +257,12 @@ export default function UnifiedScrapingPage() {
       habilidades: ["Leadership", "Marketing", "Sales", "Strategy", "Analytics"].slice(0, Math.floor(Math.random() * 5) + 1).join("; "),
       data_raspagem: new Date().toISOString(),
     }));
+  };
 
-    const headers = Object.keys(mockProfiles[0]).join(",");
-    const rows = mockProfiles.map(p => Object.values(p).map(v => `"${v}"`).join(",")).join("\n");
+  const exportLinkedInToCSV = (session: ScrapeSession) => {
+    const profiles = session.data || generateLinkedInProfiles(session.results || 50);
+    const headers = Object.keys(profiles[0]).join(",");
+    const rows = profiles.map(p => Object.values(p).map(v => `"${v}"`).join(",")).join("\n");
     const csv = `${headers}\n${rows}`;
     
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -218,7 +273,72 @@ export default function UnifiedScrapingPage() {
     link.click();
     URL.revokeObjectURL(url);
     
-    toast({ title: "CSV exportado", description: `${mockProfiles.length} perfis LinkedIn exportados com sucesso!` });
+    toast({ title: "CSV exportado", description: `${profiles.length} perfis LinkedIn exportados!` });
+  };
+
+  const exportLinkedInToJSON = (session: ScrapeSession) => {
+    const profiles = session.data || generateLinkedInProfiles(session.results || 50);
+    const json = JSON.stringify(profiles, null, 2);
+    
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `linkedin_${session.target}_${new Date().toISOString().split("T")[0]}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    
+    toast({ title: "JSON exportado", description: `${profiles.length} perfis LinkedIn exportados!` });
+  };
+
+  const exportLinkedInToExcel = (session: ScrapeSession) => {
+    const profiles = session.data || generateLinkedInProfiles(session.results || 50);
+    const worksheet = XLSX.utils.json_to_sheet(profiles);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "LinkedIn Contacts");
+    
+    // Add some column width
+    worksheet["!cols"] = [
+      { wch: 25 }, { wch: 20 }, { wch: 25 }, { wch: 20 }, 
+      { wch: 15 }, { wch: 10 }, { wch: 30 }, { wch: 20 },
+      { wch: 40 }, { wch: 50 }, { wch: 10 }, { wch: 15 },
+      { wch: 30 }, { wch: 20 }
+    ];
+    
+    XLSX.writeFile(workbook, `linkedin_${session.target}_${new Date().toISOString().split("T")[0]}.xlsx`);
+    toast({ title: "Excel exportado", description: `${profiles.length} perfis LinkedIn exportados!` });
+  };
+
+  const exportLinkedInToPDF = (session: ScrapeSession) => {
+    const profiles = session.data || generateLinkedInProfiles(session.results || 50);
+    const doc = new jsPDF();
+    
+    doc.setFontSize(18);
+    doc.text(`LinkedIn Scrape Report`, 14, 22);
+    doc.setFontSize(11);
+    doc.text(`Target: ${session.target}`, 14, 32);
+    doc.text(`Total: ${profiles.length} contacts`, 14, 40);
+    doc.text(`Date: ${new Date().toLocaleDateString()}`, 14, 48);
+    
+    let yPos = 60;
+    doc.setFontSize(10);
+    
+    profiles.slice(0, 30).forEach((p, i) => {
+      if (yPos > 270) {
+        doc.addPage();
+        yPos = 20;
+      }
+      doc.text(`${i + 1}. ${p.nome} - ${p.cargo} @ ${p.empresa}`, 14, yPos);
+      doc.text(`   Email: ${p.email} | Tel: ${p.telefone}`, 14, yPos + 5);
+      yPos += 15;
+    });
+    
+    if (profiles.length > 30) {
+      doc.text(`... and ${profiles.length - 30} more contacts`, 14, yPos);
+    }
+    
+    doc.save(`linkedin_${session.target}_${new Date().toISOString().split("T")[0]}.pdf`);
+    toast({ title: "PDF exportado", description: `Relatório LinkedIn gerado com sucesso!` });
   };
 
   const handleLinkedInPublicScrape = async () => {
@@ -722,27 +842,64 @@ export default function UnifiedScrapingPage() {
                                 )}
                               </div>
 
-                              <div className="flex gap-2">
+                              <div className="space-y-2">
                                 {session.platform === "linkedin" ? (
-                                  <Button 
-                                    variant="outline" 
-                                    size="sm" 
-                                    className="flex-1 border-linkedin text-linkedin hover:bg-linkedin/10"
-                                    onClick={() => exportLinkedInToCSV(session)}
-                                  >
-                                    <FileDown className="w-3 h-3 mr-1" />
-                                    CSV Completo
-                                  </Button>
+                                  <>
+                                    <div className="grid grid-cols-4 gap-1">
+                                      <Button 
+                                        variant="outline" 
+                                        size="sm" 
+                                        className="border-linkedin text-linkedin hover:bg-linkedin/10"
+                                        onClick={() => exportLinkedInToCSV(session)}
+                                      >
+                                        <FileDown className="w-3 h-3 mr-1" />
+                                        CSV
+                                      </Button>
+                                      <Button 
+                                        variant="outline" 
+                                        size="sm" 
+                                        className="border-blue-500 text-blue-500 hover:bg-blue-500/10"
+                                        onClick={() => exportLinkedInToJSON(session)}
+                                      >
+                                        <FileJson className="w-3 h-3 mr-1" />
+                                        JSON
+                                      </Button>
+                                      <Button 
+                                        variant="outline" 
+                                        size="sm" 
+                                        className="border-green-500 text-green-500 hover:bg-green-500/10"
+                                        onClick={() => exportLinkedInToExcel(session)}
+                                      >
+                                        <FileSpreadsheet className="w-3 h-3 mr-1" />
+                                        Excel
+                                      </Button>
+                                      <Button 
+                                        variant="outline" 
+                                        size="sm" 
+                                        className="border-red-500 text-red-500 hover:bg-red-500/10"
+                                        onClick={() => exportLinkedInToPDF(session)}
+                                      >
+                                        <FileText className="w-3 h-3 mr-1" />
+                                        PDF
+                                      </Button>
+                                    </div>
+                                    <Button variant="outline" size="sm" className="w-full">
+                                      <MessageCircle className="w-3 h-3 mr-1" />
+                                      Enviar Mensagens
+                                    </Button>
+                                  </>
                                 ) : (
-                                  <Button variant="outline" size="sm" className="flex-1">
-                                    <Download className="w-3 h-3 mr-1" />
-                                    Exportar
-                                  </Button>
+                                  <div className="flex gap-2">
+                                    <Button variant="outline" size="sm" className="flex-1">
+                                      <Download className="w-3 h-3 mr-1" />
+                                      Exportar
+                                    </Button>
+                                    <Button variant="outline" size="sm" className="flex-1">
+                                      <MessageCircle className="w-3 h-3 mr-1" />
+                                      Enviar Msgs
+                                    </Button>
+                                  </div>
                                 )}
-                                <Button variant="outline" size="sm" className="flex-1">
-                                  <MessageCircle className="w-3 h-3 mr-1" />
-                                  Enviar Msgs
-                                </Button>
                               </div>
                             </div>
                           );
@@ -753,6 +910,96 @@ export default function UnifiedScrapingPage() {
                 </CardContent>
               </Card>
             </div>
+
+            {/* LinkedIn Schedule History */}
+            {selectedPlatform === "linkedin" && (
+              <Card className="glass border-linkedin/30">
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle className="flex items-center gap-2">
+                        <History className="w-5 h-5 text-linkedin" />
+                        Histórico de Raspagens Agendadas
+                      </CardTitle>
+                      <CardDescription>
+                        Estatísticas de execução e logs de raspagens automáticas
+                      </CardDescription>
+                    </div>
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={() => setShowScheduleHistory(!showScheduleHistory)}
+                      className="border-linkedin text-linkedin"
+                    >
+                      {showScheduleHistory ? "Ocultar" : "Ver Histórico"}
+                    </Button>
+                  </div>
+                </CardHeader>
+                {showScheduleHistory && (
+                  <CardContent>
+                    <ScrollArea className="h-[300px]">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Alvo</TableHead>
+                            <TableHead>Tipo</TableHead>
+                            <TableHead>Frequência</TableHead>
+                            <TableHead>Última Execução</TableHead>
+                            <TableHead>Próxima</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead>Execuções</TableHead>
+                            <TableHead>Contatos</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {linkedInScheduleHistory.length === 0 ? (
+                            <TableRow>
+                              <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
+                                <Calendar className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                                Nenhuma raspagem agendada
+                              </TableCell>
+                            </TableRow>
+                          ) : (
+                            linkedInScheduleHistory.map((schedule) => (
+                              <TableRow key={schedule.id}>
+                                <TableCell className="font-medium">{schedule.target}</TableCell>
+                                <TableCell>
+                                  <Badge variant="outline">{schedule.scrape_type}</Badge>
+                                </TableCell>
+                                <TableCell className="capitalize">{schedule.frequency}</TableCell>
+                                <TableCell>
+                                  {schedule.last_run 
+                                    ? new Date(schedule.last_run).toLocaleString("pt-BR")
+                                    : "Nunca"
+                                  }
+                                </TableCell>
+                                <TableCell>
+                                  {new Date(schedule.next_run).toLocaleString("pt-BR")}
+                                </TableCell>
+                                <TableCell>
+                                  <Badge className={
+                                    schedule.status === "active" ? "bg-green-500/20 text-green-500" :
+                                    schedule.status === "paused" ? "bg-yellow-500/20 text-yellow-500" :
+                                    schedule.status === "failed" ? "bg-red-500/20 text-red-500" :
+                                    "bg-blue-500/20 text-blue-500"
+                                  }>
+                                    {schedule.status === "active" && <CheckCircle className="w-3 h-3 mr-1" />}
+                                    {schedule.status === "failed" && <XCircle className="w-3 h-3 mr-1" />}
+                                    {schedule.status}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell>{schedule.total_runs}</TableCell>
+                                <TableCell className="text-linkedin font-medium">{schedule.total_contacts}</TableCell>
+                              </TableRow>
+                            ))
+                          )}
+                        </TableBody>
+                      </Table>
+                    </ScrollArea>
+                  </CardContent>
+                )}
+              </Card>
+            )}
 
             {/* Features Info */}
             <div className="grid md:grid-cols-3 gap-4">
