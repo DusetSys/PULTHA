@@ -64,7 +64,7 @@ const navItems = [
   { id: "lists", name: "Listas", icon: Database, path: "/lists" },
   { id: "campaigns", name: "Campanhas", icon: Rocket, path: "/campaigns" },
   { id: "retries", name: "Retries", icon: Zap, path: "/retries" },
-  { id: "scraping", name: "Scraping", icon: ScanSearch, path: "/scraping", highlight: true },
+  { id: "scraping-central", name: "Central Scraping", icon: ScanSearch, path: "/scraping-central", highlight: true },
   { id: "keyword-monitor", name: "Monitoramento", icon: Globe, path: "/keyword-monitor" },
   { id: "analytics", name: "Analytics", icon: BarChart3, path: "/analytics" },
   { id: "credits", name: "Créditos", icon: Wallet, path: "/credits" },

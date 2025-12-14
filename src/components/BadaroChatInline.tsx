@@ -1,21 +1,30 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
-  Bot, Send, Sparkles, Loader2, Copy, Check, 
+  Send, Sparkles, Loader2, Copy, Check, 
   MessageCircle, Palette, Code, FileText, TrendingUp,
   Wand2, Image, Megaphone, Lightbulb, Trash2,
-  Download, RefreshCw, Maximize2, Minimize2
+  Download, RefreshCw, Maximize2, Minimize2, History, Plus
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/integrations/supabase/client";
+import badaroBear from "@/assets/badaro-bear.png";
 
 interface Message {
   role: "user" | "assistant";
   content: string;
   image?: string;
+}
+
+interface ChatSession {
+  id: string;
+  title: string;
+  messages: Message[];
+  updated_at: string;
 }
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/badaro-chat`;
@@ -69,6 +78,7 @@ const SUGGESTIONS: Record<string, string[]> = {
 };
 
 export default function BadaroChatInline() {
+  const { user } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -76,6 +86,9 @@ export default function BadaroChatInline() {
   const [activeCategory, setActiveCategory] = useState("chat");
   const [isExpanded, setIsExpanded] = useState(false);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
@@ -84,6 +97,115 @@ export default function BadaroChatInline() {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages]);
+
+  // Load chat sessions on mount
+  useEffect(() => {
+    if (user) {
+      loadChatSessions();
+    }
+  }, [user]);
+
+  // Auto-save messages when they change
+  useEffect(() => {
+    if (user && messages.length > 0 && currentSessionId) {
+      saveCurrentSession();
+    }
+  }, [messages, currentSessionId]);
+
+  const loadChatSessions = async () => {
+    try {
+      const { data, error } = await supabase
+        .from("badaro_chat_history")
+        .select("*")
+        .eq("user_id", user?.id)
+        .order("updated_at", { ascending: false })
+        .limit(20);
+
+      if (error) throw error;
+      
+      const sessions = (data || []).map((item: any) => ({
+        id: item.id,
+        title: item.title || "Nova conversa",
+        messages: item.messages as Message[],
+        updated_at: item.updated_at,
+      }));
+      
+      setChatSessions(sessions);
+    } catch (error) {
+      console.error("Error loading chat sessions:", error);
+    }
+  };
+
+  const saveCurrentSession = async () => {
+    if (!user || messages.length === 0) return;
+
+    try {
+      const title = messages[0]?.content?.slice(0, 50) || "Nova conversa";
+      
+      if (currentSessionId) {
+        await supabase
+          .from("badaro_chat_history")
+          .update({ 
+            messages: messages as any,
+            title,
+            updated_at: new Date().toISOString()
+          })
+          .eq("id", currentSessionId);
+      }
+    } catch (error) {
+      console.error("Error saving session:", error);
+    }
+  };
+
+  const createNewSession = async () => {
+    if (!user) return;
+
+    try {
+      const { data, error } = await supabase
+        .from("badaro_chat_history")
+        .insert({
+          user_id: user.id,
+          messages: [],
+          title: "Nova conversa"
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+      
+      setCurrentSessionId(data.id);
+      setMessages([]);
+      setShowHistory(false);
+      loadChatSessions();
+    } catch (error) {
+      console.error("Error creating session:", error);
+    }
+  };
+
+  const loadSession = (session: ChatSession) => {
+    setCurrentSessionId(session.id);
+    setMessages(session.messages);
+    setShowHistory(false);
+  };
+
+  const deleteSession = async (sessionId: string) => {
+    try {
+      await supabase
+        .from("badaro_chat_history")
+        .delete()
+        .eq("id", sessionId);
+      
+      if (currentSessionId === sessionId) {
+        setCurrentSessionId(null);
+        setMessages([]);
+      }
+      
+      loadChatSessions();
+      toast({ title: "Conversa excluída" });
+    } catch (error) {
+      console.error("Error deleting session:", error);
+    }
+  };
 
   const generateImage = async (prompt: string) => {
     setIsGeneratingImage(true);
@@ -182,13 +304,29 @@ export default function BadaroChatInline() {
     const messageText = text || input.trim();
     if (!messageText || isLoading) return;
 
+    // Create new session if none exists
+    if (!currentSessionId && user) {
+      const { data } = await supabase
+        .from("badaro_chat_history")
+        .insert({
+          user_id: user.id,
+          messages: [],
+          title: messageText.slice(0, 50)
+        })
+        .select()
+        .single();
+      
+      if (data) {
+        setCurrentSessionId(data.id);
+      }
+    }
+
     const userMsg: Message = { role: "user", content: messageText };
     setMessages((prev) => [...prev, userMsg]);
     setInput("");
     setIsLoading(true);
 
     try {
-      // Se estiver na categoria de imagens, tenta gerar imagem
       if (activeCategory === "image") {
         const imageUrl = await generateImage(messageText);
         if (imageUrl) {
@@ -239,6 +377,7 @@ export default function BadaroChatInline() {
 
   const clearChat = () => {
     setMessages([]);
+    setCurrentSessionId(null);
     toast({ title: "Chat limpo", description: "Histórico de conversa apagado" });
   };
 
@@ -249,8 +388,8 @@ export default function BadaroChatInline() {
       {/* Header */}
       <div className="flex items-center justify-between p-4 border-b border-border bg-gradient-to-r from-whatsapp/10 via-telegram/10 to-facebook/10">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-r from-whatsapp via-telegram to-facebook flex items-center justify-center relative">
-            <Bot className="w-6 h-6 text-foreground" />
+          <div className="w-12 h-12 rounded-xl overflow-hidden relative">
+            <img src={badaroBear} alt="BADARO" className="w-full h-full object-cover" />
             <Sparkles className="w-4 h-4 text-yellow-400 absolute -top-1 -right-1 animate-pulse" />
           </div>
           <div>
@@ -266,6 +405,18 @@ export default function BadaroChatInline() {
           </div>
         </div>
         <div className="flex items-center gap-1">
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            onClick={() => setShowHistory(!showHistory)} 
+            title="Histórico"
+            className={showHistory ? "bg-muted" : ""}
+          >
+            <History className="w-4 h-4 text-muted-foreground" />
+          </Button>
+          <Button variant="ghost" size="icon" onClick={createNewSession} title="Nova conversa">
+            <Plus className="w-4 h-4 text-muted-foreground" />
+          </Button>
           {messages.length > 0 && (
             <Button variant="ghost" size="icon" onClick={clearChat} title="Limpar chat">
               <Trash2 className="w-4 h-4 text-muted-foreground" />
@@ -276,6 +427,46 @@ export default function BadaroChatInline() {
           </Button>
         </div>
       </div>
+
+      {/* History Panel */}
+      {showHistory && (
+        <div className="border-b border-border bg-muted/30 p-3 max-h-[200px] overflow-y-auto">
+          <p className="text-xs text-muted-foreground mb-2 font-semibold">Conversas Anteriores</p>
+          {chatSessions.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Nenhuma conversa salva</p>
+          ) : (
+            <div className="space-y-1">
+              {chatSessions.map((session) => (
+                <div 
+                  key={session.id}
+                  className={`flex items-center justify-between p-2 rounded-lg cursor-pointer hover:bg-muted transition-colors ${
+                    currentSessionId === session.id ? "bg-muted" : ""
+                  }`}
+                  onClick={() => loadSession(session)}
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{session.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(session.updated_at).toLocaleDateString("pt-BR")}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 shrink-0"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteSession(session.id);
+                    }}
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Category Tabs */}
       <div className="p-2 border-b border-border bg-muted/30">
@@ -303,12 +494,12 @@ export default function BadaroChatInline() {
         {messages.length === 0 ? (
           <div className="space-y-4">
             <div className="text-center py-4">
-              <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-r from-whatsapp/20 via-telegram/20 to-facebook/20 flex items-center justify-center relative">
-                <Wand2 className="w-8 h-8 text-primary" />
+              <div className="w-20 h-20 mx-auto mb-3 rounded-2xl overflow-hidden relative">
+                <img src={badaroBear} alt="BADARO" className="w-full h-full object-cover" />
                 <div className="absolute inset-0 rounded-2xl bg-gradient-to-r from-whatsapp via-telegram to-facebook opacity-20 animate-pulse" />
               </div>
               <h4 className="font-display font-bold text-lg text-foreground mb-1">
-                Olá! Como posso ajudar?
+                Olá! Sou o BADARO
               </h4>
               <p className="text-sm text-muted-foreground font-medium">
                 {activeCategory === "image" 
@@ -340,72 +531,79 @@ export default function BadaroChatInline() {
                 key={i}
                 className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
               >
-                <div
-                  className={`max-w-[90%] p-3 rounded-2xl ${
-                    msg.role === "user"
-                      ? "bg-gradient-to-r from-primary to-primary/80 text-primary-foreground rounded-br-md"
-                      : "bg-muted text-foreground rounded-bl-md border border-border"
-                  }`}
-                >
-                  <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
-                  
-                  {/* Image display */}
-                  {msg.image && (
-                    <div className="mt-3 space-y-2">
-                      <img 
-                        src={msg.image} 
-                        alt="Imagem gerada" 
-                        className="rounded-lg max-w-full h-auto border border-border"
-                      />
-                      <div className="flex gap-2">
-                        <Button 
-                          size="sm" 
-                          variant="outline" 
-                          onClick={() => downloadImage(msg.image!)}
-                          className="text-xs"
-                        >
-                          <Download className="w-3 h-3 mr-1" />
-                          Baixar
-                        </Button>
-                        <Button 
-                          size="sm" 
-                          variant="outline" 
-                          onClick={() => handleSend(msg.content.split('"')[1] || "")}
-                          className="text-xs"
-                        >
-                          <RefreshCw className="w-3 h-3 mr-1" />
-                          Regenerar
-                        </Button>
+                <div className="flex items-start gap-2 max-w-[90%]">
+                  {msg.role === "assistant" && (
+                    <img src={badaroBear} alt="BADARO" className="w-8 h-8 rounded-lg shrink-0" />
+                  )}
+                  <div
+                    className={`p-3 rounded-2xl ${
+                      msg.role === "user"
+                        ? "bg-gradient-to-r from-primary to-primary/80 text-primary-foreground rounded-br-md"
+                        : "bg-muted text-foreground rounded-bl-md border border-border"
+                    }`}
+                  >
+                    <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                    
+                    {msg.image && (
+                      <div className="mt-3 space-y-2">
+                        <img 
+                          src={msg.image} 
+                          alt="Imagem gerada" 
+                          className="rounded-lg max-w-full h-auto border border-border"
+                        />
+                        <div className="flex gap-2">
+                          <Button 
+                            size="sm" 
+                            variant="outline" 
+                            onClick={() => downloadImage(msg.image!)}
+                            className="text-xs"
+                          >
+                            <Download className="w-3 h-3 mr-1" />
+                            Baixar
+                          </Button>
+                          <Button 
+                            size="sm" 
+                            variant="outline" 
+                            onClick={() => handleSend(msg.content.split('"')[1] || "")}
+                            className="text-xs"
+                          >
+                            <RefreshCw className="w-3 h-3 mr-1" />
+                            Regenerar
+                          </Button>
+                        </div>
                       </div>
-                    </div>
-                  )}
-                  
-                  {msg.role === "assistant" && msg.content && !msg.image && (
-                    <button
-                      onClick={() => copyMessage(msg.content, i)}
-                      className="mt-2 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
-                    >
-                      {copiedIndex === i ? (
-                        <>
-                          <Check className="w-3 h-3 text-green-500" /> Copiado!
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3 h-3" /> Copiar
-                        </>
-                      )}
-                    </button>
-                  )}
+                    )}
+                    
+                    {msg.role === "assistant" && msg.content && !msg.image && (
+                      <button
+                        onClick={() => copyMessage(msg.content, i)}
+                        className="mt-2 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
+                      >
+                        {copiedIndex === i ? (
+                          <>
+                            <Check className="w-3 h-3 text-green-500" /> Copiado!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" /> Copiar
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
             {(isLoading || isGeneratingImage) && messages[messages.length - 1]?.role === "user" && (
               <div className="flex justify-start">
-                <div className="bg-muted p-3 rounded-2xl rounded-bl-md flex items-center gap-2">
-                  <Loader2 className="w-5 h-5 animate-spin text-primary" />
-                  <span className="text-xs text-muted-foreground">
-                    {isGeneratingImage ? "Gerando imagem..." : "BADARO está pensando..."}
-                  </span>
+                <div className="flex items-start gap-2">
+                  <img src={badaroBear} alt="BADARO" className="w-8 h-8 rounded-lg" />
+                  <div className="bg-muted p-3 rounded-2xl rounded-bl-md flex items-center gap-2">
+                    <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                    <span className="text-xs text-muted-foreground">
+                      {isGeneratingImage ? "Gerando imagem..." : "Pensando..."}
+                    </span>
+                  </div>
                 </div>
               </div>
             )}
