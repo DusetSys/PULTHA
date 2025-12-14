@@ -81,3 +81,9 @@ verify_jwt = true
 [functions.elevenlabs-tts]
 verify_jwt = false
 
+[functions.elevenlabs-audio]
+verify_jwt = false
+
+[functions.elevenlabs-stt]
+verify_jwt = false
+

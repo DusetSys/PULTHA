@@ -8,8 +8,15 @@ import {
   MessageCircle, Palette, Code, FileText, TrendingUp,
   Wand2, Image, Megaphone, Lightbulb, Trash2,
   Download, RefreshCw, Maximize2, Minimize2, History, Plus, Zap,
-  Volume2, VolumeX, Square
+  Volume2, VolumeX, Square, Mic, MicOff, Music, AudioWaveform
 } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -36,9 +43,23 @@ const CATEGORIES = [
   { id: "marketing", label: "Marketing", icon: Megaphone, color: "text-whatsapp" },
   { id: "design", label: "Design", icon: Palette, color: "text-instagram-pink" },
   { id: "image", label: "Imagens", icon: Image, color: "text-youtube" },
+  { id: "audio", label: "Áudio", icon: Music, color: "text-purple-500" },
   { id: "code", label: "Código", icon: Code, color: "text-telegram" },
   { id: "content", label: "Conteúdo", icon: FileText, color: "text-facebook" },
   { id: "strategy", label: "Estratégia", icon: TrendingUp, color: "text-yellow-500" },
+];
+
+const VOICES = [
+  { id: "nPczCjzI2devNBz1zQrb", name: "Brian", gender: "Masculina", lang: "EN" },
+  { id: "EXAVITQu4vr4xnSDxMaL", name: "Sarah", gender: "Feminina", lang: "EN" },
+  { id: "JBFqnCBsd6RMkjVDRZzb", name: "George", gender: "Masculina", lang: "EN" },
+  { id: "XrExE9yKIg1WjnnlVkGX", name: "Matilda", gender: "Feminina", lang: "EN" },
+  { id: "pFZP5JQG7iQjIQuC4Bku", name: "Lily", gender: "Feminina", lang: "EN" },
+  { id: "onwK4e9ZLuTAKqWW03F9", name: "Daniel", gender: "Masculina", lang: "EN" },
+  { id: "cgSgspJ2msm6clMCkdW9", name: "Jessica", gender: "Feminina", lang: "EN" },
+  { id: "cjVigY5qzO86Huf0OWal", name: "Eric", gender: "Masculina", lang: "EN" },
+  { id: "iP95p4xoKVk53GoZ742B", name: "Chris", gender: "Masculina", lang: "EN" },
+  { id: "FGY2WhTYpPnrIDTdsKH5", name: "Laura", gender: "Feminina", lang: "EN" },
 ];
 
 const SUGGESTIONS: Record<string, string[]> = {
@@ -61,6 +82,11 @@ const SUGGESTIONS: Record<string, string[]> = {
     "Gere uma imagem de um logo futurista para empresa de tecnologia",
     "Crie uma imagem de um banner para Instagram com tema de verão",
     "Gere uma ilustração de mascote fofo para marca de alimentos",
+  ],
+  audio: [
+    "Gere um efeito sonoro de notificação para app",
+    "Crie uma música de fundo animada para vídeo de marketing",
+    "Gere um jingle curto de 5 segundos para marca",
   ],
   code: [
     "Crie uma estratégia de automação para disparos em massa",
@@ -95,7 +121,13 @@ export default function BadaroChatInline() {
   const [currentProvider, setCurrentProvider] = useState<string | null>(null);
   const [playingAudioIndex, setPlayingAudioIndex] = useState<number | null>(null);
   const [isGeneratingAudio, setIsGeneratingAudio] = useState<number | null>(null);
+  const [selectedVoice, setSelectedVoice] = useState(VOICES[0].id);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [isGeneratingMedia, setIsGeneratingMedia] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
@@ -356,6 +388,24 @@ export default function BadaroChatInline() {
         } else {
           await streamChat([...messages, userMsg]);
         }
+      } else if (activeCategory === "audio") {
+        // Detect if music or SFX based on prompt
+        const isMusic = messageText.toLowerCase().includes('música') || 
+                       messageText.toLowerCase().includes('music') ||
+                       messageText.toLowerCase().includes('jingle') ||
+                       messageText.toLowerCase().includes('trilha');
+        
+        const audioBase64 = await generateAudioMedia(messageText, isMusic ? 'music' : 'sfx');
+        if (audioBase64) {
+          const audioDataUrl = `data:audio/mpeg;base64,${audioBase64}`;
+          setMessages((prev) => [...prev, { 
+            role: "assistant", 
+            content: `🎵 ${isMusic ? 'Música' : 'Efeito sonoro'} gerado com sucesso!\n\nPrompt: "${messageText}"`,
+            image: audioDataUrl // Reusing image field for audio
+          }]);
+        } else {
+          await streamChat([...messages, userMsg]);
+        }
       } else {
         await streamChat([...messages, userMsg]);
       }
@@ -414,8 +464,8 @@ export default function BadaroChatInline() {
           Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
         },
         body: JSON.stringify({ 
-          text: text.substring(0, 3000), // Limit text
-          voiceId: 'nPczCjzI2devNBz1zQrb' // Brian voice
+          text: text.substring(0, 3000),
+          voiceId: selectedVoice
         }),
       });
 
@@ -465,6 +515,111 @@ export default function BadaroChatInline() {
       audioRef.current.pause();
       audioRef.current = null;
       setPlayingAudioIndex(null);
+    }
+  };
+
+  // Voice Recording (STT)
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      mediaRecorderRef.current = mediaRecorder;
+      audioChunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach(track => track.stop());
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        await transcribeAudio(audioBlob);
+      };
+
+      mediaRecorder.start();
+      setIsRecording(true);
+      toast({ title: "Gravando...", description: "Fale sua mensagem" });
+    } catch (error) {
+      console.error('Recording error:', error);
+      toast({ title: "Erro", description: "Não foi possível acessar o microfone", variant: "destructive" });
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+    }
+  };
+
+  const transcribeAudio = async (audioBlob: Blob) => {
+    setIsTranscribing(true);
+    try {
+      const reader = new FileReader();
+      reader.readAsDataURL(audioBlob);
+      
+      reader.onloadend = async () => {
+        const base64Audio = reader.result as string;
+        
+        const formData = new FormData();
+        formData.append('audioBase64', base64Audio);
+
+        const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/elevenlabs-stt`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+          },
+          body: formData,
+        });
+
+        if (!response.ok) {
+          throw new Error('Falha na transcrição');
+        }
+
+        const data = await response.json();
+        if (data.text) {
+          setInput(data.text);
+          toast({ title: "Transcrição concluída", description: data.text.substring(0, 50) + "..." });
+        }
+        setIsTranscribing(false);
+      };
+    } catch (error) {
+      console.error('Transcription error:', error);
+      toast({ title: "Erro", description: "Falha ao transcrever áudio", variant: "destructive" });
+      setIsTranscribing(false);
+    }
+  };
+
+  // Generate Audio/Music
+  const generateAudioMedia = async (prompt: string, type: 'sfx' | 'music') => {
+    setIsGeneratingMedia(true);
+    try {
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/elevenlabs-audio`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+        },
+        body: JSON.stringify({ 
+          prompt,
+          duration: type === 'music' ? 30 : 5,
+          type
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Falha ao gerar ${type === 'music' ? 'música' : 'efeito sonoro'}`);
+      }
+
+      const data = await response.json();
+      return data.audioContent;
+    } catch (error) {
+      console.error('Audio generation error:', error);
+      throw error;
+    } finally {
+      setIsGeneratingMedia(false);
     }
   };
 
@@ -623,6 +778,8 @@ export default function BadaroChatInline() {
               <p className="text-sm text-muted-foreground font-medium">
                 {activeCategory === "image" 
                   ? "Descreva a imagem que você quer criar!" 
+                  : activeCategory === "audio"
+                  ? "Descreva o efeito sonoro ou música para gerar!"
                   : "Escolha uma sugestão ou digite sua pergunta"}
               </p>
             </div>
@@ -663,7 +820,7 @@ export default function BadaroChatInline() {
                   >
                     <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                     
-                    {msg.image && (
+                    {msg.image && !msg.image.startsWith('data:audio') && (
                       <div className="mt-3 space-y-2">
                         <img 
                           src={msg.image} 
@@ -675,6 +832,43 @@ export default function BadaroChatInline() {
                             size="sm" 
                             variant="outline" 
                             onClick={() => downloadImage(msg.image!)}
+                            className="text-xs"
+                          >
+                            <Download className="w-3 h-3 mr-1" />
+                            Baixar
+                          </Button>
+                          <Button 
+                            size="sm" 
+                            variant="outline" 
+                            onClick={() => handleSend(msg.content.split('"')[1] || "")}
+                            className="text-xs"
+                          >
+                            <RefreshCw className="w-3 h-3 mr-1" />
+                            Regenerar
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Audio Player for generated audio */}
+                    {msg.image && msg.image.startsWith('data:audio') && (
+                      <div className="mt-3 space-y-2">
+                        <div className="flex items-center gap-2 p-3 bg-background/50 rounded-lg border border-border">
+                          <Music className="w-5 h-5 text-purple-500" />
+                          <audio controls className="flex-1 h-8">
+                            <source src={msg.image} type="audio/mpeg" />
+                          </audio>
+                        </div>
+                        <div className="flex gap-2">
+                          <Button 
+                            size="sm" 
+                            variant="outline" 
+                            onClick={() => {
+                              const link = document.createElement('a');
+                              link.href = msg.image!;
+                              link.download = `badaro-audio-${Date.now()}.mp3`;
+                              link.click();
+                            }}
                             className="text-xs"
                           >
                             <Download className="w-3 h-3 mr-1" />
@@ -756,33 +950,76 @@ export default function BadaroChatInline() {
 
       {/* Input */}
       <div className="p-4 border-t border-border bg-muted/20">
+        {/* Voice Selector */}
+        <div className="flex items-center gap-2 mb-2">
+          <span className="text-xs text-muted-foreground">Voz TTS:</span>
+          <Select value={selectedVoice} onValueChange={setSelectedVoice}>
+            <SelectTrigger className="w-[180px] h-7 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {VOICES.map((voice) => (
+                <SelectItem key={voice.id} value={voice.id} className="text-xs">
+                  {voice.name} ({voice.gender})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
         <div className="flex gap-2">
+          {/* Voice Input Button */}
+          <Button
+            variant={isRecording ? "destructive" : "outline"}
+            size="icon"
+            onClick={isRecording ? stopRecording : startRecording}
+            disabled={isTranscribing}
+            className="h-[44px] w-[44px] shrink-0"
+            title={isRecording ? "Parar gravação" : "Gravar mensagem por voz"}
+          >
+            {isTranscribing ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : isRecording ? (
+              <MicOff className="w-5 h-5" />
+            ) : (
+              <Mic className="w-5 h-5" />
+            )}
+          </Button>
+
           <Textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={activeCategory === "image" ? "Descreva a imagem que quer criar..." : "Digite sua mensagem..."}
-            disabled={isLoading || isGeneratingImage}
+            placeholder={
+              activeCategory === "image" 
+                ? "Descreva a imagem que quer criar..." 
+                : activeCategory === "audio"
+                ? "Descreva o áudio/música para gerar..."
+                : "Digite sua mensagem..."
+            }
+            disabled={isLoading || isGeneratingImage || isGeneratingMedia}
             className="flex-1 bg-background min-h-[44px] max-h-[120px] resize-none"
             rows={1}
           />
           <Button 
             onClick={() => handleSend()} 
-            disabled={isLoading || isGeneratingImage || !input.trim()} 
+            disabled={isLoading || isGeneratingImage || isGeneratingMedia || !input.trim()} 
             size="icon"
             className="bg-gradient-to-r from-primary to-secondary hover:opacity-90 h-[44px] w-[44px]"
           >
-            {isLoading || isGeneratingImage ? (
+            {isLoading || isGeneratingImage || isGeneratingMedia ? (
               <Loader2 className="w-5 h-5 animate-spin" />
             ) : activeCategory === "image" ? (
               <Image className="w-5 h-5" />
+            ) : activeCategory === "audio" ? (
+              <Music className="w-5 h-5" />
             ) : (
               <Send className="w-5 h-5" />
             )}
           </Button>
         </div>
         <p className="text-[10px] text-muted-foreground text-center mt-2">
-          Powered by Lovable AI • Gemini 2.5 {activeCategory === "image" ? "Flash Image" : "Flash & Pro"}
+          Powered by Lovable AI + ElevenLabs • {activeCategory === "image" ? "Gemini Image" : activeCategory === "audio" ? "ElevenLabs Audio" : "Gemini Flash"}
         </p>
       </div>
     </div>
