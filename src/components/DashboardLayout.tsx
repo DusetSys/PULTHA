@@ -57,6 +57,7 @@ const navItems = [
   { id: "dashboard", name: "Dashboard", icon: Home, path: "/dashboard" },
   { id: "monitor", name: "Monitor", icon: Activity, path: "/monitor", highlight: true },
   { id: "accounts", name: "Contas Unificadas", icon: Smartphone, path: "/accounts", highlight: true },
+  { id: "accounts-config", name: "Configurar Login", icon: Settings, path: "/accounts-config", highlight: true },
   { id: "proxies", name: "Proxies", icon: Shield, path: "/proxies" },
   { id: "contacts", name: "Contatos", icon: Users, path: "/contacts" },
   { id: "validation", name: "Validação", icon: CheckCircle, path: "/validation" },
