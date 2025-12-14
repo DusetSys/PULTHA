@@ -19,6 +19,7 @@ import OptInFormPage from "./pages/OptInFormPage";
 import RetriesPage from "./pages/RetriesPage";
 import PlansPage from "./pages/PlansPage";
 import AdminPlansPage from "./pages/AdminPlansPage";
+import AdminFinancePage from "./pages/AdminFinancePage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -161,6 +162,14 @@ function AppRoutes() {
         element={
           <AdminRoute>
             <AdminPlansPage />
+          </AdminRoute>
+        }
+      />
+      <Route
+        path="/admin/finance"
+        element={
+          <AdminRoute>
+            <AdminFinancePage />
           </AdminRoute>
         }
       />
