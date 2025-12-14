@@ -1407,7 +1407,7 @@ proxy.example.com:3128"
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">Global</SelectItem>
+                      <SelectItem value="global">Global</SelectItem>
                       {COUNTRIES.map(c => (
                         <SelectItem key={c.code} value={c.code}>{c.name}</SelectItem>
                       ))}
