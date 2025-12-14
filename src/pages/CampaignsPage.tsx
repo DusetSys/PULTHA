@@ -38,9 +38,12 @@ import {
   File,
   X,
   Loader2,
+  Music,
 } from "lucide-react";
 import { validateContactsForCampaign } from "@/lib/phoneValidation";
 import CampaignLogs from "@/components/CampaignLogs";
+import CampaignAudioSelector from "@/components/CampaignAudioSelector";
+import AudioWaveformPlayer from "@/components/AudioWaveformPlayer";
 
 interface Campaign {
   id: string;
@@ -106,6 +109,7 @@ export default function CampaignsPage() {
   const [mediaType, setMediaType] = useState<string>("");
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [selectedAudio, setSelectedAudio] = useState<{ id: string; name: string; content: string; type: string } | null>(null);
 
   // Template form
   const [templateName, setTemplateName] = useState("");
@@ -179,7 +183,13 @@ export default function CampaignsPage() {
 
     // Upload media file if provided
     let finalMediaUrl = mediaUrl;
-    if (mediaFile && mediaType && mediaType !== "none") {
+    let finalMediaType = mediaType;
+    
+    // Handle audio from library
+    if (selectedAudio) {
+      finalMediaUrl = `data:audio/mpeg;base64,${selectedAudio.content}`;
+      finalMediaType = "audio";
+    } else if (mediaFile && mediaType && mediaType !== "none") {
       const uploadedUrl = await uploadMediaFile();
       if (uploadedUrl) {
         finalMediaUrl = uploadedUrl;
@@ -204,7 +214,7 @@ export default function CampaignsPage() {
       retry_failed: retryFailed,
       max_retries: parseInt(maxRetries),
       media_url: finalMediaUrl || null,
-      media_type: mediaType && mediaType !== "none" ? mediaType : null,
+      media_type: finalMediaType && finalMediaType !== "none" ? finalMediaType : null,
     });
 
     if (error) {
@@ -451,6 +461,7 @@ export default function CampaignsPage() {
     setMediaUrl("");
     setMediaType("");
     setMediaFile(null);
+    setSelectedAudio(null);
   };
 
   const handleTemplateSelect = (templateId: string) => {
@@ -653,23 +664,64 @@ export default function CampaignsPage() {
                   </div>
                 </div>
 
+                {/* Audio from Library */}
+                <div className="border-t pt-4">
+                  <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
+                    <Music className="w-4 h-4" /> Áudio da Biblioteca
+                  </h4>
+                  <div className="space-y-3">
+                    <CampaignAudioSelector 
+                      onSelectAudio={(audio) => {
+                        setSelectedAudio(audio);
+                        setMediaType("audio");
+                        setMediaFile(null);
+                        setMediaUrl("");
+                      }}
+                      selectedAudioId={selectedAudio?.id}
+                    />
+                    {selectedAudio && (
+                      <div className="p-3 rounded-lg border border-primary/30 bg-primary/5">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-sm font-medium">{selectedAudio.name}</span>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setSelectedAudio(null)}
+                            className="text-xs h-6"
+                          >
+                            <X className="w-3 h-3 mr-1" /> Remover
+                          </Button>
+                        </div>
+                        <AudioWaveformPlayer audioBase64={selectedAudio.content} compact />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 {/* Media Settings */}
                 <div className="border-t pt-4">
                   <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
-                    <Image className="w-4 h-4" /> Mídia (opcional)
+                    <Image className="w-4 h-4" /> Mídia Visual (opcional)
                   </h4>
                   <div className="space-y-3">
                     <div>
                       <label className="text-sm text-muted-foreground mb-1 block">Tipo de mídia</label>
-                      <Select value={mediaType} onValueChange={(val) => {
-                        setMediaType(val);
-                        if (val === "none") {
-                          setMediaFile(null);
-                          setMediaUrl("");
-                        }
-                      }}>
+                      <Select 
+                        value={mediaType} 
+                        onValueChange={(val) => {
+                          setMediaType(val);
+                          if (val === "none") {
+                            setMediaFile(null);
+                            setMediaUrl("");
+                          }
+                          if (val !== "none") {
+                            setSelectedAudio(null);
+                          }
+                        }}
+                        disabled={!!selectedAudio}
+                      >
                         <SelectTrigger>
-                          <SelectValue placeholder="Nenhuma" />
+                          <SelectValue placeholder={selectedAudio ? "Áudio selecionado" : "Nenhuma"} />
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="none">Nenhuma</SelectItem>

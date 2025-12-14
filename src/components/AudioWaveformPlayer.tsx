@@ -4,18 +4,24 @@ import { Play, Pause, Download, Volume2, VolumeX } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 
 interface AudioWaveformPlayerProps {
-  audioSrc: string;
+  audioSrc?: string;
+  audioBase64?: string;
   title?: string;
   onDownload?: () => void;
   compact?: boolean;
+  className?: string;
 }
 
 export default function AudioWaveformPlayer({ 
   audioSrc, 
+  audioBase64,
   title,
   onDownload,
-  compact = false 
+  compact = false,
+  className 
 }: AudioWaveformPlayerProps) {
+  // Build the actual source from either prop
+  const actualSrc = audioBase64 ? `data:audio/mpeg;base64,${audioBase64}` : audioSrc || "";
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const animationRef = useRef<number | null>(null);
@@ -171,10 +177,10 @@ export default function AudioWaveformPlayer({
 
   if (compact) {
     return (
-      <div className="flex items-center gap-2 p-2 bg-muted/50 rounded-lg border border-border">
+      <div className={`flex items-center gap-2 p-2 bg-muted/50 rounded-lg border border-border ${className || ''}`}>
         <audio
           ref={audioRef}
-          src={audioSrc}
+          src={actualSrc}
           onTimeUpdate={handleTimeUpdate}
           onLoadedMetadata={handleLoadedMetadata}
           onEnded={handleEnded}
@@ -208,10 +214,10 @@ export default function AudioWaveformPlayer({
   }
 
   return (
-    <div className="space-y-3 p-4 bg-muted/30 rounded-xl border border-border">
+    <div className={`space-y-3 p-4 bg-muted/30 rounded-xl border border-border ${className || ''}`}>
       <audio
         ref={audioRef}
-        src={audioSrc}
+        src={actualSrc}
         onTimeUpdate={handleTimeUpdate}
         onLoadedMetadata={handleLoadedMetadata}
         onEnded={handleEnded}

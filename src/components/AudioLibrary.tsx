@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/select";
 import { 
   Music, AudioWaveform, Volume2, Trash2, Download, 
-  Search, Library, Loader2, Play, Pause 
+  Search, Library, Loader2, Play, Pause, Tag, X, Plus 
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
@@ -43,6 +43,16 @@ interface AudioLibraryProps {
   onSelectAudio?: (audio: AudioItem) => void;
 }
 
+const AUDIO_CATEGORIES = [
+  { value: "all", label: "Todos" },
+  { value: "marketing", label: "Marketing" },
+  { value: "notificacao", label: "Notificação" },
+  { value: "jingle", label: "Jingle" },
+  { value: "podcast", label: "Podcast" },
+  { value: "campanha", label: "Campanha" },
+  { value: "outro", label: "Outro" },
+];
+
 export default function AudioLibrary({ onSelectAudio }: AudioLibraryProps) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -50,8 +60,11 @@ export default function AudioLibrary({ onSelectAudio }: AudioLibraryProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filterType, setFilterType] = useState<string>("all");
+  const [filterTag, setFilterTag] = useState<string>("all");
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [audioElement, setAudioElement] = useState<HTMLAudioElement | null>(null);
+  const [editingTagsId, setEditingTagsId] = useState<string | null>(null);
+  const [newTag, setNewTag] = useState("");
 
   useEffect(() => {
     if (user) {
@@ -94,6 +107,54 @@ export default function AudioLibrary({ onSelectAudio }: AudioLibraryProps) {
     }
   };
 
+  const addTagToAudio = async (audioId: string, tag: string) => {
+    const audio = audios.find(a => a.id === audioId);
+    if (!audio || !tag.trim()) return;
+
+    const currentTags = audio.tags || [];
+    if (currentTags.includes(tag.toLowerCase())) {
+      toast({ title: "Tag já existe" });
+      return;
+    }
+
+    const newTags = [...currentTags, tag.toLowerCase()];
+    
+    try {
+      const { error } = await supabase
+        .from("audio_library")
+        .update({ tags: newTags })
+        .eq("id", audioId);
+
+      if (error) throw error;
+      setAudios(prev => prev.map(a => a.id === audioId ? { ...a, tags: newTags } : a));
+      setNewTag("");
+      toast({ title: "Tag adicionada" });
+    } catch (error) {
+      console.error("Error adding tag:", error);
+      toast({ title: "Erro", description: "Falha ao adicionar tag", variant: "destructive" });
+    }
+  };
+
+  const removeTagFromAudio = async (audioId: string, tag: string) => {
+    const audio = audios.find(a => a.id === audioId);
+    if (!audio) return;
+
+    const newTags = (audio.tags || []).filter(t => t !== tag);
+    
+    try {
+      const { error } = await supabase
+        .from("audio_library")
+        .update({ tags: newTags })
+        .eq("id", audioId);
+
+      if (error) throw error;
+      setAudios(prev => prev.map(a => a.id === audioId ? { ...a, tags: newTags } : a));
+      toast({ title: "Tag removida" });
+    } catch (error) {
+      console.error("Error removing tag:", error);
+    }
+  };
+
   const playAudio = (audio: AudioItem) => {
     if (audioElement) {
       audioElement.pause();
@@ -126,11 +187,15 @@ export default function AudioLibrary({ onSelectAudio }: AudioLibraryProps) {
     toast({ title: "Download iniciado" });
   };
 
+  // Get all unique tags from audios
+  const allTags = Array.from(new Set(audios.flatMap(a => a.tags || [])));
+
   const filteredAudios = audios.filter((audio) => {
     const matchesSearch = audio.name.toLowerCase().includes(search.toLowerCase()) ||
       (audio.prompt?.toLowerCase().includes(search.toLowerCase()));
     const matchesType = filterType === "all" || audio.audio_type === filterType;
-    return matchesSearch && matchesType;
+    const matchesTag = filterTag === "all" || (audio.tags || []).includes(filterTag);
+    return matchesSearch && matchesType && matchesTag;
   });
 
   const getTypeIcon = (type: string) => {
@@ -169,27 +234,51 @@ export default function AudioLibrary({ onSelectAudio }: AudioLibraryProps) {
 
         <div className="space-y-4">
           {/* Filters */}
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                placeholder="Buscar áudios..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
-              />
+          <div className="flex flex-col gap-2">
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  placeholder="Buscar áudios..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+              <Select value={filterType} onValueChange={setFilterType}>
+                <SelectTrigger className="w-[130px]">
+                  <SelectValue placeholder="Tipo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos</SelectItem>
+                  <SelectItem value="music">Músicas</SelectItem>
+                  <SelectItem value="sfx">Efeitos</SelectItem>
+                  <SelectItem value="tts">Vozes</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-            <Select value={filterType} onValueChange={setFilterType}>
-              <SelectTrigger className="w-[150px]">
-                <SelectValue placeholder="Tipo" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos</SelectItem>
-                <SelectItem value="music">Músicas</SelectItem>
-                <SelectItem value="sfx">Efeitos Sonoros</SelectItem>
-                <SelectItem value="tts">Voz (TTS)</SelectItem>
-              </SelectContent>
-            </Select>
+            {allTags.length > 0 && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <Tag className="w-3 h-3 text-muted-foreground" />
+                <Badge 
+                  variant={filterTag === "all" ? "default" : "outline"}
+                  className="cursor-pointer text-xs"
+                  onClick={() => setFilterTag("all")}
+                >
+                  Todas
+                </Badge>
+                {allTags.map(tag => (
+                  <Badge 
+                    key={tag}
+                    variant={filterTag === tag ? "default" : "outline"}
+                    className="cursor-pointer text-xs"
+                    onClick={() => setFilterTag(tag)}
+                  >
+                    {tag}
+                  </Badge>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Audio List */}
@@ -236,7 +325,7 @@ export default function AudioLibrary({ onSelectAudio }: AudioLibraryProps) {
                           {audio.prompt}
                         </p>
                       )}
-                      <div className="flex items-center gap-2 mt-1">
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
                         <Badge variant="secondary" className="text-[10px]">
                           {getTypeLabel(audio.audio_type)}
                         </Badge>
@@ -248,6 +337,73 @@ export default function AudioLibrary({ onSelectAudio }: AudioLibraryProps) {
                         <span className="text-[10px] text-muted-foreground">
                           {new Date(audio.created_at).toLocaleDateString("pt-BR")}
                         </span>
+                      </div>
+                      {/* Tags */}
+                      <div className="flex items-center gap-1 mt-1.5 flex-wrap">
+                        {(audio.tags || []).map(tag => (
+                          <Badge 
+                            key={tag} 
+                            variant="outline" 
+                            className="text-[9px] px-1.5 py-0 h-4 gap-0.5"
+                          >
+                            {tag}
+                            {editingTagsId === audio.id && (
+                              <X 
+                                className="w-2.5 h-2.5 cursor-pointer hover:text-destructive" 
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  removeTagFromAudio(audio.id, tag);
+                                }}
+                              />
+                            )}
+                          </Badge>
+                        ))}
+                        {editingTagsId === audio.id ? (
+                          <div className="flex items-center gap-1">
+                            <Input
+                              value={newTag}
+                              onChange={(e) => setNewTag(e.target.value)}
+                              placeholder="Tag..."
+                              className="h-5 w-16 text-[10px] px-1"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  addTagToAudio(audio.id, newTag);
+                                }
+                              }}
+                            />
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-4 w-4"
+                              onClick={() => addTagToAudio(audio.id, newTag)}
+                            >
+                              <Plus className="w-2.5 h-2.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-4 w-4"
+                              onClick={() => {
+                                setEditingTagsId(null);
+                                setNewTag("");
+                              }}
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-4 w-4"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingTagsId(audio.id);
+                            }}
+                          >
+                            <Tag className="w-2.5 h-2.5" />
+                          </Button>
+                        )}
                       </div>
                     </div>
 
