@@ -202,11 +202,11 @@ export default function DashboardLayout({ children, title, description }: Dashbo
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Background effects */}
+      {/* Background effects - Warm Sand/Beige/Rose */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-whatsapp/5 via-transparent to-facebook/5" />
-        <div className="absolute top-1/4 right-1/4 w-96 h-96 bg-telegram/5 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 left-1/4 w-96 h-96 bg-instagram-pink/5 rounded-full blur-3xl" />
+        <div className="absolute top-0 left-0 w-full h-full bg-gradient-warm" />
+        <div className="absolute top-1/4 right-1/4 w-96 h-96 bg-primary/5 rounded-full blur-3xl" />
+        <div className="absolute bottom-1/4 left-1/4 w-96 h-96 bg-accent/10 rounded-full blur-3xl" />
       </div>
 
       {/* Mobile menu button */}
@@ -219,19 +219,19 @@ export default function DashboardLayout({ children, title, description }: Dashbo
 
       {/* Sidebar */}
       <aside
-        className={`fixed top-0 left-0 h-full w-72 glass border-r border-border z-40 transform transition-transform duration-300 lg:translate-x-0 ${
+        className={`fixed top-0 left-0 h-full w-72 glass-warm border-r border-border z-40 transform transition-transform duration-300 lg:translate-x-0 ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         <div className="p-6 h-full flex flex-col">
           {/* Logo */}
           <div className="flex items-center gap-3 mb-8">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-r from-whatsapp via-telegram to-facebook flex items-center justify-center">
-              <Zap className="w-7 h-7 text-foreground" />
+            <div className="w-12 h-12 rounded-xl bg-gradient-to-r from-primary via-secondary to-primary flex items-center justify-center shadow-neon">
+              <Zap className="w-7 h-7 text-primary-foreground" />
             </div>
             <div>
-              <h1 className="text-xl font-display font-bold text-gradient-social">DUSETSYS</h1>
-              <p className="text-xs text-muted-foreground font-semibold">TECNOLOGIA</p>
+              <h1 className="text-xl font-display font-black text-primary">DUSETSYS</h1>
+              <p className="text-xs text-secondary font-bold">TECNOLOGIA</p>
             </div>
           </div>
 
@@ -245,15 +245,15 @@ export default function DashboardLayout({ children, title, description }: Dashbo
             {isAdmin && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button className="inline-flex items-center gap-1 mt-2 px-2 py-1 text-xs font-bold bg-gradient-to-r from-whatsapp to-telegram rounded text-foreground hover:opacity-90 transition-opacity cursor-pointer">
+                  <button className="inline-flex items-center gap-1 mt-2 px-3 py-1.5 text-xs font-black bg-gradient-to-r from-admin-primary to-admin-accent rounded-lg text-white hover:opacity-90 transition-opacity cursor-pointer shadow-admin">
                     <Shield className="w-3 h-3" />
                     ADMIN
                     <ChevronDown className="w-3 h-3" />
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-56">
-                  <DropdownMenuItem onClick={() => navigate("/admin")} className="gap-2">
-                    <Users className="w-4 h-4" />
+                <DropdownMenuContent align="start" className="w-56 admin-border">
+                  <DropdownMenuItem onClick={() => navigate("/admin")} className="gap-2 font-bold">
+                    <Users className="w-4 h-4 text-admin-primary" />
                     Painel Admin
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />

@@ -179,27 +179,40 @@ export default function AdminPage() {
   return (
     <DashboardLayout title="Painel Administrativo" description="Gerencie todos os usuários do sistema">
       <div className="space-y-6">
+        {/* Admin Header */}
+        <div className="admin-card p-6 mb-6">
+          <div className="flex items-center gap-3 mb-2">
+            <div className="w-12 h-12 rounded-xl bg-gradient-to-r from-admin-primary to-admin-accent flex items-center justify-center">
+              <Shield className="w-7 h-7 text-white" />
+            </div>
+            <div>
+              <h2 className="admin-header">ÁREA ADMINISTRATIVA</h2>
+              <p className="text-admin font-bold">Gerenciamento completo do sistema</p>
+            </div>
+          </div>
+        </div>
+
         {/* Stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="glass p-4 rounded-xl text-center">
-            <Users className="w-8 h-8 mx-auto mb-2 text-primary" />
-            <p className="text-3xl font-display font-bold">{stats.totalUsers}</p>
-            <p className="text-xs text-muted-foreground uppercase">Usuários</p>
+          <div className="admin-card p-4 rounded-xl text-center">
+            <Users className="w-8 h-8 mx-auto mb-2 text-admin-primary" />
+            <p className="text-3xl font-display font-black text-admin-primary">{stats.totalUsers}</p>
+            <p className="text-sm text-muted-foreground uppercase font-bold">Usuários</p>
           </div>
-          <div className="glass p-4 rounded-xl text-center">
+          <div className="admin-card p-4 rounded-xl text-center">
             <MessageCircle className="w-8 h-8 mx-auto mb-2 text-whatsapp" />
-            <p className="text-3xl font-display font-bold">{stats.totalContacts}</p>
-            <p className="text-xs text-muted-foreground uppercase">Contatos</p>
+            <p className="text-3xl font-display font-black text-whatsapp">{stats.totalContacts}</p>
+            <p className="text-sm text-muted-foreground uppercase font-bold">Contatos</p>
           </div>
-          <div className="glass p-4 rounded-xl text-center">
+          <div className="admin-card p-4 rounded-xl text-center">
             <Send className="w-8 h-8 mx-auto mb-2 text-telegram" />
-            <p className="text-3xl font-display font-bold">{stats.totalCampaigns}</p>
-            <p className="text-xs text-muted-foreground uppercase">Campanhas</p>
+            <p className="text-3xl font-display font-black text-telegram">{stats.totalCampaigns}</p>
+            <p className="text-sm text-muted-foreground uppercase font-bold">Campanhas</p>
           </div>
-          <div className="glass p-4 rounded-xl text-center">
+          <div className="admin-card p-4 rounded-xl text-center">
             <FileText className="w-8 h-8 mx-auto mb-2 text-facebook" />
-            <p className="text-3xl font-display font-bold">{stats.totalTemplates}</p>
-            <p className="text-xs text-muted-foreground uppercase">Templates</p>
+            <p className="text-3xl font-display font-black text-facebook">{stats.totalTemplates}</p>
+            <p className="text-sm text-muted-foreground uppercase font-bold">Templates</p>
           </div>
         </div>
 
@@ -217,7 +230,7 @@ export default function AdminPage() {
         </div>
 
         {/* Users table */}
-        <div className="glass rounded-xl overflow-hidden">
+        <div className="admin-card rounded-xl overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>

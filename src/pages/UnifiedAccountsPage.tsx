@@ -45,6 +45,17 @@ import {
   Network,
   Clock,
   TrendingUp,
+  Phone,
+  Disc,
+  Linkedin,
+  Image,
+  MessageSquare,
+  Tv,
+  Music,
+  BookOpen,
+  HelpCircle,
+  Ghost,
+  Headphones,
 } from "lucide-react";
 
 interface SocialAccount {
@@ -83,14 +94,34 @@ interface Platform {
   bgClass: string;
 }
 
+// All Social Platforms with official brand colors
 const PLATFORMS: Platform[] = [
-  { id: "whatsapp", name: "WhatsApp", icon: <MessageCircle className="w-5 h-5" />, color: "whatsapp", bgClass: "bg-whatsapp" },
+  // Messaging
+  { id: "whatsapp", name: "WhatsApp", icon: <Phone className="w-5 h-5" />, color: "whatsapp", bgClass: "bg-whatsapp" },
   { id: "telegram", name: "Telegram", icon: <Send className="w-5 h-5" />, color: "telegram", bgClass: "bg-telegram" },
+  { id: "messenger", name: "Messenger", icon: <MessageCircle className="w-5 h-5" />, color: "messenger", bgClass: "bg-messenger" },
+  { id: "viber", name: "Viber", icon: <Phone className="w-5 h-5" />, color: "viber", bgClass: "bg-viber" },
+  { id: "wechat", name: "WeChat", icon: <MessageCircle className="w-5 h-5" />, color: "wechat", bgClass: "bg-wechat" },
+  { id: "discord", name: "Discord", icon: <Disc className="w-5 h-5" />, color: "discord", bgClass: "bg-discord" },
+  // Social
   { id: "instagram", name: "Instagram", icon: <Instagram className="w-5 h-5" />, color: "instagram-pink", bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange" },
   { id: "facebook", name: "Facebook", icon: <Facebook className="w-5 h-5" />, color: "facebook", bgClass: "bg-facebook" },
-  { id: "twitter", name: "X (Twitter)", icon: <Twitter className="w-5 h-5" />, color: "foreground", bgClass: "bg-muted" },
+  { id: "twitter", name: "X (Twitter)", icon: <Twitter className="w-5 h-5" />, color: "twitter", bgClass: "bg-foreground" },
+  { id: "threads", name: "Threads", icon: <MessageSquare className="w-5 h-5" />, color: "threads", bgClass: "bg-foreground" },
+  { id: "linkedin", name: "LinkedIn", icon: <Linkedin className="w-5 h-5" />, color: "linkedin", bgClass: "bg-linkedin" },
+  { id: "pinterest", name: "Pinterest", icon: <Image className="w-5 h-5" />, color: "pinterest", bgClass: "bg-pinterest" },
+  { id: "snapchat", name: "Snapchat", icon: <Ghost className="w-5 h-5" />, color: "snapchat", bgClass: "bg-snapchat" },
+  { id: "reddit", name: "Reddit", icon: <MessageSquare className="w-5 h-5" />, color: "reddit", bgClass: "bg-reddit" },
+  { id: "tumblr", name: "Tumblr", icon: <BookOpen className="w-5 h-5" />, color: "tumblr", bgClass: "bg-tumblr" },
+  { id: "quora", name: "Quora", icon: <HelpCircle className="w-5 h-5" />, color: "quora", bgClass: "bg-quora" },
+  // Video
   { id: "youtube", name: "YouTube", icon: <Youtube className="w-5 h-5" />, color: "youtube", bgClass: "bg-youtube" },
   { id: "tiktok", name: "TikTok", icon: <Music2 className="w-5 h-5" />, color: "tiktok", bgClass: "bg-tiktok" },
+  { id: "twitch", name: "Twitch", icon: <Tv className="w-5 h-5" />, color: "twitch", bgClass: "bg-twitch" },
+  { id: "capcut", name: "CapCut", icon: <Music2 className="w-5 h-5" />, color: "capcut", bgClass: "bg-capcut" },
+  // Audio
+  { id: "spotify", name: "Spotify", icon: <Headphones className="w-5 h-5" />, color: "spotify", bgClass: "bg-spotify" },
+  // Cloud
   { id: "google", name: "Google", icon: <Globe className="w-5 h-5" />, color: "primary", bgClass: "bg-gradient-to-r from-blue-500 via-red-500 to-yellow-500" },
   { id: "microsoft", name: "Microsoft", icon: <Shield className="w-5 h-5" />, color: "primary", bgClass: "bg-gradient-to-r from-blue-600 to-cyan-500" },
 ];

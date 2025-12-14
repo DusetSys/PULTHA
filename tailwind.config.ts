@@ -17,6 +17,17 @@ export default {
         display: ["Orbitron", "sans-serif"],
         body: ["Rajdhani", "sans-serif"],
       },
+      fontSize: {
+        'xs': ['0.8rem', { lineHeight: '1.2rem', fontWeight: '600' }],
+        'sm': ['0.9rem', { lineHeight: '1.35rem', fontWeight: '600' }],
+        'base': ['1rem', { lineHeight: '1.5rem', fontWeight: '600' }],
+        'lg': ['1.15rem', { lineHeight: '1.7rem', fontWeight: '700' }],
+        'xl': ['1.3rem', { lineHeight: '1.85rem', fontWeight: '700' }],
+        '2xl': ['1.6rem', { lineHeight: '2.1rem', fontWeight: '700' }],
+        '3xl': ['2rem', { lineHeight: '2.5rem', fontWeight: '800' }],
+        '4xl': ['2.5rem', { lineHeight: '3rem', fontWeight: '800' }],
+        '5xl': ['3.2rem', { lineHeight: '3.8rem', fontWeight: '900' }],
+      },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
@@ -51,6 +62,7 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        // Social Media Brand Colors
         whatsapp: "hsl(var(--whatsapp))",
         facebook: "hsl(var(--facebook))",
         instagram: {
@@ -66,6 +78,23 @@ export default {
         discord: "hsl(var(--discord))",
         viber: "hsl(var(--viber))",
         threads: "hsl(var(--threads))",
+        pinterest: "hsl(var(--pinterest))",
+        snapchat: "hsl(var(--snapchat))",
+        reddit: "hsl(var(--reddit))",
+        tumblr: "hsl(var(--tumblr))",
+        quora: "hsl(var(--quora))",
+        spotify: "hsl(var(--spotify))",
+        twitch: "hsl(var(--twitch))",
+        wechat: "hsl(var(--wechat))",
+        messenger: "hsl(var(--messenger))",
+        capcut: "hsl(var(--capcut))",
+        // Admin colors
+        admin: {
+          DEFAULT: "hsl(var(--admin-primary))",
+          primary: "hsl(var(--admin-primary))",
+          secondary: "hsl(var(--admin-secondary))",
+          accent: "hsl(var(--admin-accent))",
+        },
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",
