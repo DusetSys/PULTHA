@@ -37,11 +37,16 @@ import {
   Play,
   Pause,
   SkipForward,
-  Settings,
   Code,
   Copy,
+  FileText,
+  Upload,
 } from "lucide-react";
 import { validatePhoneNumber, formatPhoneDisplay } from "@/lib/phoneValidation";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 interface ValidationResult {
   phone: string;
@@ -50,6 +55,12 @@ interface ValidationResult {
   manuallyVerified: boolean | null;
   waLink: string;
   error?: string;
+}
+
+interface BookmarkletData {
+  phone: string;
+  valid: boolean;
+  timestamp: number;
 }
 
 export default function NumberValidationPage() {
@@ -61,16 +72,17 @@ export default function NumberValidationPage() {
   const [progress, setProgress] = useState(0);
 
   // Batch validation states
-  const [batchMode, setBatchMode] = useState(false);
   const [batchRunning, setBatchRunning] = useState(false);
   const [batchPaused, setBatchPaused] = useState(false);
   const [currentBatchIndex, setCurrentBatchIndex] = useState(0);
-  const [batchInterval, setBatchInterval] = useState(5); // seconds
+  const [batchInterval, setBatchInterval] = useState(5);
   const [autoAdvance, setAutoAdvance] = useState(true);
   const batchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Bookmarklet dialog
+  // Dialogs
   const [showBookmarklet, setShowBookmarklet] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [importData, setImportData] = useState<BookmarkletData[]>([]);
 
   const parseNumbers = (input: string): string[] => {
     return input
@@ -118,10 +130,9 @@ export default function NumberValidationPage() {
     setValidating(false);
     setCurrentBatchIndex(0);
 
-    const validCount = validationResults.filter((r) => r.formatValid).length;
     toast({
       title: "Análise concluída",
-      description: `${validCount} com formato válido. Use o modo em lote para verificar.`,
+      description: `${validationResults.filter(r => r.formatValid).length} com formato válido.`,
     });
   };
 
@@ -129,11 +140,10 @@ export default function NumberValidationPage() {
   const startBatchValidation = () => {
     const pendingResults = results.filter(r => r.formatValid && r.manuallyVerified === null);
     if (pendingResults.length === 0) {
-      toast({ title: "Nenhum número pendente para verificar" });
+      toast({ title: "Nenhum número pendente" });
       return;
     }
 
-    setBatchMode(true);
     setBatchRunning(true);
     setBatchPaused(false);
     setCurrentBatchIndex(0);
@@ -145,7 +155,7 @@ export default function NumberValidationPage() {
     
     if (index >= pendingResults.length) {
       setBatchRunning(false);
-      toast({ title: "Verificação em lote concluída!" });
+      toast({ title: "Verificação concluída!" });
       return;
     }
 
@@ -167,9 +177,7 @@ export default function NumberValidationPage() {
 
   const pauseBatch = () => {
     setBatchPaused(true);
-    if (batchTimeoutRef.current) {
-      clearTimeout(batchTimeoutRef.current);
-    }
+    if (batchTimeoutRef.current) clearTimeout(batchTimeoutRef.current);
   };
 
   const resumeBatch = () => {
@@ -178,36 +186,22 @@ export default function NumberValidationPage() {
   };
 
   const skipCurrent = () => {
-    if (batchTimeoutRef.current) {
-      clearTimeout(batchTimeoutRef.current);
-    }
+    if (batchTimeoutRef.current) clearTimeout(batchTimeoutRef.current);
     openNextNumber(currentBatchIndex + 1);
   };
 
   const stopBatch = () => {
     setBatchRunning(false);
     setBatchPaused(false);
-    if (batchTimeoutRef.current) {
-      clearTimeout(batchTimeoutRef.current);
-    }
+    if (batchTimeoutRef.current) clearTimeout(batchTimeoutRef.current);
   };
 
-  const markCurrentAsValid = () => {
+  const markCurrentAs = (isValid: boolean) => {
     const pendingResults = results.filter(r => r.formatValid && r.manuallyVerified === null);
     const currentResult = pendingResults[currentBatchIndex];
     if (currentResult) {
       const originalIndex = results.findIndex(r => r.phone === currentResult.phone);
-      markAsVerified(originalIndex, true);
-    }
-    skipCurrent();
-  };
-
-  const markCurrentAsInvalid = () => {
-    const pendingResults = results.filter(r => r.formatValid && r.manuallyVerified === null);
-    const currentResult = pendingResults[currentBatchIndex];
-    if (currentResult) {
-      const originalIndex = results.findIndex(r => r.phone === currentResult.phone);
-      markAsVerified(originalIndex, false);
+      markAsVerified(originalIndex, isValid);
     }
     skipCurrent();
   };
@@ -225,6 +219,147 @@ export default function NumberValidationPage() {
     toast({ title: "Todos marcados como válidos" });
   };
 
+  // Import from bookmarklet
+  const loadFromLocalStorage = () => {
+    try {
+      const stored = localStorage.getItem("badaro_validations");
+      if (stored) {
+        const data: BookmarkletData[] = JSON.parse(stored);
+        setImportData(data);
+        setShowImport(true);
+      } else {
+        toast({ title: "Nenhum dado encontrado", description: "Use o bookmarklet primeiro", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Erro ao ler dados", variant: "destructive" });
+    }
+  };
+
+  const applyImportedData = () => {
+    let updated = 0;
+    const newResults = results.map(r => {
+      const match = importData.find(d => r.formatted.includes(d.phone) || d.phone.includes(r.formatted));
+      if (match) {
+        updated++;
+        return { ...r, manuallyVerified: match.valid };
+      }
+      return r;
+    });
+
+    setResults(newResults);
+    setShowImport(false);
+    toast({ title: `${updated} números atualizados com dados do bookmarklet` });
+  };
+
+  const clearImportedData = () => {
+    localStorage.removeItem("badaro_validations");
+    setImportData([]);
+    toast({ title: "Dados do bookmarklet limpos" });
+  };
+
+  // PDF Generation
+  const generatePDF = () => {
+    const doc = new jsPDF();
+    const now = format(new Date(), "dd/MM/yyyy HH:mm", { locale: ptBR });
+
+    // Header
+    doc.setFontSize(20);
+    doc.setTextColor(37, 211, 102); // WhatsApp green
+    doc.text("BADARO - Relatório de Validação", 14, 20);
+
+    doc.setFontSize(10);
+    doc.setTextColor(100);
+    doc.text(`Gerado em: ${now}`, 14, 28);
+
+    // Statistics
+    const formatValidCount = results.filter(r => r.formatValid).length;
+    const formatInvalidCount = results.filter(r => !r.formatValid).length;
+    const verifiedValidCount = results.filter(r => r.manuallyVerified === true).length;
+    const verifiedInvalidCount = results.filter(r => r.manuallyVerified === false).length;
+    const pendingCount = results.filter(r => r.formatValid && r.manuallyVerified === null).length;
+
+    doc.setFontSize(14);
+    doc.setTextColor(0);
+    doc.text("Estatísticas", 14, 40);
+
+    doc.setFontSize(11);
+    const stats = [
+      ["Total de números", results.length.toString()],
+      ["Formato válido", formatValidCount.toString()],
+      ["Formato inválido", formatInvalidCount.toString()],
+      ["Verificados como válidos", verifiedValidCount.toString()],
+      ["Verificados como inválidos", verifiedInvalidCount.toString()],
+      ["Pendentes de verificação", pendingCount.toString()],
+    ];
+
+    autoTable(doc, {
+      startY: 45,
+      head: [["Métrica", "Valor"]],
+      body: stats,
+      theme: "grid",
+      headStyles: { fillColor: [37, 211, 102] },
+      styles: { fontSize: 10 },
+    });
+
+    // Valid numbers list
+    const validNumbers = results.filter(r => r.manuallyVerified === true || (r.formatValid && r.manuallyVerified === null));
+    if (validNumbers.length > 0) {
+      const tableY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 80;
+      
+      doc.setFontSize(14);
+      doc.text("Números Válidos", 14, tableY + 15);
+
+      autoTable(doc, {
+        startY: tableY + 20,
+        head: [["#", "Número Original", "Número Formatado", "Status"]],
+        body: validNumbers.slice(0, 100).map((r, i) => [
+          (i + 1).toString(),
+          r.phone,
+          formatPhoneDisplay(r.formatted),
+          r.manuallyVerified === true ? "Verificado ✓" : "Formato OK"
+        ]),
+        theme: "striped",
+        headStyles: { fillColor: [34, 197, 94] },
+        styles: { fontSize: 9 },
+      });
+    }
+
+    // Invalid numbers list
+    const invalidNumbers = results.filter(r => !r.formatValid || r.manuallyVerified === false);
+    if (invalidNumbers.length > 0) {
+      doc.addPage();
+      
+      doc.setFontSize(14);
+      doc.setTextColor(0);
+      doc.text("Números Inválidos", 14, 20);
+
+      autoTable(doc, {
+        startY: 25,
+        head: [["#", "Número Original", "Motivo"]],
+        body: invalidNumbers.slice(0, 100).map((r, i) => [
+          (i + 1).toString(),
+          r.phone,
+          r.manuallyVerified === false ? "Verificação manual: inválido" : (r.error || "Formato inválido")
+        ]),
+        theme: "striped",
+        headStyles: { fillColor: [239, 68, 68] },
+        styles: { fontSize: 9 },
+      });
+    }
+
+    // Footer
+    const pageCount = doc.getNumberOfPages();
+    for (let i = 1; i <= pageCount; i++) {
+      doc.setPage(i);
+      doc.setFontSize(8);
+      doc.setTextColor(150);
+      doc.text(`BADARO Marketing System - Página ${i} de ${pageCount}`, 14, doc.internal.pageSize.height - 10);
+    }
+
+    doc.save(`validacao_${format(new Date(), "yyyy-MM-dd_HHmm")}.pdf`);
+    toast({ title: "PDF gerado com sucesso!" });
+  };
+
   const saveToDatabase = async () => {
     if (!user) return;
 
@@ -234,7 +369,7 @@ export default function NumberValidationPage() {
         phone: result.formatted || result.phone,
         platform: "whatsapp",
         is_valid: result.manuallyVerified === true,
-        error_message: result.error || (result.manuallyVerified === false ? "Verificação manual: inválido" : null),
+        error_message: result.error || null,
       });
     }
 
@@ -243,8 +378,8 @@ export default function NumberValidationPage() {
 
   const exportValid = () => {
     const validNumbers = results
-      .filter((r) => r.manuallyVerified === true || (r.formatValid && r.manuallyVerified === null))
-      .map((r) => r.formatted);
+      .filter(r => r.manuallyVerified === true || (r.formatValid && r.manuallyVerified === null))
+      .map(r => r.formatted);
     const blob = new Blob([validNumbers.join("\n")], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -254,29 +389,16 @@ export default function NumberValidationPage() {
     URL.revokeObjectURL(url);
   };
 
-  const exportInvalid = () => {
-    const invalidNumbers = results
-      .filter((r) => !r.formatValid || r.manuallyVerified === false)
-      .map((r) => `${r.phone} - ${r.error || "Inválido"}`);
-    const blob = new Blob([invalidNumbers.join("\n")], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "numeros_invalidos.txt";
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   const addValidToContacts = async () => {
     if (!user) return;
 
-    const validNumbers = results.filter((r) => r.manuallyVerified === true || (r.formatValid && r.manuallyVerified === null));
+    const validNumbers = results.filter(r => r.manuallyVerified === true || (r.formatValid && r.manuallyVerified === null));
     if (validNumbers.length === 0) {
       toast({ title: "Nenhum número válido", variant: "destructive" });
       return;
     }
 
-    const contacts = validNumbers.map((r) => ({
+    const contacts = validNumbers.map(r => ({
       user_id: user.id,
       platform: "whatsapp" as const,
       phone: r.formatted,
@@ -289,150 +411,111 @@ export default function NumberValidationPage() {
     if (error) {
       toast({ title: "Erro", description: error.message, variant: "destructive" });
     } else {
-      toast({ title: "Sucesso", description: `${validNumbers.length} contatos adicionados` });
+      toast({ title: `${validNumbers.length} contatos adicionados` });
     }
   };
 
   // Bookmarklet code
-  const bookmarkletCode = `javascript:(function(){
-    var url = window.location.href;
-    if(url.includes('wa.me/') || url.includes('web.whatsapp.com') || url.includes('api.whatsapp.com')){
-      var isValid = confirm('Este número está no WhatsApp?\\n\\nClique OK para VÁLIDO\\nClique Cancelar para INVÁLIDO');
-      var phone = url.match(/\\d+/g);
-      if(phone){
-        var data = {phone: phone.join(''), valid: isValid, timestamp: Date.now()};
-        var stored = JSON.parse(localStorage.getItem('badaro_validations') || '[]');
-        stored.push(data);
-        localStorage.setItem('badaro_validations', JSON.stringify(stored));
-        alert((isValid ? '✓ VÁLIDO' : '✗ INVÁLIDO') + ' - Salvo!\\n\\nTotal verificados: ' + stored.length);
-      }
-    } else {
-      alert('Abra um link wa.me/ primeiro!');
-    }
-  })();`;
+  const bookmarkletCode = `javascript:(function(){var url=window.location.href;if(url.includes('wa.me/')||url.includes('web.whatsapp.com')||url.includes('api.whatsapp.com')){var isValid=confirm('Este número está no WhatsApp?\\n\\nOK = VÁLIDO\\nCancelar = INVÁLIDO');var phone=url.match(/\\d+/g);if(phone){var data={phone:phone.join(''),valid:isValid,timestamp:Date.now()};var stored=JSON.parse(localStorage.getItem('badaro_validations')||'[]');stored.push(data);localStorage.setItem('badaro_validations',JSON.stringify(stored));alert((isValid?'✓ VÁLIDO':'✗ INVÁLIDO')+' - Salvo!\\nTotal: '+stored.length);}}else{alert('Abra um link wa.me/ primeiro!');}})();`;
 
   const copyBookmarklet = () => {
     navigator.clipboard.writeText(bookmarkletCode);
-    toast({ title: "Copiado!", description: "Cole na barra de favoritos" });
+    toast({ title: "Copiado!" });
   };
 
-  const formatValidCount = results.filter((r) => r.formatValid).length;
-  const formatInvalidCount = results.filter((r) => !r.formatValid).length;
-  const verifiedValidCount = results.filter((r) => r.manuallyVerified === true).length;
-  const verifiedInvalidCount = results.filter((r) => r.manuallyVerified === false).length;
-  const pendingCount = results.filter((r) => r.formatValid && r.manuallyVerified === null).length;
-
+  // Counts
+  const formatValidCount = results.filter(r => r.formatValid).length;
+  const formatInvalidCount = results.filter(r => !r.formatValid).length;
+  const verifiedValidCount = results.filter(r => r.manuallyVerified === true).length;
+  const verifiedInvalidCount = results.filter(r => r.manuallyVerified === false).length;
+  const pendingCount = results.filter(r => r.formatValid && r.manuallyVerified === null).length;
   const pendingResults = results.filter(r => r.formatValid && r.manuallyVerified === null);
   const currentBatchResult = pendingResults[currentBatchIndex];
 
   return (
-    <DashboardLayout
-      title="Validação de Números"
-      description="Valide números de telefone para WhatsApp"
-    >
+    <DashboardLayout title="Validação de Números" description="Valide números para WhatsApp">
       <div className="space-y-6">
-        {/* Batch Mode Control Panel */}
+        {/* Batch Mode Panel */}
         {batchRunning && (
-          <div className="glass p-6 rounded-xl border-2 border-whatsapp animate-pulse-slow">
+          <div className="glass p-6 rounded-xl border-2 border-whatsapp">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display font-bold text-lg flex items-center gap-2">
-                <Play className="w-5 h-5 text-whatsapp" />
-                Verificação em Lote - {currentBatchIndex + 1}/{pendingResults.length}
+              <h2 className="font-display font-bold text-lg">
+                Verificação {currentBatchIndex + 1}/{pendingResults.length}
               </h2>
               <div className="flex gap-2">
                 {batchPaused ? (
-                  <Button variant="whatsapp" onClick={resumeBatch}>
-                    <Play className="w-4 h-4 mr-2" /> Continuar
+                  <Button variant="whatsapp" size="sm" onClick={resumeBatch}>
+                    <Play className="w-4 h-4 mr-1" /> Continuar
                   </Button>
                 ) : (
-                  <Button variant="outline" onClick={pauseBatch}>
-                    <Pause className="w-4 h-4 mr-2" /> Pausar
+                  <Button variant="outline" size="sm" onClick={pauseBatch}>
+                    <Pause className="w-4 h-4 mr-1" /> Pausar
                   </Button>
                 )}
-                <Button variant="destructive" onClick={stopBatch}>
-                  <X className="w-4 h-4 mr-2" /> Parar
+                <Button variant="destructive" size="sm" onClick={stopBatch}>
+                  <X className="w-4 h-4" />
                 </Button>
               </div>
             </div>
 
             {currentBatchResult && (
-              <div className="bg-muted/50 p-4 rounded-lg mb-4">
-                <p className="text-sm text-muted-foreground mb-1">Número atual:</p>
+              <div className="bg-muted/50 p-4 rounded-lg mb-4 text-center">
                 <p className="text-2xl font-mono font-bold">{formatPhoneDisplay(currentBatchResult.formatted)}</p>
-                <p className="text-sm text-muted-foreground mt-2">
-                  Verifique se a conversa abriu no WhatsApp e marque:
-                </p>
               </div>
             )}
 
-            <div className="flex gap-3">
-              <Button
-                variant="default"
-                className="flex-1 bg-green-500 hover:bg-green-600"
-                onClick={markCurrentAsValid}
-              >
-                <CheckCircle className="w-5 h-5 mr-2" /> VÁLIDO (Abriu conversa)
+            <div className="flex gap-2">
+              <Button className="flex-1 bg-green-500 hover:bg-green-600" onClick={() => markCurrentAs(true)}>
+                <CheckCircle className="w-4 h-4 mr-2" /> VÁLIDO
               </Button>
-              <Button
-                variant="destructive"
-                className="flex-1"
-                onClick={markCurrentAsInvalid}
-              >
-                <XCircle className="w-5 h-5 mr-2" /> INVÁLIDO (Erro/Não existe)
+              <Button variant="destructive" className="flex-1" onClick={() => markCurrentAs(false)}>
+                <XCircle className="w-4 h-4 mr-2" /> INVÁLIDO
               </Button>
               <Button variant="outline" onClick={skipCurrent}>
-                <SkipForward className="w-5 h-5" />
+                <SkipForward className="w-4 h-4" />
               </Button>
             </div>
-
             <Progress value={(currentBatchIndex / pendingResults.length) * 100} className="mt-4 h-2" />
           </div>
         )}
 
-        {/* Input Area */}
+        {/* Input */}
         <div className="glass p-6 rounded-xl">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display font-bold text-lg flex items-center gap-2">
-              <Phone className="w-5 h-5 text-whatsapp" />
-              Inserir Números
+            <h2 className="font-display font-bold flex items-center gap-2">
+              <Phone className="w-5 h-5 text-whatsapp" /> Inserir Números
             </h2>
-            <Button variant="outline" size="sm" onClick={() => setShowBookmarklet(true)}>
-              <Code className="w-4 h-4 mr-2" /> Bookmarklet
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={loadFromLocalStorage}>
+                <Upload className="w-4 h-4 mr-1" /> Importar Bookmarklet
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setShowBookmarklet(true)}>
+                <Code className="w-4 h-4 mr-1" /> Bookmarklet
+              </Button>
+            </div>
           </div>
           
           <Textarea
-            placeholder="Cole os números aqui...&#10;+55 11 99999-9999&#10;5511988888888"
-            rows={6}
+            placeholder="Cole os números aqui..."
+            rows={5}
             value={inputNumbers}
             onChange={(e) => setInputNumbers(e.target.value)}
             className="font-mono text-sm"
           />
           <div className="flex items-center justify-between mt-4">
-            <p className="text-sm text-muted-foreground">
-              {parseNumbers(inputNumbers).length} números
-            </p>
-            <Button
-              onClick={validateNumbers}
-              disabled={validating || parseNumbers(inputNumbers).length === 0}
-              variant="whatsapp"
-            >
-              {validating ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              ) : (
-                <CheckCircle className="w-4 h-4 mr-2" />
-              )}
+            <span className="text-sm text-muted-foreground">{parseNumbers(inputNumbers).length} números</span>
+            <Button onClick={validateNumbers} disabled={validating} variant="whatsapp">
+              {validating ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <CheckCircle className="w-4 h-4 mr-2" />}
               Analisar
             </Button>
           </div>
-
           {validating && <Progress value={progress} className="mt-4 h-2" />}
         </div>
 
         {/* Results */}
         {results.length > 0 && (
           <>
-            {/* Summary */}
+            {/* Stats */}
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <div className="glass p-3 rounded-xl text-center">
                 <p className="text-xs text-muted-foreground">Total</p>
@@ -457,46 +540,31 @@ export default function NumberValidationPage() {
             </div>
 
             {/* Batch Settings */}
-            <div className="glass p-4 rounded-xl">
-              <div className="flex flex-wrap items-center gap-4">
-                <Button
-                  variant="whatsapp"
-                  onClick={startBatchValidation}
-                  disabled={batchRunning || pendingCount === 0}
-                >
-                  <Play className="w-4 h-4 mr-2" /> Iniciar Verificação em Lote ({pendingCount})
-                </Button>
-
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground">Intervalo:</span>
-                  <Input
-                    type="number"
-                    min="2"
-                    max="30"
-                    value={batchInterval}
-                    onChange={(e) => setBatchInterval(parseInt(e.target.value) || 5)}
-                    className="w-16"
-                  />
-                  <span className="text-sm text-muted-foreground">seg</span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Switch checked={autoAdvance} onCheckedChange={setAutoAdvance} />
-                  <span className="text-sm text-muted-foreground">Avançar automaticamente</span>
-                </div>
+            <div className="glass p-4 rounded-xl flex flex-wrap items-center gap-4">
+              <Button variant="whatsapp" onClick={startBatchValidation} disabled={batchRunning || pendingCount === 0}>
+                <Play className="w-4 h-4 mr-2" /> Verificar em Lote ({pendingCount})
+              </Button>
+              <div className="flex items-center gap-2">
+                <span className="text-sm">Intervalo:</span>
+                <Input type="number" min="2" max="30" value={batchInterval} onChange={e => setBatchInterval(parseInt(e.target.value) || 5)} className="w-16" />
+                <span className="text-sm">seg</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Switch checked={autoAdvance} onCheckedChange={setAutoAdvance} />
+                <span className="text-sm">Auto-avançar</span>
               </div>
             </div>
 
             {/* Actions */}
             <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={generatePDF}>
+                <FileText className="w-4 h-4 mr-1" /> Gerar PDF
+              </Button>
               <Button variant="outline" size="sm" onClick={markAllFormatValidAsVerified}>
                 <CheckCheck className="w-4 h-4 mr-1" /> Marcar todos válidos
               </Button>
               <Button variant="outline" size="sm" onClick={exportValid}>
-                <Download className="w-4 h-4 mr-1" /> Exportar válidos
-              </Button>
-              <Button variant="outline" size="sm" onClick={exportInvalid}>
-                <Download className="w-4 h-4 mr-1" /> Exportar inválidos
+                <Download className="w-4 h-4 mr-1" /> Exportar TXT
               </Button>
               <Button variant="whatsapp" size="sm" onClick={addValidToContacts}>
                 <MessageCircle className="w-4 h-4 mr-1" /> Adicionar contatos
@@ -506,7 +574,7 @@ export default function NumberValidationPage() {
               </Button>
             </div>
 
-            {/* Results Table */}
+            {/* Table */}
             <div className="glass rounded-xl overflow-hidden">
               <Table>
                 <TableHeader>
@@ -515,7 +583,7 @@ export default function NumberValidationPage() {
                     <TableHead>Número</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Testar</TableHead>
-                    <TableHead className="w-24">Ação</TableHead>
+                    <TableHead className="w-20">Ação</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -547,13 +615,8 @@ export default function NumberValidationPage() {
                         )}
                       </TableCell>
                       <TableCell>
-                        {result.formatValid && result.waLink && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => window.open(result.waLink, "_blank")}
-                            className="text-whatsapp"
-                          >
+                        {result.formatValid && (
+                          <Button size="sm" variant="ghost" onClick={() => window.open(result.waLink, "_blank")} className="text-whatsapp h-7 w-7 p-0">
                             <ExternalLink className="w-3 h-3" />
                           </Button>
                         )}
@@ -561,20 +624,10 @@ export default function NumberValidationPage() {
                       <TableCell>
                         {result.formatValid && (
                           <div className="flex gap-1">
-                            <Button
-                              size="sm"
-                              variant={result.manuallyVerified === true ? "default" : "ghost"}
-                              className={result.manuallyVerified === true ? "bg-green-500 h-7 w-7 p-0" : "h-7 w-7 p-0"}
-                              onClick={() => markAsVerified(idx, true)}
-                            >
+                            <Button size="sm" variant={result.manuallyVerified === true ? "default" : "ghost"} className={`h-7 w-7 p-0 ${result.manuallyVerified === true ? "bg-green-500" : ""}`} onClick={() => markAsVerified(idx, true)}>
                               <CheckCircle className="w-3 h-3" />
                             </Button>
-                            <Button
-                              size="sm"
-                              variant={result.manuallyVerified === false ? "destructive" : "ghost"}
-                              className="h-7 w-7 p-0"
-                              onClick={() => markAsVerified(idx, false)}
-                            >
+                            <Button size="sm" variant={result.manuallyVerified === false ? "destructive" : "ghost"} className="h-7 w-7 p-0" onClick={() => markAsVerified(idx, false)}>
                               <X className="w-3 h-3" />
                             </Button>
                           </div>
@@ -584,11 +637,7 @@ export default function NumberValidationPage() {
                   ))}
                 </TableBody>
               </Table>
-              {results.length > 150 && (
-                <div className="p-3 text-center text-sm text-muted-foreground">
-                  Mostrando 150 de {results.length}
-                </div>
-              )}
+              {results.length > 150 && <div className="p-3 text-center text-sm text-muted-foreground">Mostrando 150 de {results.length}</div>}
             </div>
           </>
         )}
@@ -597,56 +646,57 @@ export default function NumberValidationPage() {
         <Dialog open={showBookmarklet} onOpenChange={setShowBookmarklet}>
           <DialogContent className="max-w-lg">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Code className="w-5 h-5" /> Bookmarklet de Verificação
-              </DialogTitle>
+              <DialogTitle className="flex items-center gap-2"><Code className="w-5 h-5" /> Bookmarklet</DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Arraste o botão abaixo para sua barra de favoritos. Quando abrir um link wa.me/, 
-                clique no favorito para marcar o número como válido ou inválido.
-              </p>
-
+              <p className="text-sm text-muted-foreground">Arraste o botão para a barra de favoritos:</p>
               <div className="flex justify-center">
-                <a
-                  href={bookmarkletCode}
-                  onClick={(e) => e.preventDefault()}
-                  className="px-6 py-3 bg-whatsapp text-white rounded-lg font-bold cursor-move hover:bg-whatsapp/90 transition-colors"
-                  draggable
-                >
+                <a href={bookmarkletCode} onClick={e => e.preventDefault()} className="px-6 py-3 bg-whatsapp text-white rounded-lg font-bold cursor-move" draggable>
                   📱 Verificar WhatsApp
                 </a>
               </div>
-
-              <p className="text-xs text-center text-muted-foreground">
-                ⬆️ Arraste para a barra de favoritos
-              </p>
-
               <div className="border-t pt-4">
-                <p className="text-sm font-medium mb-2">Ou copie o código manualmente:</p>
                 <div className="relative">
-                  <pre className="bg-muted p-3 rounded text-xs overflow-x-auto max-h-32">
-                    {bookmarkletCode}
-                  </pre>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="absolute top-2 right-2"
-                    onClick={copyBookmarklet}
-                  >
-                    <Copy className="w-3 h-3" />
-                  </Button>
+                  <pre className="bg-muted p-3 rounded text-xs overflow-x-auto max-h-24">{bookmarkletCode}</pre>
+                  <Button size="sm" variant="outline" className="absolute top-2 right-2" onClick={copyBookmarklet}><Copy className="w-3 h-3" /></Button>
                 </div>
               </div>
-
-              <div className="bg-telegram/10 p-3 rounded-lg">
-                <h4 className="font-medium text-sm mb-2">Como usar:</h4>
-                <ol className="text-xs text-muted-foreground space-y-1 list-decimal list-inside">
-                  <li>Abra um link wa.me/ do número</li>
-                  <li>Clique no bookmarklet na barra de favoritos</li>
-                  <li>Clique OK se a conversa abriu, Cancelar se deu erro</li>
-                  <li>Os resultados ficam salvos no navegador</li>
+              <div className="bg-telegram/10 p-3 rounded-lg text-xs space-y-1">
+                <p className="font-medium">Como usar:</p>
+                <ol className="list-decimal list-inside text-muted-foreground">
+                  <li>Abra um link wa.me/</li>
+                  <li>Clique no bookmarklet</li>
+                  <li>OK = válido, Cancelar = inválido</li>
+                  <li>Clique "Importar Bookmarklet" para trazer os dados</li>
                 </ol>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Import Dialog */}
+        <Dialog open={showImport} onOpenChange={setShowImport}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2"><Upload className="w-5 h-5" /> Importar do Bookmarklet</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">Encontrados {importData.length} números verificados pelo bookmarklet:</p>
+              <div className="max-h-48 overflow-y-auto space-y-1">
+                {importData.map((d, i) => (
+                  <div key={i} className="flex items-center justify-between text-sm p-2 bg-muted rounded">
+                    <span className="font-mono">{d.phone}</span>
+                    {d.valid ? <Badge className="bg-green-500">Válido</Badge> : <Badge variant="destructive">Inválido</Badge>}
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <Button variant="whatsapp" className="flex-1" onClick={applyImportedData}>
+                  <CheckCircle className="w-4 h-4 mr-2" /> Aplicar
+                </Button>
+                <Button variant="destructive" onClick={clearImportedData}>
+                  Limpar dados
+                </Button>
               </div>
             </div>
           </DialogContent>
