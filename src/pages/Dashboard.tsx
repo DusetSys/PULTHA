@@ -15,7 +15,6 @@ import {
   Bot,
   Database,
   Rocket,
-  Settings,
   Users,
   BarChart3,
   Menu,
@@ -24,7 +23,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
-import BadaroChat from "@/components/BadaroChat";
+import BadaroChatInline from "@/components/BadaroChatInline";
 
 interface SocialPlatform {
   id: string;
@@ -279,30 +278,8 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Quick actions */}
-          <div className="glass p-6 rounded-xl">
-            <h2 className="font-display font-bold text-xl text-foreground mb-4">
-              Ações Rápidas
-            </h2>
-            <div className="flex flex-wrap gap-3">
-              <Button variant="whatsapp" onClick={() => handleQuickAction("whatsapp")}>
-                <MessageCircle className="w-5 h-5 mr-2" />
-                WhatsApp
-              </Button>
-              <Button variant="telegram" onClick={() => handleQuickAction("telegram")}>
-                <Send className="w-5 h-5 mr-2" />
-                Telegram
-              </Button>
-              <Button variant="instagram" onClick={() => handleQuickAction("instagram")}>
-                <Instagram className="w-5 h-5 mr-2" />
-                Instagram
-              </Button>
-              <Button variant="facebook" onClick={() => handleQuickAction("facebook")}>
-                <Facebook className="w-5 h-5 mr-2" />
-                Facebook
-              </Button>
-            </div>
-          </div>
+          {/* BADARO AI Chat Inline */}
+          <BadaroChatInline />
         </div>
       </main>
 
@@ -314,8 +291,6 @@ export default function Dashboard() {
         />
       )}
 
-      {/* BADARO AI Chat */}
-      <BadaroChat />
     </div>
   );
 }

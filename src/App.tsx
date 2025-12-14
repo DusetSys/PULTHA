@@ -40,6 +40,7 @@ import YouTubeAccountsPage from "./pages/YouTubeAccountsPage";
 import TikTokAccountsPage from "./pages/TikTokAccountsPage";
 import ProxyManagerPage from "./pages/ProxyManagerPage";
 import AutomationMonitorPage from "./pages/AutomationMonitorPage";
+import UnifiedScrapingPage from "./pages/UnifiedScrapingPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -298,6 +299,7 @@ function AppRoutes() {
       <Route path="/platform/tiktok" element={<ProtectedRoute><TikTokAccountsPage /></ProtectedRoute>} />
       <Route path="/proxies" element={<ProtectedRoute><ProxyManagerPage /></ProtectedRoute>} />
       <Route path="/monitor" element={<ProtectedRoute><AutomationMonitorPage /></ProtectedRoute>} />
+      <Route path="/scraping-central" element={<ProtectedRoute><UnifiedScrapingPage /></ProtectedRoute>} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

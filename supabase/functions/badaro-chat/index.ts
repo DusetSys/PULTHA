@@ -87,10 +87,74 @@ serve(async (req) => {
 
     console.log("[BADARO] Processing request with mode:", mode || "chat");
 
-    // Select model based on complexity
-    let model = "google/gemini-2.5-flash"; // Fast for most tasks
+    // Image generation mode
+    if (mode === "image") {
+      console.log("[BADARO] Generating image...");
+      
+      const imageResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "google/gemini-2.5-flash-image-preview",
+          messages: [
+            { 
+              role: "user", 
+              content: messages[messages.length - 1]?.content || "Generate a beautiful image" 
+            }
+          ],
+          modalities: ["image", "text"]
+        }),
+      });
+
+      if (!imageResponse.ok) {
+        const errorText = await imageResponse.text();
+        console.error("[BADARO] Image generation error:", imageResponse.status, errorText);
+        
+        if (imageResponse.status === 429) {
+          return new Response(JSON.stringify({ 
+            error: "🚦 Muitas requisições! Aguarde alguns segundos e tente novamente." 
+          }), {
+            status: 429,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        if (imageResponse.status === 402) {
+          return new Response(JSON.stringify({ 
+            error: "💳 Créditos insuficientes. Adicione créditos ao workspace para continuar." 
+          }), {
+            status: 402,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        
+        return new Response(JSON.stringify({ 
+          error: "❌ Erro ao gerar imagem. Tente novamente." 
+        }), {
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const imageData = await imageResponse.json();
+      console.log("[BADARO] Image generated successfully");
+      
+      const generatedImage = imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+      
+      return new Response(JSON.stringify({ 
+        image: generatedImage,
+        message: imageData.choices?.[0]?.message?.content || "Imagem gerada com sucesso!"
+      }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Text chat mode (streaming)
+    let model = "google/gemini-2.5-flash";
     if (mode === "complex" || mode === "analysis") {
-      model = "google/gemini-2.5-pro"; // More powerful for complex tasks
+      model = "google/gemini-2.5-pro";
     }
 
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
