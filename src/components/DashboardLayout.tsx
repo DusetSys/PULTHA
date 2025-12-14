@@ -50,6 +50,8 @@ const platforms = [
   { id: "twitter", name: "X (Twitter)", icon: Twitter, color: "foreground", bgClass: "bg-foreground/10" },
   { id: "youtube", name: "YouTube", icon: Youtube, color: "youtube", bgClass: "bg-youtube" },
   { id: "tiktok", name: "TikTok", icon: Music2, color: "tiktok", bgClass: "bg-tiktok" },
+  { id: "google", name: "Google", icon: Globe, color: "primary", bgClass: "bg-gradient-to-r from-blue-500 via-red-500 to-yellow-500" },
+  { id: "microsoft", name: "Microsoft", icon: Shield, color: "primary", bgClass: "bg-gradient-to-r from-blue-600 to-cyan-500" },
 ];
 
 // Organized nav items - removed duplicates and grouped similar functions
@@ -58,6 +60,7 @@ const navItems = [
   { id: "monitor", name: "Monitor", icon: Activity, path: "/monitor", highlight: true },
   { id: "accounts", name: "Contas Unificadas", icon: Smartphone, path: "/accounts", highlight: true },
   { id: "accounts-config", name: "Configurar Login", icon: Settings, path: "/accounts-config", highlight: true },
+  { id: "cloud-scraping", name: "Google & Microsoft", icon: Globe, path: "/cloud-scraping", highlight: true },
   { id: "proxies", name: "Proxies", icon: Shield, path: "/proxies" },
   { id: "contacts", name: "Contatos", icon: Users, path: "/contacts" },
   { id: "validation", name: "Validação", icon: CheckCircle, path: "/validation" },
@@ -98,6 +101,8 @@ export default function DashboardLayout({ children, title, description }: Dashbo
   const handlePlatformClick = (platformId: string) => {
     if (platformId === "whatsapp") {
       navigate("/accounts");
+    } else if (platformId === "google" || platformId === "microsoft") {
+      navigate("/cloud-scraping");
     } else {
       navigate(`/platform/${platformId}`);
     }
