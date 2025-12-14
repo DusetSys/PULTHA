@@ -3,6 +3,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import DashboardLayout from "@/components/DashboardLayout";
+import ProxyHealthCharts from "@/components/ProxyHealthCharts";
+import ProxyAlertSettings from "@/components/ProxyAlertSettings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,6 +46,8 @@ import {
   CloudDownload,
   Link,
   Timer,
+  BarChart3,
+  Bell,
 } from "lucide-react";
 
 interface Proxy {
@@ -736,15 +740,21 @@ export default function ProxyManagerPage() {
 
         {/* Tabs */}
         <Tabs defaultValue="pool">
-          <TabsList>
+          <TabsList className="flex-wrap">
             <TabsTrigger value="pool" className="flex items-center gap-2">
               <Server className="w-4 h-4" /> Pool ({proxies.length})
+            </TabsTrigger>
+            <TabsTrigger value="monitoring" className="flex items-center gap-2">
+              <BarChart3 className="w-4 h-4" /> Monitoramento
+            </TabsTrigger>
+            <TabsTrigger value="alerts" className="flex items-center gap-2">
+              <Bell className="w-4 h-4" /> Alertas
             </TabsTrigger>
             <TabsTrigger value="distribution" className="flex items-center gap-2">
               <Network className="w-4 h-4" /> Distribuição
             </TabsTrigger>
             <TabsTrigger value="rotation" className="flex items-center gap-2">
-              <RotateCcw className="w-4 h-4" /> Rotação Automática
+              <RotateCcw className="w-4 h-4" /> Rotação
             </TabsTrigger>
             <TabsTrigger value="providers" className="flex items-center gap-2">
               <CloudDownload className="w-4 h-4" /> Provedores
@@ -753,6 +763,23 @@ export default function ProxyManagerPage() {
               <History className="w-4 h-4" /> Histórico
             </TabsTrigger>
           </TabsList>
+
+          {/* Monitoring Tab */}
+          <TabsContent value="monitoring" className="space-y-4 mt-4">
+            <ProxyHealthCharts proxies={proxies.map(p => ({
+              id: p.id,
+              name: p.name,
+              host: p.host,
+              port: p.port,
+              is_healthy: p.is_healthy,
+              latency_ms: p.latency_ms,
+            }))} />
+          </TabsContent>
+
+          {/* Alerts Tab */}
+          <TabsContent value="alerts" className="space-y-4 mt-4">
+            <ProxyAlertSettings />
+          </TabsContent>
 
           <TabsContent value="pool" className="space-y-4 mt-4">
             {loading ? (
