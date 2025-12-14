@@ -154,11 +154,11 @@ export default function Dashboard() {
           {/* Logo */}
           <div className="flex items-center gap-3 mb-8">
             <div className="w-12 h-12 rounded-xl bg-gradient-to-r from-whatsapp via-telegram to-facebook flex items-center justify-center">
-              <Zap className="w-6 h-6 text-foreground" />
+              <Zap className="w-7 h-7 text-foreground" />
             </div>
             <div>
-              <h1 className="text-xl font-display font-bold text-gradient-social">BADARO</h1>
-              <p className="text-xs text-muted-foreground">Marketing System</p>
+              <h1 className="text-xl font-display font-bold text-gradient-social">DUSETSYS</h1>
+              <p className="text-xs text-muted-foreground font-semibold">TECNOLOGIA</p>
             </div>
           </div>
 
@@ -228,10 +228,10 @@ export default function Dashboard() {
         <div className="max-w-6xl mx-auto">
           {/* Header */}
           <div className="mb-8">
-            <h1 className="text-3xl font-display font-bold text-foreground mb-2">
-              Bem-vindo ao <span className="text-gradient-social">BADARO</span>
+            <h1 className="text-4xl font-display font-bold text-foreground mb-2">
+              Bem-vindo ao <span className="text-gradient-social">DUSETSYS</span>
             </h1>
-            <p className="text-muted-foreground">
+            <p className="text-lg text-muted-foreground font-medium">
               Sistema completo de marketing para redes sociais
             </p>
           </div>
@@ -249,7 +249,7 @@ export default function Dashboard() {
                 <div className="w-12 h-12 rounded-lg bg-gradient-to-r from-primary/20 to-secondary/20 flex items-center justify-center mb-4">
                   {feature.icon}
                 </div>
-                <h3 className="font-display font-bold text-lg text-foreground mb-1">
+                <h3 className="font-display font-bold text-xl text-foreground mb-1">
                   {feature.name}
                 </h3>
                 <p className="text-sm text-muted-foreground">
@@ -261,27 +261,27 @@ export default function Dashboard() {
 
           {/* Stats */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-            <div className="glass p-4 rounded-xl text-center cursor-pointer hover:shadow-neon transition-all" onClick={() => navigate("/contacts")}>
-              <p className="text-3xl font-display font-bold text-whatsapp">{stats.contacts}</p>
-              <p className="text-xs text-muted-foreground uppercase">Contatos</p>
+            <div className="glass p-5 rounded-xl text-center cursor-pointer hover:shadow-neon transition-all" onClick={() => navigate("/contacts")}>
+              <p className="text-4xl font-display font-bold text-whatsapp">{stats.contacts}</p>
+              <p className="text-sm text-muted-foreground uppercase font-bold">Contatos</p>
             </div>
-            <div className="glass p-4 rounded-xl text-center cursor-pointer hover:shadow-neon transition-all" onClick={() => navigate("/campaigns")}>
-              <p className="text-3xl font-display font-bold text-telegram">{stats.campaigns}</p>
-              <p className="text-xs text-muted-foreground uppercase">Campanhas</p>
+            <div className="glass p-5 rounded-xl text-center cursor-pointer hover:shadow-neon transition-all" onClick={() => navigate("/campaigns")}>
+              <p className="text-4xl font-display font-bold text-telegram">{stats.campaigns}</p>
+              <p className="text-sm text-muted-foreground uppercase font-bold">Campanhas</p>
             </div>
-            <div className="glass p-4 rounded-xl text-center cursor-pointer hover:shadow-neon transition-all" onClick={() => navigate("/analytics")}>
-              <p className="text-3xl font-display font-bold text-facebook">{stats.messages}</p>
-              <p className="text-xs text-muted-foreground uppercase">Mensagens</p>
+            <div className="glass p-5 rounded-xl text-center cursor-pointer hover:shadow-neon transition-all" onClick={() => navigate("/analytics")}>
+              <p className="text-4xl font-display font-bold text-facebook">{stats.messages}</p>
+              <p className="text-sm text-muted-foreground uppercase font-bold">Mensagens</p>
             </div>
-            <div className="glass p-4 rounded-xl text-center cursor-pointer hover:shadow-neon transition-all" onClick={() => navigate("/leads")}>
-              <p className="text-3xl font-display font-bold text-instagram-pink">{stats.leads}</p>
-              <p className="text-xs text-muted-foreground uppercase">Leads</p>
+            <div className="glass p-5 rounded-xl text-center cursor-pointer hover:shadow-neon transition-all" onClick={() => navigate("/leads")}>
+              <p className="text-4xl font-display font-bold text-instagram-pink">{stats.leads}</p>
+              <p className="text-sm text-muted-foreground uppercase font-bold">Leads</p>
             </div>
           </div>
 
           {/* Quick actions */}
           <div className="glass p-6 rounded-xl">
-            <h2 className="font-display font-bold text-lg text-foreground mb-4">
+            <h2 className="font-display font-bold text-xl text-foreground mb-4">
               Ações Rápidas
             </h2>
             <div className="flex flex-wrap gap-3">
