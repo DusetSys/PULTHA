@@ -73,7 +73,7 @@ const features = [
 ];
 
 export default function Dashboard() {
-  const { user, userCode, isAdmin, signOut } = useAuth();
+  const { user, userCode, isAdmin, isProtectedUser, signOut } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const [activePlatform, setActivePlatform] = useState<string | null>(null);
@@ -174,6 +174,17 @@ export default function Dashboard() {
               <NotificationsPopover />
             </div>
             <p className="text-lg font-display font-bold text-primary tracking-widest">{userCode}</p>
+            
+            {/* Protected user indicator */}
+            {isProtectedUser && (
+              <div className="mt-2 flex items-center gap-2 px-2 py-1.5 rounded-md bg-purple-500/10 border border-purple-500/20">
+                <Shield className="w-3.5 h-3.5 text-purple-400" />
+                <span className="text-xs text-purple-400 font-medium">
+                  Dados protegidos
+                </span>
+              </div>
+            )}
+            
             {isAdmin && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

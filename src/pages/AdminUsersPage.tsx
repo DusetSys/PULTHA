@@ -10,7 +10,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { 
   Users, Shield, ShieldOff, Trash2, Coins, UserPlus, 
-  Search, RefreshCw, Crown, Ban, CheckCircle, History, Sparkles
+  Search, RefreshCw, Crown, Ban, CheckCircle, History, Sparkles,
+  Database, HardDrive, FileText, Bell, BarChart3
 } from "lucide-react";
 import {
   Table,
@@ -253,6 +254,30 @@ export default function AdminUsersPage() {
     },
   });
 
+  // Functional users storage stats query
+  const { data: functionalUsersStats = [], isLoading: isLoadingStats } = useQuery({
+    queryKey: ["functional-users-stats"],
+    queryFn: async () => {
+      const functionalUsers = users.filter(u => u.role === "funcional" || u.role === "admin");
+      
+      const statsPromises = functionalUsers.map(async (user) => {
+        const { data } = await supabase.rpc("get_user_storage_stats", { p_user_id: user.id });
+        return {
+          ...user,
+          storageStats: data as Record<string, { count: number; estimated_size_kb: number }> | null
+        };
+      });
+      
+      return Promise.all(statsPromises);
+    },
+    enabled: users.length > 0,
+  });
+
+  const totalStorageKb = functionalUsersStats.reduce((acc, user) => {
+    if (!user.storageStats) return acc;
+    return acc + Object.values(user.storageStats).reduce((sum, stat) => sum + (stat?.estimated_size_kb || 0), 0);
+  }, 0);
+
   return (
     <DashboardLayout title="Gerenciamento de Usuários">
       <div className="space-y-6">
@@ -277,7 +302,20 @@ export default function AdminUsersPage() {
           </div>
         </div>
 
-        <Card>
+        <Tabs defaultValue="users" className="space-y-4">
+          <TabsList>
+            <TabsTrigger value="users" className="gap-2">
+              <Users className="w-4 h-4" />
+              Todos Usuários
+            </TabsTrigger>
+            <TabsTrigger value="protected" className="gap-2">
+              <Shield className="w-4 h-4" />
+              Usuários Protegidos
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="users">
+            <Card>
           <CardHeader>
             <div className="flex items-center justify-between">
               <div>
@@ -433,6 +471,176 @@ export default function AdminUsersPage() {
             )}
           </CardContent>
         </Card>
+          </TabsContent>
+
+          <TabsContent value="protected">
+            <div className="space-y-4">
+              {/* Summary Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <Card>
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-purple-500/20">
+                        <Shield className="w-5 h-5 text-purple-500" />
+                      </div>
+                      <div>
+                        <p className="text-2xl font-bold">{functionalUsersStats.length}</p>
+                        <p className="text-xs text-muted-foreground">Usuários Protegidos</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-blue-500/20">
+                        <HardDrive className="w-5 h-5 text-blue-500" />
+                      </div>
+                      <div>
+                        <p className="text-2xl font-bold">
+                          {totalStorageKb > 1024 ? `${(totalStorageKb / 1024).toFixed(1)} MB` : `${totalStorageKb} KB`}
+                        </p>
+                        <p className="text-xs text-muted-foreground">Armazenamento Total</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-green-500/20">
+                        <Database className="w-5 h-5 text-green-500" />
+                      </div>
+                      <div>
+                        <p className="text-2xl font-bold">
+                          {functionalUsersStats.reduce((acc, u) => acc + (u.storageStats?.contacts?.count || 0), 0).toLocaleString()}
+                        </p>
+                        <p className="text-xs text-muted-foreground">Contatos Protegidos</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-orange-500/20">
+                        <BarChart3 className="w-5 h-5 text-orange-500" />
+                      </div>
+                      <div>
+                        <p className="text-2xl font-bold">
+                          {functionalUsersStats.reduce((acc, u) => acc + (u.storageStats?.campaigns?.count || 0), 0)}
+                        </p>
+                        <p className="text-xs text-muted-foreground">Campanhas Protegidas</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
+              {/* Users List with Storage Stats */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Sparkles className="w-5 h-5 text-purple-500" />
+                    Usuários com Dados Protegidos
+                  </CardTitle>
+                  <CardDescription>
+                    Dados de usuários Admin e Funcional não são deletados automaticamente
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {isLoadingStats ? (
+                    <div className="flex items-center justify-center py-8">
+                      <RefreshCw className="w-6 h-6 animate-spin text-primary" />
+                    </div>
+                  ) : functionalUsersStats.length === 0 ? (
+                    <p className="text-center text-muted-foreground py-8">
+                      Nenhum usuário protegido encontrado
+                    </p>
+                  ) : (
+                    <div className="space-y-4">
+                      {functionalUsersStats.map((user) => (
+                        <div key={user.id} className="p-4 rounded-lg border border-border bg-muted/30">
+                          <div className="flex items-center justify-between mb-4">
+                            <div className="flex items-center gap-3">
+                              <div className="p-2 rounded-lg bg-gradient-to-br from-purple-500/20 to-blue-500/20">
+                                {user.role === "admin" ? (
+                                  <Crown className="w-5 h-5 text-yellow-500" />
+                                ) : (
+                                  <Sparkles className="w-5 h-5 text-purple-500" />
+                                )}
+                              </div>
+                              <div>
+                                <p className="font-mono font-bold">{user.user_code}</p>
+                                <p className="text-xs text-muted-foreground">{user.email}</p>
+                              </div>
+                            </div>
+                            <Badge variant={user.role === "admin" ? "default" : "secondary"}>
+                              {user.role === "admin" ? "Admin" : "Funcional"}
+                            </Badge>
+                          </div>
+
+                          {user.storageStats && (
+                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                              <div className="p-3 rounded-lg bg-background/50">
+                                <div className="flex items-center gap-2 mb-1">
+                                  <Users className="w-3.5 h-3.5 text-green-500" />
+                                  <span className="text-xs text-muted-foreground">Contatos</span>
+                                </div>
+                                <p className="font-bold">{(user.storageStats.contacts?.count || 0).toLocaleString()}</p>
+                                <p className="text-xs text-muted-foreground">{user.storageStats.contacts?.estimated_size_kb || 0} KB</p>
+                              </div>
+                              <div className="p-3 rounded-lg bg-background/50">
+                                <div className="flex items-center gap-2 mb-1">
+                                  <BarChart3 className="w-3.5 h-3.5 text-blue-500" />
+                                  <span className="text-xs text-muted-foreground">Campanhas</span>
+                                </div>
+                                <p className="font-bold">{user.storageStats.campaigns?.count || 0}</p>
+                                <p className="text-xs text-muted-foreground">{user.storageStats.campaigns?.estimated_size_kb || 0} KB</p>
+                              </div>
+                              <div className="p-3 rounded-lg bg-background/50">
+                                <div className="flex items-center gap-2 mb-1">
+                                  <FileText className="w-3.5 h-3.5 text-orange-500" />
+                                  <span className="text-xs text-muted-foreground">Logs</span>
+                                </div>
+                                <p className="font-bold">{user.storageStats.campaign_logs?.count || 0}</p>
+                                <p className="text-xs text-muted-foreground">{user.storageStats.campaign_logs?.estimated_size_kb || 0} KB</p>
+                              </div>
+                              <div className="p-3 rounded-lg bg-background/50">
+                                <div className="flex items-center gap-2 mb-1">
+                                  <Database className="w-3.5 h-3.5 text-purple-500" />
+                                  <span className="text-xs text-muted-foreground">Raspagens</span>
+                                </div>
+                                <p className="font-bold">{user.storageStats.scrape_history?.count || 0}</p>
+                                <p className="text-xs text-muted-foreground">{user.storageStats.scrape_history?.estimated_size_kb || 0} KB</p>
+                              </div>
+                              <div className="p-3 rounded-lg bg-background/50">
+                                <div className="flex items-center gap-2 mb-1">
+                                  <Bell className="w-3.5 h-3.5 text-yellow-500" />
+                                  <span className="text-xs text-muted-foreground">Notificações</span>
+                                </div>
+                                <p className="font-bold">{user.storageStats.notifications?.count || 0}</p>
+                                <p className="text-xs text-muted-foreground">{user.storageStats.notifications?.estimated_size_kb || 0} KB</p>
+                              </div>
+                              <div className="p-3 rounded-lg bg-background/50">
+                                <div className="flex items-center gap-2 mb-1">
+                                  <HardDrive className="w-3.5 h-3.5 text-cyan-500" />
+                                  <span className="text-xs text-muted-foreground">Listas</span>
+                                </div>
+                                <p className="font-bold">{user.storageStats.contact_lists?.count || 0}</p>
+                                <p className="text-xs text-muted-foreground">{user.storageStats.contact_lists?.estimated_size_kb || 0} KB</p>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+        </Tabs>
 
         {/* Credit Dialog */}
         <Dialog open={showCreditDialog} onOpenChange={setShowCreditDialog}>
