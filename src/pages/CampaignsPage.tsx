@@ -44,6 +44,7 @@ interface Campaign {
   sent_count: number;
   failed_count: number;
   message_content: string | null;
+  delay_between_messages: number | null;
   created_at: string;
 }
 
@@ -70,6 +71,8 @@ export default function CampaignsPage() {
   const [loading, setLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isTemplateDialogOpen, setIsTemplateDialogOpen] = useState(false);
+  const [sendingCampaignId, setSendingCampaignId] = useState<string | null>(null);
+  const [sendProgress, setSendProgress] = useState<{ sent: number; total: number; failed: number }>({ sent: 0, total: 0, failed: 0 });
 
   // Form states
   const [campaignName, setCampaignName] = useState("");
@@ -161,6 +164,136 @@ export default function CampaignsPage() {
       setTemplateContent("");
       fetchData();
     }
+  };
+
+  const startCampaign = async (campaign: Campaign) => {
+    if (!campaign.message_content) {
+      toast({ title: "Erro", description: "Campanha sem mensagem configurada", variant: "destructive" });
+      return;
+    }
+
+    // Find the campaign's list
+    const campaignData = await supabase
+      .from("campaigns")
+      .select("list_id")
+      .eq("id", campaign.id)
+      .single();
+
+    if (!campaignData.data?.list_id) {
+      toast({ title: "Erro", description: "Selecione uma lista de contatos", variant: "destructive" });
+      return;
+    }
+
+    // Get contacts from the list
+    const { data: listMembers, error: membersError } = await supabase
+      .from("contact_list_members")
+      .select("contact_id")
+      .eq("list_id", campaignData.data.list_id);
+
+    if (membersError || !listMembers?.length) {
+      toast({ title: "Erro", description: "Nenhum contato na lista", variant: "destructive" });
+      return;
+    }
+
+    const contactIds = listMembers.map(m => m.contact_id);
+    const { data: contacts, error: contactsError } = await supabase
+      .from("contacts")
+      .select("id, name, phone, username")
+      .in("id", contactIds);
+
+    if (contactsError || !contacts?.length) {
+      toast({ title: "Erro", description: "Erro ao buscar contatos", variant: "destructive" });
+      return;
+    }
+
+    // Update campaign status
+    await supabase.from("campaigns").update({
+      status: "running",
+      started_at: new Date().toISOString(),
+      total_contacts: contacts.length,
+    }).eq("id", campaign.id);
+
+    setSendingCampaignId(campaign.id);
+    setSendProgress({ sent: 0, total: contacts.length, failed: 0 });
+
+    toast({ title: "Campanha iniciada", description: `Enviando para ${contacts.length} contatos...` });
+
+    // Send messages with delay
+    let sentCount = 0;
+    let failedCount = 0;
+    const delay = campaign.delay_between_messages || 3000;
+
+    for (const contact of contacts) {
+      // Check if campaign was paused
+      const { data: currentCampaign } = await supabase
+        .from("campaigns")
+        .select("status")
+        .eq("id", campaign.id)
+        .single();
+
+      if (currentCampaign?.status === "paused") {
+        toast({ title: "Campanha pausada", description: `Enviados: ${sentCount}, Falhas: ${failedCount}` });
+        break;
+      }
+
+      // Replace variables in message
+      const personalizedMessage = campaign.message_content
+        ?.replace(/\{nome\}/gi, contact.name || "")
+        .replace(/\{telefone\}/gi, contact.phone || "")
+        .replace(/\{username\}/gi, contact.username || "");
+
+      try {
+        const { data, error } = await supabase.functions.invoke("send-messages", {
+          body: {
+            campaignId: campaign.id,
+            contactId: contact.id,
+            platform: campaign.platform,
+            phone: contact.phone,
+            username: contact.username,
+            message: personalizedMessage,
+          },
+        });
+
+        if (error || !data?.success) {
+          failedCount++;
+          console.error("Send error:", error || data?.error);
+        } else {
+          sentCount++;
+        }
+      } catch (err) {
+        failedCount++;
+        console.error("Request error:", err);
+      }
+
+      setSendProgress({ sent: sentCount, total: contacts.length, failed: failedCount });
+
+      // Delay between messages
+      if (contacts.indexOf(contact) < contacts.length - 1) {
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+    }
+
+    // Update campaign as completed
+    const finalStatus = failedCount === contacts.length ? "failed" : "completed";
+    await supabase.from("campaigns").update({
+      status: finalStatus,
+      completed_at: new Date().toISOString(),
+      sent_count: sentCount,
+      failed_count: failedCount,
+    }).eq("id", campaign.id);
+
+    setSendingCampaignId(null);
+    toast({
+      title: finalStatus === "completed" ? "Campanha concluída!" : "Campanha finalizada com erros",
+      description: `Enviados: ${sentCount}, Falhas: ${failedCount}`,
+    });
+    fetchData();
+  };
+
+  const pauseCampaign = async (id: string) => {
+    await supabase.from("campaigns").update({ status: "paused" }).eq("id", id);
+    toast({ title: "Campanha pausada" });
+    fetchData();
   };
 
   const updateCampaignStatus = async (id: string, status: string) => {
@@ -448,33 +581,50 @@ export default function CampaignsPage() {
                           </span>
                         )}
                       </div>
+                      {sendingCampaignId === campaign.id && (
+                        <div className="mt-2">
+                          <div className="flex items-center gap-2 text-sm">
+                            <div className="flex-1 bg-muted rounded-full h-2 overflow-hidden">
+                              <div 
+                                className="h-full bg-whatsapp transition-all duration-300"
+                                style={{ width: `${sendProgress.total ? (sendProgress.sent / sendProgress.total) * 100 : 0}%` }}
+                              />
+                            </div>
+                            <span className="text-xs text-muted-foreground">
+                              {sendProgress.sent}/{sendProgress.total}
+                            </span>
+                          </div>
+                        </div>
+                      )}
                     </div>
                     <div className="flex gap-2">
-                      {campaign.status === "draft" || campaign.status === "scheduled" ? (
+                      {(campaign.status === "draft" || campaign.status === "scheduled" || campaign.status === "paused") && !sendingCampaignId ? (
                         <Button
                           size="sm"
                           variant="whatsapp"
-                          onClick={() => updateCampaignStatus(campaign.id, "running")}
+                          onClick={() => startCampaign(campaign)}
                         >
-                          <Play className="w-4 h-4" />
+                          <Play className="w-4 h-4 mr-1" /> Iniciar
                         </Button>
-                      ) : campaign.status === "running" ? (
+                      ) : sendingCampaignId === campaign.id ? (
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => updateCampaignStatus(campaign.id, "paused")}
+                          onClick={() => pauseCampaign(campaign.id)}
                         >
-                          <Pause className="w-4 h-4" />
+                          <Pause className="w-4 h-4 mr-1" /> Pausar
                         </Button>
                       ) : null}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => deleteCampaign(campaign.id)}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
+                      {!sendingCampaignId && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() => deleteCampaign(campaign.id)}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </div>
