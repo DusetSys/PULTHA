@@ -109,12 +109,38 @@ async function checkAndUpdateLimits(supabase: any, campaignId: string): Promise<
   return { allowed: true };
 }
 
+async function createNotification(
+  supabase: any,
+  userId: string,
+  type: string,
+  title: string,
+  message: string,
+  data: Record<string, unknown> = {}
+): Promise<void> {
+  const { error } = await supabase.from("notifications").insert({
+    user_id: userId,
+    type,
+    title,
+    message,
+    data,
+  });
+
+  if (error) {
+    console.error("Error creating notification:", error);
+  } else {
+    console.log(`Notification created for user ${userId}: ${title}`);
+  }
+}
+
 async function scheduleRetry(
   supabase: any,
   campaignId: string,
   contactId: string,
   errorMessage: string,
-  maxRetries: number
+  maxRetries: number,
+  userId: string,
+  contactName: string,
+  campaignName: string
 ): Promise<void> {
   // Check if there's already a retry entry
   const { data: existing } = await supabase
@@ -134,6 +160,22 @@ async function scheduleRetry(
         .update({ status: "failed", last_error: errorMessage })
         .eq("id", existing.id);
     }
+
+    // Create notification for definitive failure
+    await createNotification(
+      supabase,
+      userId,
+      "error",
+      "Falha definitiva no envio",
+      `Mensagem para ${contactName || "contato"} na campanha "${campaignName}" falhou após ${maxRetries} tentativas. Erro: ${errorMessage}`,
+      {
+        campaign_id: campaignId,
+        contact_id: contactId,
+        error: errorMessage,
+        retry_count: retryCount,
+      }
+    );
+
     return;
   }
 
@@ -379,12 +421,21 @@ serve(async (req: Request) => {
       );
     }
 
-    // Get campaign settings for retry config
+    // Get campaign settings for retry config and user info
     const { data: campaignSettings } = await supabase
       .from("campaigns")
-      .select("retry_failed, max_retries")
+      .select("retry_failed, max_retries, name, user_id")
       .eq("id", campaignId)
       .single();
+
+    // Get contact info for notification
+    const { data: contactInfo } = await supabase
+      .from("contacts")
+      .select("name, phone, username")
+      .eq("id", contactId)
+      .single();
+
+    const contactName = contactInfo?.name || contactInfo?.phone || contactInfo?.username || "Contato";
 
     const configs = await getConfigs(supabase);
     let result: { success: boolean; error?: string };
@@ -438,7 +489,10 @@ serve(async (req: Request) => {
         campaignId,
         contactId,
         result.error || "Unknown error",
-        campaignSettings.max_retries || 3
+        campaignSettings.max_retries || 3,
+        campaignSettings.user_id,
+        contactName,
+        campaignSettings.name || "Campanha"
       );
     }
 

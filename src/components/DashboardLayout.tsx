@@ -26,6 +26,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
+import NotificationsPopover from "@/components/NotificationsPopover";
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -121,7 +122,10 @@ export default function DashboardLayout({ children, title, description }: Dashbo
 
           {/* User info */}
           <div className="mb-6 p-4 rounded-lg bg-muted/50">
-            <p className="text-xs text-muted-foreground mb-1">SEU ID</p>
+            <div className="flex items-center justify-between mb-1">
+              <p className="text-xs text-muted-foreground">SEU ID</p>
+              <NotificationsPopover />
+            </div>
             <p className="text-lg font-display font-bold text-primary tracking-widest">{userCode}</p>
             {isAdmin && (
               <span className="inline-block mt-2 px-2 py-1 text-xs font-bold bg-gradient-to-r from-whatsapp to-telegram rounded text-foreground">
