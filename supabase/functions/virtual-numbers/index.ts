@@ -44,50 +44,50 @@ serve(async (req) => {
     const { action, provider = 'fivesim', country, operator, product, orderId, limit = 50 } = await req.json();
     console.log(`Virtual Numbers - Provider: ${provider}, Action: ${action}`, { country, operator, product, orderId });
 
+    // Handle global actions first (before provider-specific routing)
+    if (action === 'get_providers') {
+      return new Response(JSON.stringify({
+        providers: [
+          { id: 'fivesim', name: '5SIM', configured: !!Deno.env.get('FIVESIM_API_KEY') },
+          { id: 'smsactivate', name: 'SMS-Activate', configured: !!Deno.env.get('SMSACTIVATE_API_KEY') },
+          { id: 'smsman', name: 'SMS-Man', configured: !!Deno.env.get('SMSMAN_API_KEY') },
+        ]
+      }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (action === 'get_history' && userId) {
+      const { data: orders, error } = await supabase
+        .from('virtual_number_orders')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(limit);
+      
+      if (error) throw error;
+      return new Response(JSON.stringify({ orders: orders || [] }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     // Get provider API key
     const apiKeyEnvName = `${provider.toUpperCase()}_API_KEY`;
     const apiKey = Deno.env.get(apiKeyEnvName);
     
-    if (!apiKey && action !== 'get_providers' && action !== 'get_history') {
+    if (!apiKey) {
       throw new Error(`${provider.toUpperCase()} API Key não configurada`);
     }
-
-    let response;
-    let data;
 
     // Route to appropriate provider handler
     switch (provider) {
       case 'fivesim':
-        return await handleFiveSim(action, apiKey!, { country, operator, product, orderId }, supabase, userId);
+        return await handleFiveSim(action, apiKey, { country, operator, product, orderId }, supabase, userId);
       case 'smsactivate':
-        return await handleSmsActivate(action, apiKey!, { country, product, orderId }, supabase, userId);
+        return await handleSmsActivate(action, apiKey, { country, product, orderId }, supabase, userId);
       case 'smsman':
-        return await handleSmsMan(action, apiKey!, { country, product, orderId }, supabase, userId);
+        return await handleSmsMan(action, apiKey, { country, product, orderId }, supabase, userId);
       default:
-        if (action === 'get_providers') {
-          return new Response(JSON.stringify({
-            providers: [
-              { id: 'fivesim', name: '5SIM', configured: !!Deno.env.get('FIVESIM_API_KEY') },
-              { id: 'smsactivate', name: 'SMS-Activate', configured: !!Deno.env.get('SMSACTIVATE_API_KEY') },
-              { id: 'smsman', name: 'SMS-Man', configured: !!Deno.env.get('SMSMAN_API_KEY') },
-            ]
-          }), {
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
-        }
-        if (action === 'get_history' && userId) {
-          const { data: orders, error } = await supabase
-            .from('virtual_number_orders')
-            .select('*')
-            .eq('user_id', userId)
-            .order('created_at', { ascending: false })
-            .limit(limit);
-          
-          if (error) throw error;
-          return new Response(JSON.stringify({ orders: orders || [] }), {
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
-        }
         throw new Error(`Provedor desconhecido: ${provider}`);
     }
 
@@ -122,8 +122,14 @@ async function handleFiveSim(
   switch (action) {
     case 'get_balance':
       response = await fetch(`${baseUrl}/user/profile`, { headers });
-      data = await response.json();
-      return jsonResponse({ balance: data.balance, currency: 'RUB', rating: data.rating });
+      const text = await response.text();
+      console.log('5SIM get_balance response:', text);
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error(`5SIM API error: ${text}`);
+      }
+      return jsonResponse({ balance: data.balance || 0, currency: 'RUB', rating: data.rating });
 
     case 'get_countries':
       response = await fetch(`${baseUrl}/guest/countries`, { headers });
@@ -348,8 +354,14 @@ async function handleSmsMan(
   switch (action) {
     case 'get_balance':
       const balanceResp = await fetch(`${baseUrl}?token=${apiKey}&action=getBalance`);
-      const balanceData = await balanceResp.json();
-      return jsonResponse({ balance: parseFloat(balanceData.balance || 0), currency: 'RUB' });
+      const balanceText = await balanceResp.text();
+      console.log('SMS-Man get_balance response:', balanceText);
+      try {
+        const balanceData = JSON.parse(balanceText);
+        return jsonResponse({ balance: parseFloat(balanceData.balance || 0), currency: 'RUB' });
+      } catch {
+        throw new Error(`SMS-Man API error: ${balanceText}`);
+      }
 
     case 'get_countries':
       const countriesResp = await fetch(`${baseUrl}?token=${apiKey}&action=getCountries`);
