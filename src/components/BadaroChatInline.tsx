@@ -23,6 +23,7 @@ import { supabase } from "@/integrations/supabase/client";
 import badaroBear from "@/assets/badaro-bear.png";
 import BadaroChatProPlus from "./BadaroChatProPlus";
 import AudioLibrary from "./AudioLibrary";
+import AudioWaveformPlayer from "./AudioWaveformPlayer";
 import { Library, Save } from "lucide-react";
 
 interface Message {
@@ -52,16 +53,22 @@ const CATEGORIES = [
 ];
 
 const VOICES = [
+  // English voices
   { id: "nPczCjzI2devNBz1zQrb", name: "Brian", gender: "Masculina", lang: "EN" },
   { id: "EXAVITQu4vr4xnSDxMaL", name: "Sarah", gender: "Feminina", lang: "EN" },
   { id: "JBFqnCBsd6RMkjVDRZzb", name: "George", gender: "Masculina", lang: "EN" },
   { id: "XrExE9yKIg1WjnnlVkGX", name: "Matilda", gender: "Feminina", lang: "EN" },
   { id: "pFZP5JQG7iQjIQuC4Bku", name: "Lily", gender: "Feminina", lang: "EN" },
   { id: "onwK4e9ZLuTAKqWW03F9", name: "Daniel", gender: "Masculina", lang: "EN" },
-  { id: "cgSgspJ2msm6clMCkdW9", name: "Jessica", gender: "Feminina", lang: "EN" },
-  { id: "cjVigY5qzO86Huf0OWal", name: "Eric", gender: "Masculina", lang: "EN" },
-  { id: "iP95p4xoKVk53GoZ742B", name: "Chris", gender: "Masculina", lang: "EN" },
-  { id: "FGY2WhTYpPnrIDTdsKH5", name: "Laura", gender: "Feminina", lang: "EN" },
+  // Portuguese voices
+  { id: "pqHfZKP75CvOlQylNhV4", name: "Bill (PT)", gender: "Masculina", lang: "PT" },
+  { id: "TX3LPaxmHKxFdv7VOQHJ", name: "Liam (PT)", gender: "Masculina", lang: "PT" },
+  // Spanish voices
+  { id: "Xb7hH8MSUJpSbSDYk0k2", name: "Alice (ES)", gender: "Feminina", lang: "ES" },
+  { id: "bIHbv24MWmeRgasZH58o", name: "Will (ES)", gender: "Masculina", lang: "ES" },
+  // French voices
+  { id: "N2lVS1w4EtoT3dr4eOWO", name: "Callum (FR)", gender: "Masculina", lang: "FR" },
+  { id: "SAz9YHcvj6GT2YYXdXww", name: "River (FR)", gender: "Feminina", lang: "FR" },
 ];
 
 const STT_LANGUAGES = [
@@ -892,30 +899,20 @@ export default function BadaroChatInline() {
                       </div>
                     )}
 
-                    {/* Audio Player for generated audio */}
+                    {/* Audio Player with Waveform Visualizer */}
                     {msg.image && msg.image.startsWith('data:audio') && (
                       <div className="mt-3 space-y-2">
-                        <div className="flex items-center gap-2 p-3 bg-background/50 rounded-lg border border-border">
-                          <Music className="w-5 h-5 text-purple-500" />
-                          <audio controls className="flex-1 h-8">
-                            <source src={msg.image} type="audio/mpeg" />
-                          </audio>
-                        </div>
-                        <div className="flex gap-2 flex-wrap">
-                          <Button 
-                            size="sm" 
-                            variant="outline" 
-                            onClick={() => {
-                              const link = document.createElement('a');
-                              link.href = msg.image!;
-                              link.download = `badaro-audio-${Date.now()}.mp3`;
-                              link.click();
-                            }}
-                            className="text-xs"
-                          >
-                            <Download className="w-3 h-3 mr-1" />
-                            Baixar
-                          </Button>
+                        <AudioWaveformPlayer
+                          audioSrc={msg.image}
+                          title={msg.content.split('"')[1] || "Áudio gerado"}
+                          onDownload={() => {
+                            const link = document.createElement('a');
+                            link.href = msg.image!;
+                            link.download = `badaro-audio-${Date.now()}.mp3`;
+                            link.click();
+                          }}
+                        />
+                        <div className="flex gap-2 flex-wrap mt-2">
                           <Button 
                             size="sm" 
                             variant="outline" 
