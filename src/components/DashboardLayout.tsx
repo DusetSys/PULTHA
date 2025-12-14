@@ -131,11 +131,11 @@ export default function DashboardLayout({ children, title, description }: Dashbo
           {/* Logo */}
           <div className="flex items-center gap-3 mb-8">
             <div className="w-12 h-12 rounded-xl bg-gradient-to-r from-whatsapp via-telegram to-facebook flex items-center justify-center">
-              <Zap className="w-6 h-6 text-foreground" />
+              <Zap className="w-7 h-7 text-foreground" />
             </div>
             <div>
-              <h1 className="text-xl font-display font-bold text-gradient-social">BADARO</h1>
-              <p className="text-xs text-muted-foreground">Marketing System</p>
+              <h1 className="text-xl font-display font-bold text-gradient-social">DUSETSYS</h1>
+              <p className="text-xs text-muted-foreground font-semibold">TECNOLOGIA</p>
             </div>
           </div>
 
@@ -176,7 +176,7 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                     }`}
                   >
                     <Icon className="w-5 h-5" />
-                    <span className="font-medium">{item.name}</span>
+                    <span className="font-bold text-base">{item.name}</span>
                     {isHighlighted && !isActive && (
                       <span className="ml-auto px-1.5 py-0.5 text-[10px] bg-telegram text-white rounded font-bold">NEW</span>
                     )}
@@ -296,10 +296,10 @@ export default function DashboardLayout({ children, title, description }: Dashbo
         <div className="max-w-6xl mx-auto">
           {/* Header */}
           <div className="mb-8">
-            <h1 className="text-3xl font-display font-bold text-foreground mb-2">
+            <h1 className="text-4xl font-display font-bold text-foreground mb-2">
               {title}
             </h1>
-            {description && <p className="text-muted-foreground">{description}</p>}
+            {description && <p className="text-lg text-muted-foreground font-medium">{description}</p>}
           </div>
 
           {children}

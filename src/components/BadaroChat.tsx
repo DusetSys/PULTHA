@@ -152,8 +152,8 @@ export default function BadaroChat() {
             <Bot className="w-5 h-5 text-foreground" />
           </div>
           <div>
-            <h3 className="font-display font-bold text-foreground">BADARO IA</h3>
-            <p className="text-xs text-muted-foreground">Assistente de Marketing</p>
+            <h3 className="font-display font-bold text-lg text-foreground">BADARO IA</h3>
+            <p className="text-sm text-muted-foreground font-semibold">Assistente de Marketing</p>
           </div>
         </div>
         <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)}>
@@ -169,10 +169,10 @@ export default function BadaroChat() {
               <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-r from-primary/20 to-secondary/20 flex items-center justify-center">
                 <Sparkles className="w-8 h-8 text-primary animate-pulse" />
               </div>
-              <h4 className="font-display font-bold text-lg text-foreground mb-2">
-                Olá! Sou o BADARO
+              <h4 className="font-display font-bold text-xl text-foreground mb-2">
+                Olá! Sou o BADARO IA
               </h4>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-base text-muted-foreground font-medium">
                 Seu assistente de marketing para redes sociais. Como posso ajudar?
               </p>
             </div>
