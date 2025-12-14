@@ -3,6 +3,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import DashboardLayout from "@/components/DashboardLayout";
+import WhatsAppUsageCharts from "@/components/WhatsAppUsageCharts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,6 +40,7 @@ import {
   Shield,
   Timer,
   TrendingUp,
+  BarChart3,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
@@ -245,6 +247,14 @@ export default function WhatsAppSettingsPage() {
               </p>
             </CardContent>
           </Card>
+        </div>
+
+        {/* Usage Charts Section */}
+        <div>
+          <h3 className="font-display font-bold text-lg mb-4 flex items-center gap-2">
+            <BarChart3 className="w-5 h-5" /> Histórico de Uso
+          </h3>
+          <WhatsAppUsageCharts sessions={sessions} />
         </div>
 
         {/* Sessions List */}
