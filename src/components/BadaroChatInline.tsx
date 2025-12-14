@@ -91,6 +91,7 @@ export default function BadaroChatInline() {
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [aiVersion, setAiVersion] = useState<"pro" | "proplus">("pro");
+  const [currentProvider, setCurrentProvider] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
@@ -261,6 +262,12 @@ export default function BadaroChatInline() {
       throw new Error(errorData.error || "Falha ao conectar com BADARO");
     }
 
+    // Get provider from response header
+    const provider = resp.headers.get("X-AI-Provider");
+    if (provider) {
+      setCurrentProvider(provider);
+    }
+
     const reader = resp.body.getReader();
     const decoder = new TextDecoder();
     let textBuffer = "";
@@ -405,6 +412,21 @@ export default function BadaroChatInline() {
               <span className="text-xs px-2 py-0.5 bg-gradient-to-r from-whatsapp to-telegram rounded-full text-white font-bold">
                 PRO
               </span>
+              {currentProvider && (
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                  currentProvider === 'openai' ? 'bg-green-500/20 text-green-500' :
+                  currentProvider === 'anthropic' ? 'bg-orange-500/20 text-orange-500' :
+                  currentProvider === 'gemini' ? 'bg-blue-500/20 text-blue-500' :
+                  currentProvider === 'perplexity' ? 'bg-cyan-500/20 text-cyan-500' :
+                  'bg-primary/20 text-primary'
+                }`}>
+                  {currentProvider === 'openai' ? '🧠 GPT' :
+                   currentProvider === 'anthropic' ? '🔮 Claude' :
+                   currentProvider === 'gemini' ? '💎 Gemini' :
+                   currentProvider === 'perplexity' ? '🔍 Perplexity' :
+                   '✨ Lovable'}
+                </span>
+              )}
             </h3>
             <p className="text-xs text-muted-foreground font-semibold">
               Seu assistente de marketing com IA
