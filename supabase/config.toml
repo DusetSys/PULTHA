@@ -78,3 +78,6 @@ verify_jwt = false
 [functions.myhub-credentials]
 verify_jwt = true
 
+[functions.elevenlabs-tts]
+verify_jwt = false
+
