@@ -3,7 +3,6 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -19,8 +18,9 @@ import {
   Check,
   Wallet,
   Globe,
-  Clock,
-  Copy
+  Copy,
+  History,
+  Server
 } from "lucide-react";
 
 interface Country {
@@ -38,13 +38,35 @@ interface Product {
 interface Order {
   id: number;
   phone: string;
-  operator: string;
+  operator?: string;
   product: string;
-  price: number;
+  price?: number;
   status: string;
-  expires: string;
+  expires?: string;
   sms: Array<{ code: string; text: string; created_at: string }>;
+  country?: string;
+}
+
+interface HistoryOrder {
+  id: string;
+  provider: string;
+  order_id: string;
+  phone_number: string;
   country: string;
+  service: string;
+  status: string;
+  sms_code: string | null;
+  sms_text: string | null;
+  price: number;
+  currency: string;
+  created_at: string;
+  completed_at: string | null;
+}
+
+interface Provider {
+  id: string;
+  name: string;
+  configured: boolean;
 }
 
 const POPULAR_SERVICES = [
@@ -62,6 +84,7 @@ export default function VirtualNumbersPage() {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
+  const [balanceCurrency, setBalanceCurrency] = useState('RUB');
   const [countries, setCountries] = useState<Record<string, Country>>({});
   const [products, setProducts] = useState<Record<string, Product>>({});
   const [selectedCountry, setSelectedCountry] = useState('');
@@ -69,18 +92,30 @@ export default function VirtualNumbersPage() {
   const [activeOrders, setActiveOrders] = useState<Order[]>([]);
   const [searchCountry, setSearchCountry] = useState('');
   const [checkingOrders, setCheckingOrders] = useState<Set<number>>(new Set());
+  
+  // Multi-provider state
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [selectedProvider, setSelectedProvider] = useState('fivesim');
+  const [history, setHistory] = useState<HistoryOrder[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
 
   useEffect(() => {
-    loadBalance();
-    loadCountries();
-    loadOrders();
+    loadProviders();
   }, []);
+
+  useEffect(() => {
+    if (selectedProvider) {
+      loadBalance();
+      loadCountries();
+      loadOrders();
+    }
+  }, [selectedProvider]);
 
   useEffect(() => {
     if (selectedCountry) {
       loadProducts(selectedCountry);
     }
-  }, [selectedCountry]);
+  }, [selectedCountry, selectedProvider]);
 
   // Auto-refresh orders every 10 seconds
   useEffect(() => {
@@ -96,26 +131,46 @@ export default function VirtualNumbersPage() {
     return () => clearInterval(interval);
   }, [activeOrders]);
 
+  const loadProviders = async () => {
+    try {
+      const { data, error } = await supabase.functions.invoke('virtual-numbers', {
+        body: { action: 'get_providers' }
+      });
+      if (error) throw error;
+      setProviders(data.providers || []);
+      
+      // Auto-select first configured provider
+      const configuredProvider = data.providers?.find((p: Provider) => p.configured);
+      if (configuredProvider) {
+        setSelectedProvider(configuredProvider.id);
+      }
+    } catch (error) {
+      console.error('Error loading providers:', error);
+    }
+  };
+
   const loadBalance = async () => {
     try {
-      const { data, error } = await supabase.functions.invoke('fivesim-numbers', {
-        body: { action: 'get_balance' }
+      const { data, error } = await supabase.functions.invoke('virtual-numbers', {
+        body: { action: 'get_balance', provider: selectedProvider }
       });
       if (error) throw error;
       setBalance(data.balance);
+      setBalanceCurrency(data.currency || 'RUB');
     } catch (error) {
       console.error('Error loading balance:', error);
+      setBalance(null);
     }
   };
 
   const loadCountries = async () => {
     setIsLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke('fivesim-numbers', {
-        body: { action: 'get_countries' }
+      const { data, error } = await supabase.functions.invoke('virtual-numbers', {
+        body: { action: 'get_countries', provider: selectedProvider }
       });
       if (error) throw error;
-      setCountries(data);
+      setCountries(data || {});
     } catch (error) {
       toast({
         title: "Erro",
@@ -130,11 +185,11 @@ export default function VirtualNumbersPage() {
   const loadProducts = async (country: string) => {
     setIsLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke('fivesim-numbers', {
-        body: { action: 'get_products', country }
+      const { data, error } = await supabase.functions.invoke('virtual-numbers', {
+        body: { action: 'get_products', provider: selectedProvider, country }
       });
       if (error) throw error;
-      setProducts(data);
+      setProducts(data || {});
     } catch (error) {
       toast({
         title: "Erro",
@@ -148,8 +203,8 @@ export default function VirtualNumbersPage() {
 
   const loadOrders = async () => {
     try {
-      const { data, error } = await supabase.functions.invoke('fivesim-numbers', {
-        body: { action: 'get_orders' }
+      const { data, error } = await supabase.functions.invoke('virtual-numbers', {
+        body: { action: 'get_orders', provider: selectedProvider }
       });
       if (error) throw error;
       if (data.Data) {
@@ -159,6 +214,25 @@ export default function VirtualNumbersPage() {
       }
     } catch (error) {
       console.error('Error loading orders:', error);
+    }
+  };
+
+  const loadHistory = async () => {
+    setLoadingHistory(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('virtual-numbers', {
+        body: { action: 'get_history', limit: 100 }
+      });
+      if (error) throw error;
+      setHistory(data.orders || []);
+    } catch (error) {
+      toast({
+        title: "Erro",
+        description: "Falha ao carregar histórico",
+        variant: "destructive"
+      });
+    } finally {
+      setLoadingHistory(false);
     }
   };
 
@@ -174,16 +248,17 @@ export default function VirtualNumbersPage() {
 
     setIsLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke('fivesim-numbers', {
+      const { data, error } = await supabase.functions.invoke('virtual-numbers', {
         body: { 
           action: 'buy_number', 
+          provider: selectedProvider,
           country: selectedCountry,
           product: selectedProduct
         }
       });
       if (error) throw error;
       
-      setActiveOrders(prev => [data, ...prev]);
+      setActiveOrders(prev => [{ ...data, sms: [] }, ...prev]);
       loadBalance();
       
       toast({
@@ -204,8 +279,8 @@ export default function VirtualNumbersPage() {
   const checkSMS = async (orderId: number) => {
     setCheckingOrders(prev => new Set(prev).add(orderId));
     try {
-      const { data, error } = await supabase.functions.invoke('fivesim-numbers', {
-        body: { action: 'check_sms', orderId }
+      const { data, error } = await supabase.functions.invoke('virtual-numbers', {
+        body: { action: 'check_sms', provider: selectedProvider, orderId }
       });
       if (error) throw error;
       
@@ -232,8 +307,8 @@ export default function VirtualNumbersPage() {
 
   const cancelOrder = async (orderId: number) => {
     try {
-      const { error } = await supabase.functions.invoke('fivesim-numbers', {
-        body: { action: 'cancel_order', orderId }
+      const { error } = await supabase.functions.invoke('virtual-numbers', {
+        body: { action: 'cancel_order', provider: selectedProvider, orderId }
       });
       if (error) throw error;
       
@@ -255,8 +330,8 @@ export default function VirtualNumbersPage() {
 
   const finishOrder = async (orderId: number) => {
     try {
-      const { error } = await supabase.functions.invoke('fivesim-numbers', {
-        body: { action: 'finish_order', orderId }
+      const { error } = await supabase.functions.invoke('virtual-numbers', {
+        body: { action: 'finish_order', provider: selectedProvider, orderId }
       });
       if (error) throw error;
       
@@ -281,7 +356,7 @@ export default function VirtualNumbersPage() {
   };
 
   const filteredCountries = Object.entries(countries).filter(([key, country]) =>
-    country.name?.toLowerCase().includes(searchCountry.toLowerCase()) ||
+    country?.name?.toLowerCase().includes(searchCountry.toLowerCase()) ||
     key.toLowerCase().includes(searchCountry.toLowerCase())
   );
 
@@ -300,21 +375,59 @@ export default function VirtualNumbersPage() {
     }
   };
 
+  const getProviderBadge = (provider: string) => {
+    const colors: Record<string, string> = {
+      fivesim: 'bg-blue-500/20 text-blue-400',
+      smsactivate: 'bg-green-500/20 text-green-400',
+      smsman: 'bg-purple-500/20 text-purple-400',
+    };
+    const names: Record<string, string> = {
+      fivesim: '5SIM',
+      smsactivate: 'SMS-Activate',
+      smsman: 'SMS-Man',
+    };
+    return <Badge variant="outline" className={colors[provider] || ''}>{names[provider] || provider}</Badge>;
+  };
+
+  const getCurrencySymbol = (currency: string) => {
+    const symbols: Record<string, string> = { RUB: '₽', USD: '$', EUR: '€' };
+    return symbols[currency] || currency;
+  };
+
   return (
     <DashboardLayout title="Números Virtuais" description="Compre números temporários para verificação SMS">
       <div className="space-y-6">
-        <div className="flex items-center justify-end gap-4">
-          <Card className="px-4 py-2">
-            <div className="flex items-center gap-2">
-              <Wallet className="h-4 w-4 text-green-500" />
-              <span className="font-bold">
-              {balance !== null ? `₽${balance.toFixed(2)}` : '...'}
-            </span>
+        {/* Provider Selection & Balance */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Server className="h-5 w-5 text-muted-foreground" />
+            <Select value={selectedProvider} onValueChange={setSelectedProvider}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Provedor" />
+              </SelectTrigger>
+              <SelectContent>
+                {providers.map(p => (
+                  <SelectItem key={p.id} value={p.id} disabled={!p.configured}>
+                    {p.name} {!p.configured && '(não configurado)'}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-        </Card>
-        <Button variant="outline" onClick={loadBalance}>
-          <RefreshCw className="h-4 w-4" />
-        </Button>
+
+          <div className="flex items-center gap-4">
+            <Card className="px-4 py-2">
+              <div className="flex items-center gap-2">
+                <Wallet className="h-4 w-4 text-green-500" />
+                <span className="font-bold">
+                  {balance !== null ? `${getCurrencySymbol(balanceCurrency)}${balance.toFixed(2)}` : '...'}
+                </span>
+              </div>
+            </Card>
+            <Button variant="outline" size="icon" onClick={loadBalance}>
+              <RefreshCw className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
 
         <Tabs defaultValue="buy" className="space-y-4">
@@ -326,6 +439,10 @@ export default function VirtualNumbersPage() {
             <TabsTrigger value="orders">
               <MessageSquare className="h-4 w-4 mr-2" />
               Meus Pedidos ({activeOrders.length})
+            </TabsTrigger>
+            <TabsTrigger value="history" onClick={loadHistory}>
+              <History className="h-4 w-4 mr-2" />
+              Histórico
             </TabsTrigger>
           </TabsList>
 
@@ -355,7 +472,7 @@ export default function VirtualNumbersPage() {
                     <SelectContent className="max-h-[300px]">
                       {filteredCountries.slice(0, 50).map(([key, country]) => (
                         <SelectItem key={key} value={key}>
-                          {country.name || key} {country.prefix && `(+${country.prefix})`}
+                          {country?.name || key} {country?.prefix && `(+${country.prefix})`}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -391,7 +508,7 @@ export default function VirtualNumbersPage() {
                           <span className="text-xs mt-1">{service.name}</span>
                           {product && (
                             <span className="text-xs text-muted-foreground">
-                              ₽{product.price?.toFixed(2) || '?'}
+                              {getCurrencySymbol(balanceCurrency)}{product.price?.toFixed(2) || '?'}
                             </span>
                           )}
                         </Button>
@@ -420,7 +537,7 @@ export default function VirtualNumbersPage() {
                         .sort((a, b) => a[0].localeCompare(b[0]))
                         .map(([key, product]) => (
                           <SelectItem key={key} value={key}>
-                            {key} - ₽{product.price?.toFixed(2)} ({product.count} disponíveis)
+                            {key} - {getCurrencySymbol(balanceCurrency)}{product.price?.toFixed(2)} ({product.count} disponíveis)
                           </SelectItem>
                         ))}
                     </SelectContent>
@@ -440,7 +557,7 @@ export default function VirtualNumbersPage() {
                           {countries[selectedCountry]?.name || selectedCountry} - {selectedProduct}
                           {products[selectedProduct] && (
                             <span className="ml-2 text-green-500">
-                              ₽{products[selectedProduct].price?.toFixed(2)}
+                              {getCurrencySymbol(balanceCurrency)}{products[selectedProduct].price?.toFixed(2)}
                             </span>
                           )}
                         </>
@@ -491,7 +608,6 @@ export default function VirtualNumbersPage() {
                         <TableHead>Serviço</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead>SMS</TableHead>
-                        <TableHead>Expira</TableHead>
                         <TableHead className="text-right">Ações</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -501,9 +617,9 @@ export default function VirtualNumbersPage() {
                           <TableCell>
                             <div className="flex items-center gap-2">
                               <span className="font-mono">{order.phone}</span>
-                              <Button
-                                variant="ghost"
-                                size="icon"
+                              <Button 
+                                variant="ghost" 
+                                size="icon" 
                                 className="h-6 w-6"
                                 onClick={() => copyToClipboard(order.phone)}
                               >
@@ -514,14 +630,14 @@ export default function VirtualNumbersPage() {
                           <TableCell>{order.product}</TableCell>
                           <TableCell>{getStatusBadge(order.status)}</TableCell>
                           <TableCell>
-                            {order.sms && order.sms.length > 0 ? (
+                            {order.sms?.length > 0 ? (
                               <div className="flex items-center gap-2">
-                                <Badge className="bg-green-500">
+                                <span className="font-mono text-green-500 font-bold">
                                   {order.sms[order.sms.length - 1].code}
-                                </Badge>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
+                                </span>
+                                <Button 
+                                  variant="ghost" 
+                                  size="icon" 
                                   className="h-6 w-6"
                                   onClick={() => copyToClipboard(order.sms[order.sms.length - 1].code)}
                                 >
@@ -532,16 +648,10 @@ export default function VirtualNumbersPage() {
                               <span className="text-muted-foreground">-</span>
                             )}
                           </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                              <Clock className="h-3 w-3" />
-                              {order.expires ? new Date(order.expires).toLocaleTimeString() : '-'}
-                            </div>
-                          </TableCell>
                           <TableCell className="text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              <Button
-                                variant="ghost"
+                            <div className="flex justify-end gap-1">
+                              <Button 
+                                variant="ghost" 
                                 size="icon"
                                 onClick={() => checkSMS(order.id)}
                                 disabled={checkingOrders.has(order.id)}
@@ -552,9 +662,9 @@ export default function VirtualNumbersPage() {
                                   <RefreshCw className="h-4 w-4" />
                                 )}
                               </Button>
-                              {order.sms && order.sms.length > 0 && (
-                                <Button
-                                  variant="ghost"
+                              {order.sms?.length > 0 && (
+                                <Button 
+                                  variant="ghost" 
                                   size="icon"
                                   className="text-green-500"
                                   onClick={() => finishOrder(order.id)}
@@ -562,8 +672,8 @@ export default function VirtualNumbersPage() {
                                   <Check className="h-4 w-4" />
                                 </Button>
                               )}
-                              <Button
-                                variant="ghost"
+                              <Button 
+                                variant="ghost" 
                                 size="icon"
                                 className="text-red-500"
                                 onClick={() => cancelOrder(order.id)}
@@ -571,6 +681,96 @@ export default function VirtualNumbersPage() {
                                 <X className="h-4 w-4" />
                               </Button>
                             </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="history">
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle>Histórico de Compras</CardTitle>
+                  <Button variant="outline" size="sm" onClick={loadHistory} disabled={loadingHistory}>
+                    {loadingHistory ? (
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    ) : (
+                      <RefreshCw className="h-4 w-4 mr-2" />
+                    )}
+                    Atualizar
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {history.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <History className="h-12 w-12 mx-auto mb-4 opacity-20" />
+                    <p>Nenhum histórico encontrado</p>
+                  </div>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Data</TableHead>
+                        <TableHead>Provedor</TableHead>
+                        <TableHead>Número</TableHead>
+                        <TableHead>Serviço</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>SMS</TableHead>
+                        <TableHead className="text-right">Preço</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {history.map(order => (
+                        <TableRow key={order.id}>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {new Date(order.created_at).toLocaleDateString('pt-BR', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              hour: '2-digit',
+                              minute: '2-digit'
+                            })}
+                          </TableCell>
+                          <TableCell>{getProviderBadge(order.provider)}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-sm">{order.phone_number}</span>
+                              <Button 
+                                variant="ghost" 
+                                size="icon" 
+                                className="h-6 w-6"
+                                onClick={() => copyToClipboard(order.phone_number)}
+                              >
+                                <Copy className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                          <TableCell>{order.service}</TableCell>
+                          <TableCell>{getStatusBadge(order.status)}</TableCell>
+                          <TableCell>
+                            {order.sms_code ? (
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-green-500 font-bold">{order.sms_code}</span>
+                                <Button 
+                                  variant="ghost" 
+                                  size="icon" 
+                                  className="h-6 w-6"
+                                  onClick={() => copyToClipboard(order.sms_code!)}
+                                >
+                                  <Copy className="h-3 w-3" />
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-muted-foreground">-</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right font-medium">
+                            {order.price ? `${getCurrencySymbol(order.currency)}${order.price.toFixed(2)}` : '-'}
                           </TableCell>
                         </TableRow>
                       ))}

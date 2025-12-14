@@ -1771,6 +1771,63 @@ export type Database = {
         }
         Relationships: []
       }
+      virtual_number_orders: {
+        Row: {
+          completed_at: string | null
+          country: string | null
+          created_at: string
+          currency: string | null
+          id: string
+          metadata: Json | null
+          order_id: string
+          phone_number: string | null
+          price: number | null
+          provider: string
+          service: string | null
+          sms_code: string | null
+          sms_text: string | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          completed_at?: string | null
+          country?: string | null
+          created_at?: string
+          currency?: string | null
+          id?: string
+          metadata?: Json | null
+          order_id: string
+          phone_number?: string | null
+          price?: number | null
+          provider?: string
+          service?: string | null
+          sms_code?: string | null
+          sms_text?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          country?: string | null
+          created_at?: string
+          currency?: string | null
+          id?: string
+          metadata?: Json | null
+          order_id?: string
+          phone_number?: string | null
+          price?: number | null
+          provider?: string
+          service?: string | null
+          sms_code?: string | null
+          sms_text?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       whatsapp_usage_history: {
         Row: {
           created_at: string

@@ -1,5 +1,8 @@
 project_id = "knuetwehakmculzrjevt"
 
+[functions.virtual-numbers]
+verify_jwt = false
+
 [functions.badaro-chat]
 verify_jwt = false
 
@@ -75,5 +78,3 @@ verify_jwt = false
 [functions.myhub-credentials]
 verify_jwt = true
 
-[functions.fivesim-numbers]
-verify_jwt = false
