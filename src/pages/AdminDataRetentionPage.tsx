@@ -26,7 +26,10 @@ import {
   Play,
   HardDrive,
   RefreshCw,
-  Timer
+  Timer,
+  ExternalLink,
+  Copy,
+  Check
 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { format } from "date-fns";
@@ -65,6 +68,15 @@ export default function AdminDataRetentionPage() {
   const [isLoadingStats, setIsLoadingStats] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const cleanupUrl = "https://knuetwehakmculzrjevt.supabase.co/functions/v1/scheduled-cleanup";
+
+  const copyToClipboard = () => {
+    navigator.clipboard.writeText(cleanupUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   useEffect(() => {
     fetchSettings();
@@ -437,14 +449,63 @@ export default function AdminDataRetentionPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Timer className="h-5 w-5" />
-              Limpeza Agendada
+              Limpeza Agendada Automática
             </CardTitle>
+            <CardDescription>
+              Configure um serviço externo para executar a limpeza automaticamente
+            </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
             <p className="text-muted-foreground">
-              A limpeza automática é executada <strong>a cada hora</strong> verificando dados mais antigos que o período configurado.
-              Quando ativada, os dados selecionados serão excluídos automaticamente após {settings?.retention_hours || 24} horas.
+              Para executar a limpeza automaticamente a cada hora, configure um dos serviços abaixo para chamar a URL da função:
             </p>
+            
+            <div className="flex items-center gap-2 p-3 bg-muted rounded-lg">
+              <code className="flex-1 text-xs break-all">{cleanupUrl}</code>
+              <Button variant="outline" size="sm" onClick={copyToClipboard}>
+                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              </Button>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-3">
+              <a 
+                href="https://easycron.com" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 p-3 border rounded-lg hover:bg-muted transition-colors"
+              >
+                <ExternalLink className="h-4 w-4" />
+                <span className="font-medium">EasyCron</span>
+              </a>
+              <a 
+                href="https://cron-job.org" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 p-3 border rounded-lg hover:bg-muted transition-colors"
+              >
+                <ExternalLink className="h-4 w-4" />
+                <span className="font-medium">Cron-Job.org</span>
+              </a>
+              <a 
+                href="https://uptimerobot.com" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 p-3 border rounded-lg hover:bg-muted transition-colors"
+              >
+                <ExternalLink className="h-4 w-4" />
+                <span className="font-medium">Uptime Robot</span>
+              </a>
+            </div>
+
+            <div className="bg-muted/50 p-3 rounded-lg text-sm text-muted-foreground">
+              <strong>Instruções:</strong>
+              <ol className="list-decimal list-inside mt-2 space-y-1">
+                <li>Crie uma conta gratuita em um dos serviços acima</li>
+                <li>Adicione um novo cron job com a URL acima</li>
+                <li>Configure para executar a cada hora (0 * * * *)</li>
+                <li>Use método POST com Content-Type: application/json</li>
+              </ol>
+            </div>
           </CardContent>
         </Card>
 
