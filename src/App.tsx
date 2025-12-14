@@ -25,6 +25,7 @@ import PlansPage from "./pages/PlansPage";
 import AdminPlansPage from "./pages/AdminPlansPage";
 import AdminFinancePage from "./pages/AdminFinancePage";
 import SocialAccountsPage from "./pages/SocialAccountsPage";
+import WhatsAppSettingsPage from "./pages/WhatsAppSettingsPage";
 import NumberValidationPage from "./pages/NumberValidationPage";
 import UserCreditsPage from "./pages/UserCreditsPage";
 import AdminPricingPage from "./pages/AdminPricingPage";
@@ -236,6 +237,14 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <SocialAccountsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/accounts/settings"
+        element={
+          <ProtectedRoute>
+            <WhatsAppSettingsPage />
           </ProtectedRoute>
         }
       />
