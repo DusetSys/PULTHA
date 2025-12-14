@@ -32,6 +32,12 @@ import {
   Send,
   Calendar,
   FileText,
+  Upload,
+  Image,
+  Video,
+  File,
+  X,
+  Loader2,
 } from "lucide-react";
 import { validateContactsForCampaign } from "@/lib/phoneValidation";
 import CampaignLogs from "@/components/CampaignLogs";
@@ -98,6 +104,8 @@ export default function CampaignsPage() {
   const [maxRetries, setMaxRetries] = useState("3");
   const [mediaUrl, setMediaUrl] = useState("");
   const [mediaType, setMediaType] = useState<string>("");
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
 
   // Template form
   const [templateName, setTemplateName] = useState("");
@@ -128,6 +136,39 @@ export default function CampaignsPage() {
     setLoading(false);
   };
 
+  const uploadMediaFile = async (): Promise<string | null> => {
+    if (!mediaFile || !user) return null;
+
+    setUploadingMedia(true);
+    try {
+      const fileExt = mediaFile.name.split('.').pop();
+      const fileName = `${Date.now()}.${fileExt}`;
+      const filePath = `${user.id}/${fileName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('campaign-media')
+        .upload(filePath, mediaFile);
+
+      if (uploadError) {
+        console.error('Upload error:', uploadError);
+        toast({ title: "Erro", description: "Falha ao fazer upload da mídia", variant: "destructive" });
+        return null;
+      }
+
+      const { data: urlData } = supabase.storage
+        .from('campaign-media')
+        .getPublicUrl(filePath);
+
+      return urlData.publicUrl;
+    } catch (error) {
+      console.error('Upload error:', error);
+      toast({ title: "Erro", description: "Falha ao fazer upload", variant: "destructive" });
+      return null;
+    } finally {
+      setUploadingMedia(false);
+    }
+  };
+
   const createCampaign = async () => {
     if (!campaignName || !messageContent) {
       toast({ title: "Erro", description: "Preencha todos os campos obrigatórios", variant: "destructive" });
@@ -135,6 +176,18 @@ export default function CampaignsPage() {
     }
 
     const selectedListData = contactLists.find((l) => l.id === selectedList);
+
+    // Upload media file if provided
+    let finalMediaUrl = mediaUrl;
+    if (mediaFile && mediaType && mediaType !== "none") {
+      const uploadedUrl = await uploadMediaFile();
+      if (uploadedUrl) {
+        finalMediaUrl = uploadedUrl;
+      } else if (!mediaUrl) {
+        // If upload failed and no URL provided, continue without media
+        toast({ title: "Aviso", description: "Campanha criada sem mídia" });
+      }
+    }
 
     const { error } = await supabase.from("campaigns").insert({
       user_id: user?.id,
@@ -150,8 +203,8 @@ export default function CampaignsPage() {
       max_sends_per_day: parseInt(maxSendsPerDay),
       retry_failed: retryFailed,
       max_retries: parseInt(maxRetries),
-      media_url: mediaUrl || null,
-      media_type: mediaType || null,
+      media_url: finalMediaUrl || null,
+      media_type: mediaType && mediaType !== "none" ? mediaType : null,
     });
 
     if (error) {
@@ -397,6 +450,7 @@ export default function CampaignsPage() {
     setMaxRetries("3");
     setMediaUrl("");
     setMediaType("");
+    setMediaFile(null);
   };
 
   const handleTemplateSelect = (templateId: string) => {
@@ -602,12 +656,18 @@ export default function CampaignsPage() {
                 {/* Media Settings */}
                 <div className="border-t pt-4">
                   <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
-                    <MessageCircle className="w-4 h-4" /> Mídia (opcional)
+                    <Image className="w-4 h-4" /> Mídia (opcional)
                   </h4>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-3">
                     <div>
                       <label className="text-sm text-muted-foreground mb-1 block">Tipo de mídia</label>
-                      <Select value={mediaType} onValueChange={setMediaType}>
+                      <Select value={mediaType} onValueChange={(val) => {
+                        setMediaType(val);
+                        if (val === "none") {
+                          setMediaFile(null);
+                          setMediaUrl("");
+                        }
+                      }}>
                         <SelectTrigger>
                           <SelectValue placeholder="Nenhuma" />
                         </SelectTrigger>
@@ -619,21 +679,93 @@ export default function CampaignsPage() {
                         </SelectContent>
                       </Select>
                     </div>
+                    
                     {mediaType && mediaType !== "none" && (
-                      <div>
-                        <label className="text-sm text-muted-foreground mb-1 block">URL da mídia</label>
-                        <Input
-                          placeholder="https://..."
-                          value={mediaUrl}
-                          onChange={(e) => setMediaUrl(e.target.value)}
-                        />
+                      <div className="space-y-3">
+                        {/* File Upload */}
+                        <div>
+                          <label className="text-sm text-muted-foreground mb-1 block">Upload de arquivo</label>
+                          <div className="flex items-center gap-2">
+                            <label className="flex-1 cursor-pointer">
+                              <div className={`flex items-center justify-center gap-2 px-4 py-3 border-2 border-dashed rounded-lg transition-colors ${mediaFile ? 'border-whatsapp bg-whatsapp/5' : 'border-muted hover:border-primary'}`}>
+                                {mediaFile ? (
+                                  <>
+                                    {mediaType === "image" && <Image className="w-4 h-4 text-whatsapp" />}
+                                    {mediaType === "video" && <Video className="w-4 h-4 text-whatsapp" />}
+                                    {mediaType === "document" && <File className="w-4 h-4 text-whatsapp" />}
+                                    <span className="text-sm text-whatsapp truncate max-w-[200px]">{mediaFile.name}</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Upload className="w-4 h-4 text-muted-foreground" />
+                                    <span className="text-sm text-muted-foreground">Clique para selecionar</span>
+                                  </>
+                                )}
+                              </div>
+                              <input
+                                type="file"
+                                className="hidden"
+                                accept={mediaType === "image" ? "image/*" : mediaType === "video" ? "video/*" : "*/*"}
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (file) {
+                                    setMediaFile(file);
+                                    setMediaUrl(""); // Clear URL when file is selected
+                                  }
+                                }}
+                              />
+                            </label>
+                            {mediaFile && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setMediaFile(null)}
+                              >
+                                <X className="w-4 h-4" />
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* OR divider */}
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 border-t" />
+                          <span className="text-xs text-muted-foreground">OU</span>
+                          <div className="flex-1 border-t" />
+                        </div>
+
+                        {/* URL input */}
+                        <div>
+                          <label className="text-sm text-muted-foreground mb-1 block">URL da mídia</label>
+                          <Input
+                            placeholder="https://..."
+                            value={mediaUrl}
+                            onChange={(e) => {
+                              setMediaUrl(e.target.value);
+                              if (e.target.value) setMediaFile(null); // Clear file when URL is entered
+                            }}
+                            disabled={!!mediaFile}
+                          />
+                        </div>
                       </div>
                     )}
                   </div>
                 </div>
 
-                <Button onClick={createCampaign} className="w-full" variant="whatsapp">
-                  Criar Campanha
+                <Button 
+                  onClick={createCampaign} 
+                  className="w-full" 
+                  variant="whatsapp"
+                  disabled={uploadingMedia}
+                >
+                  {uploadingMedia ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Enviando mídia...
+                    </>
+                  ) : (
+                    "Criar Campanha"
+                  )}
                 </Button>
               </div>
             </DialogContent>
