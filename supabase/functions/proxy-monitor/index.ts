@@ -144,22 +144,32 @@ Deno.serve(async (req) => {
                   "Content-Type": "application/json",
                 },
                 body: JSON.stringify({
-                  from: "BADARO System <noreply@badaro.system>",
+                  from: "DUSETSYS <onboarding@resend.dev>",
                   to: [profile.email],
                   subject: `⚠️ Alerta de Proxy: ${alert.type === "offline" ? "Offline" : "Latência Alta"}`,
                   html: `
-                    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-                      <h2 style="color: ${alert.type === "offline" ? "#ef4444" : "#f59e0b"};">
-                        ${alert.type === "offline" ? "🔴 Proxy Offline" : "⚠️ Latência Alta"}
-                      </h2>
-                      <p>${alert.message}</p>
-                      <p style="color: #666;">
-                        Acesse o painel do BADARO para verificar e tomar as ações necessárias.
-                      </p>
-                      <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
-                      <p style="color: #999; font-size: 12px;">
-                        Esta é uma mensagem automática do sistema BADARO.
-                      </p>
+                    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                      <div style="background: linear-gradient(135deg, #1e40af 0%, #7c3aed 100%); padding: 20px; border-radius: 12px 12px 0 0;">
+                        <h1 style="color: white; margin: 0; font-size: 24px;">DUSETSYS</h1>
+                        <p style="color: rgba(255,255,255,0.8); margin: 5px 0 0 0; font-size: 14px;">Sistema de Monitoramento de Proxies</p>
+                      </div>
+                      <div style="background: #fff; border: 1px solid #e5e7eb; border-top: none; padding: 30px; border-radius: 0 0 12px 12px;">
+                        <div style="background: ${alert.type === "offline" ? "#fef2f2" : "#fffbeb"}; border-left: 4px solid ${alert.type === "offline" ? "#ef4444" : "#f59e0b"}; padding: 16px; border-radius: 8px; margin-bottom: 20px;">
+                          <h2 style="color: ${alert.type === "offline" ? "#dc2626" : "#d97706"}; margin: 0 0 10px 0; font-size: 18px;">
+                            ${alert.type === "offline" ? "🔴 Proxy Offline" : "⚠️ Latência Alta Detectada"}
+                          </h2>
+                          <p style="color: #374151; margin: 0; font-size: 15px;">${alert.message}</p>
+                        </div>
+                        <p style="color: #6b7280; font-size: 14px; line-height: 1.6;">
+                          Recomendamos verificar a conectividade do proxy e tomar as ações necessárias no painel de gerenciamento.
+                        </p>
+                        <div style="margin-top: 25px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
+                          <p style="color: #9ca3af; font-size: 12px; margin: 0;">
+                            Esta é uma mensagem automática do sistema DUSETSYS TECNOLOGIA.<br>
+                            Para ajustar suas preferências de notificação, acesse Configurações > Alertas de Proxy.
+                          </p>
+                        </div>
+                      </div>
                     </div>
                   `,
                 }),
