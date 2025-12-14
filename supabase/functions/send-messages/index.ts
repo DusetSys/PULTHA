@@ -13,11 +13,25 @@ interface SendMessageRequest {
   phone?: string;
   username?: string;
   message: string;
+  mediaUrl?: string;
+  mediaType?: "image" | "video" | "document";
+  isRetry?: boolean;
 }
 
 interface SystemConfig {
   key: string;
   value: string;
+}
+
+interface Campaign {
+  max_sends_per_hour: number;
+  max_sends_per_day: number;
+  sends_today: number;
+  sends_this_hour: number;
+  last_hour_reset: string;
+  last_day_reset: string;
+  retry_failed: boolean;
+  max_retries: number;
 }
 
 async function getConfigs(supabase: any): Promise<Record<string, string>> {
@@ -38,17 +52,162 @@ async function getConfigs(supabase: any): Promise<Record<string, string>> {
   return configs;
 }
 
+async function checkAndUpdateLimits(supabase: any, campaignId: string): Promise<{ allowed: boolean; reason?: string }> {
+  const { data: campaign, error } = await supabase
+    .from("campaigns")
+    .select("max_sends_per_hour, max_sends_per_day, sends_today, sends_this_hour, last_hour_reset, last_day_reset")
+    .eq("id", campaignId)
+    .single();
+
+  if (error || !campaign) {
+    console.error("Error fetching campaign limits:", error);
+    return { allowed: false, reason: "Campaign not found" };
+  }
+
+  const now = new Date();
+  const lastHourReset = new Date(campaign.last_hour_reset);
+  const lastDayReset = new Date(campaign.last_day_reset);
+
+  let sendsThisHour = campaign.sends_this_hour || 0;
+  let sendsToday = campaign.sends_today || 0;
+  let needsUpdate = false;
+  const updates: Record<string, unknown> = {};
+
+  // Reset hourly counter if an hour has passed
+  if (now.getTime() - lastHourReset.getTime() >= 3600000) {
+    sendsThisHour = 0;
+    updates.sends_this_hour = 0;
+    updates.last_hour_reset = now.toISOString();
+    needsUpdate = true;
+    console.log("Hourly limit reset");
+  }
+
+  // Reset daily counter if a day has passed
+  if (now.getTime() - lastDayReset.getTime() >= 86400000) {
+    sendsToday = 0;
+    updates.sends_today = 0;
+    updates.last_day_reset = now.toISOString();
+    needsUpdate = true;
+    console.log("Daily limit reset");
+  }
+
+  // Check limits
+  if (sendsThisHour >= (campaign.max_sends_per_hour || 60)) {
+    return { allowed: false, reason: `Limite por hora atingido (${campaign.max_sends_per_hour}/hora)` };
+  }
+
+  if (sendsToday >= (campaign.max_sends_per_day || 500)) {
+    return { allowed: false, reason: `Limite diário atingido (${campaign.max_sends_per_day}/dia)` };
+  }
+
+  // Increment counters
+  updates.sends_this_hour = sendsThisHour + 1;
+  updates.sends_today = sendsToday + 1;
+
+  await supabase.from("campaigns").update(updates).eq("id", campaignId);
+
+  return { allowed: true };
+}
+
+async function scheduleRetry(
+  supabase: any,
+  campaignId: string,
+  contactId: string,
+  errorMessage: string,
+  maxRetries: number
+): Promise<void> {
+  // Check if there's already a retry entry
+  const { data: existing } = await supabase
+    .from("campaign_retries")
+    .select("id, retry_count")
+    .eq("campaign_id", campaignId)
+    .eq("contact_id", contactId)
+    .single();
+
+  const retryCount = existing?.retry_count || 0;
+
+  if (retryCount >= maxRetries) {
+    console.log(`Max retries (${maxRetries}) reached for contact ${contactId}`);
+    if (existing) {
+      await supabase
+        .from("campaign_retries")
+        .update({ status: "failed", last_error: errorMessage })
+        .eq("id", existing.id);
+    }
+    return;
+  }
+
+  // Calculate next retry time with exponential backoff (5min, 15min, 45min)
+  const delayMinutes = Math.pow(3, retryCount) * 5;
+  const nextRetryAt = new Date(Date.now() + delayMinutes * 60000);
+
+  if (existing) {
+    await supabase
+      .from("campaign_retries")
+      .update({
+        retry_count: retryCount + 1,
+        last_error: errorMessage,
+        next_retry_at: nextRetryAt.toISOString(),
+        status: "pending",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", existing.id);
+  } else {
+    await supabase.from("campaign_retries").insert({
+      campaign_id: campaignId,
+      contact_id: contactId,
+      retry_count: 1,
+      last_error: errorMessage,
+      next_retry_at: nextRetryAt.toISOString(),
+      status: "pending",
+    });
+  }
+
+  console.log(`Retry scheduled for contact ${contactId} at ${nextRetryAt.toISOString()}`);
+}
+
 async function sendWhatsAppMessage(
   phone: string,
   message: string,
   accessToken: string,
-  phoneNumberId: string
+  phoneNumberId: string,
+  mediaUrl?: string,
+  mediaType?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    // Format phone number (remove special chars, ensure country code)
     const formattedPhone = phone.replace(/\D/g, "");
-    
     console.log(`Sending WhatsApp message to ${formattedPhone}`);
+
+    let body: Record<string, unknown>;
+
+    if (mediaUrl && mediaType) {
+      // Send media message
+      const mediaTypeMap: Record<string, string> = {
+        image: "image",
+        video: "video",
+        document: "document",
+      };
+
+      body = {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: formattedPhone,
+        type: mediaTypeMap[mediaType] || "image",
+        [mediaTypeMap[mediaType] || "image"]: {
+          link: mediaUrl,
+          caption: message,
+        },
+      };
+    } else {
+      // Send text message
+      body = {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: formattedPhone,
+        type: "text",
+        text: { body: message },
+      };
+    }
 
     const response = await fetch(
       `https://graph.facebook.com/v18.0/${phoneNumberId}/messages`,
@@ -58,13 +217,7 @@ async function sendWhatsAppMessage(
           Authorization: `Bearer ${accessToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          messaging_product: "whatsapp",
-          recipient_type: "individual",
-          to: formattedPhone,
-          type: "text",
-          text: { body: message },
-        }),
+        body: JSON.stringify(body),
       }
     );
 
@@ -89,23 +242,55 @@ async function sendWhatsAppMessage(
 async function sendTelegramMessage(
   chatId: string,
   message: string,
-  botToken: string
+  botToken: string,
+  mediaUrl?: string,
+  mediaType?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
     console.log(`Sending Telegram message to ${chatId}`);
 
+    let endpoint: string;
+    let body: Record<string, unknown>;
+
+    if (mediaUrl && mediaType) {
+      // Send media message
+      const endpoints: Record<string, string> = {
+        image: "sendPhoto",
+        video: "sendVideo",
+        document: "sendDocument",
+      };
+
+      const mediaFields: Record<string, string> = {
+        image: "photo",
+        video: "video",
+        document: "document",
+      };
+
+      endpoint = endpoints[mediaType] || "sendPhoto";
+      body = {
+        chat_id: chatId,
+        [mediaFields[mediaType] || "photo"]: mediaUrl,
+        caption: message,
+        parse_mode: "HTML",
+      };
+    } else {
+      // Send text message
+      endpoint = "sendMessage";
+      body = {
+        chat_id: chatId,
+        text: message,
+        parse_mode: "HTML",
+      };
+    }
+
     const response = await fetch(
-      `https://api.telegram.org/bot${botToken}/sendMessage`,
+      `https://api.telegram.org/bot${botToken}/${endpoint}`,
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          chat_id: chatId,
-          text: message,
-          parse_mode: "HTML",
-        }),
+        body: JSON.stringify(body),
       }
     );
 
@@ -167,7 +352,6 @@ async function updateCampaignStats(
 }
 
 serve(async (req: Request) => {
-  // Handle CORS preflight requests
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -177,14 +361,32 @@ serve(async (req: Request) => {
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const { campaignId, contactId, platform, phone, username, message }: SendMessageRequest =
+    const { campaignId, contactId, platform, phone, username, message, mediaUrl, mediaType, isRetry }: SendMessageRequest =
       await req.json();
 
-    console.log(`Processing message for campaign ${campaignId}, contact ${contactId}, platform ${platform}`);
+    console.log(`Processing message for campaign ${campaignId}, contact ${contactId}, platform ${platform}${isRetry ? " (retry)" : ""}`);
 
-    // Get system configs
+    // Check sending limits
+    const limitCheck = await checkAndUpdateLimits(supabase, campaignId);
+    if (!limitCheck.allowed) {
+      console.log(`Limit reached: ${limitCheck.reason}`);
+      return new Response(
+        JSON.stringify({ success: false, error: limitCheck.reason, limitReached: true }),
+        {
+          status: 429,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
+    }
+
+    // Get campaign settings for retry config
+    const { data: campaignSettings } = await supabase
+      .from("campaigns")
+      .select("retry_failed, max_retries")
+      .eq("id", campaignId)
+      .single();
+
     const configs = await getConfigs(supabase);
-
     let result: { success: boolean; error?: string };
 
     if (platform === "whatsapp") {
@@ -199,7 +401,7 @@ serve(async (req: Request) => {
         throw new Error("Phone number is required for WhatsApp");
       }
 
-      result = await sendWhatsAppMessage(phone, message, accessToken, phoneNumberId);
+      result = await sendWhatsAppMessage(phone, message, accessToken, phoneNumberId, mediaUrl, mediaType);
     } else if (platform === "telegram") {
       const botToken = configs["telegram_bot_token"];
 
@@ -207,13 +409,12 @@ serve(async (req: Request) => {
         throw new Error("Telegram Bot token not configured");
       }
 
-      // For Telegram, we need the chat_id (username or numeric ID)
       const chatId = username || phone;
       if (!chatId) {
         throw new Error("Chat ID (username or phone) is required for Telegram");
       }
 
-      result = await sendTelegramMessage(chatId, message, botToken);
+      result = await sendTelegramMessage(chatId, message, botToken, mediaUrl, mediaType);
     } else {
       throw new Error(`Unsupported platform: ${platform}`);
     }
@@ -229,6 +430,26 @@ serve(async (req: Request) => {
 
     // Update campaign stats
     await updateCampaignStats(supabase, campaignId, result.success);
+
+    // Schedule retry if failed and retry is enabled
+    if (!result.success && campaignSettings?.retry_failed && !isRetry) {
+      await scheduleRetry(
+        supabase,
+        campaignId,
+        contactId,
+        result.error || "Unknown error",
+        campaignSettings.max_retries || 3
+      );
+    }
+
+    // If this was a retry and it succeeded, update the retry record
+    if (result.success && isRetry) {
+      await supabase
+        .from("campaign_retries")
+        .update({ status: "completed" })
+        .eq("campaign_id", campaignId)
+        .eq("contact_id", contactId);
+    }
 
     return new Response(
       JSON.stringify({

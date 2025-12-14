@@ -48,6 +48,14 @@ interface Campaign {
   message_content: string | null;
   delay_between_messages: number | null;
   created_at: string;
+  max_sends_per_hour: number;
+  max_sends_per_day: number;
+  sends_today: number;
+  sends_this_hour: number;
+  retry_failed: boolean;
+  max_retries: number;
+  media_url: string | null;
+  media_type: string | null;
 }
 
 interface Template {
@@ -84,6 +92,12 @@ export default function CampaignsPage() {
   const [messageContent, setMessageContent] = useState("");
   const [scheduledAt, setScheduledAt] = useState("");
   const [delayBetween, setDelayBetween] = useState("3000");
+  const [maxSendsPerHour, setMaxSendsPerHour] = useState("60");
+  const [maxSendsPerDay, setMaxSendsPerDay] = useState("500");
+  const [retryFailed, setRetryFailed] = useState(true);
+  const [maxRetries, setMaxRetries] = useState("3");
+  const [mediaUrl, setMediaUrl] = useState("");
+  const [mediaType, setMediaType] = useState<string>("");
 
   // Template form
   const [templateName, setTemplateName] = useState("");
@@ -132,6 +146,12 @@ export default function CampaignsPage() {
       scheduled_at: scheduledAt || null,
       delay_between_messages: parseInt(delayBetween),
       total_contacts: selectedListData?.contact_count || 0,
+      max_sends_per_hour: parseInt(maxSendsPerHour),
+      max_sends_per_day: parseInt(maxSendsPerDay),
+      retry_failed: retryFailed,
+      max_retries: parseInt(maxRetries),
+      media_url: mediaUrl || null,
+      media_type: mediaType || null,
     });
 
     if (error) {
@@ -280,10 +300,23 @@ export default function CampaignsPage() {
             phone: contact.phone,
             username: contact.username,
             message: personalizedMessage,
+            mediaUrl: campaign.media_url || undefined,
+            mediaType: campaign.media_type || undefined,
           },
         });
 
         if (error || !data?.success) {
+          // Check if limit was reached
+          if (data?.limitReached) {
+            toast({ 
+              title: "Limite atingido", 
+              description: data.error,
+              variant: "destructive"
+            });
+            // Pause campaign when limit is reached
+            await supabase.from("campaigns").update({ status: "paused" }).eq("id", campaign.id);
+            break;
+          }
           failedCount++;
           console.error("Send error:", error || data?.error);
         } else {
@@ -358,6 +391,12 @@ export default function CampaignsPage() {
     setMessageContent("");
     setScheduledAt("");
     setDelayBetween("3000");
+    setMaxSendsPerHour("60");
+    setMaxSendsPerDay("500");
+    setRetryFailed(true);
+    setMaxRetries("3");
+    setMediaUrl("");
+    setMediaType("");
   };
 
   const handleTemplateSelect = (templateId: string) => {
@@ -396,7 +435,7 @@ export default function CampaignsPage() {
                 <Plus className="w-4 h-4 mr-2" /> Nova Campanha
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>Criar Campanha</DialogTitle>
               </DialogHeader>
@@ -497,6 +536,99 @@ export default function CampaignsPage() {
                       onChange={(e) => setDelayBetween(e.target.value)}
                       min="1000"
                     />
+                  </div>
+                </div>
+
+                {/* Sending Limits */}
+                <div className="border-t pt-4">
+                  <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
+                    <Clock className="w-4 h-4" /> Limites de Envio
+                  </h4>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-sm text-muted-foreground mb-1 block">Máx/hora</label>
+                      <Input
+                        type="number"
+                        value={maxSendsPerHour}
+                        onChange={(e) => setMaxSendsPerHour(e.target.value)}
+                        min="1"
+                        max="200"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm text-muted-foreground mb-1 block">Máx/dia</label>
+                      <Input
+                        type="number"
+                        value={maxSendsPerDay}
+                        onChange={(e) => setMaxSendsPerDay(e.target.value)}
+                        min="1"
+                        max="5000"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Retry Settings */}
+                <div className="border-t pt-4">
+                  <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
+                    <XCircle className="w-4 h-4" /> Retry Automático
+                  </h4>
+                  <div className="flex items-center gap-4">
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={retryFailed}
+                        onChange={(e) => setRetryFailed(e.target.checked)}
+                        className="rounded border-input"
+                      />
+                      Reenviar falhas
+                    </label>
+                    {retryFailed && (
+                      <div className="flex items-center gap-2">
+                        <label className="text-sm text-muted-foreground">Máx tentativas:</label>
+                        <Input
+                          type="number"
+                          value={maxRetries}
+                          onChange={(e) => setMaxRetries(e.target.value)}
+                          min="1"
+                          max="5"
+                          className="w-16"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Media Settings */}
+                <div className="border-t pt-4">
+                  <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
+                    <MessageCircle className="w-4 h-4" /> Mídia (opcional)
+                  </h4>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-sm text-muted-foreground mb-1 block">Tipo de mídia</label>
+                      <Select value={mediaType} onValueChange={setMediaType}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Nenhuma" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">Nenhuma</SelectItem>
+                          <SelectItem value="image">Imagem</SelectItem>
+                          <SelectItem value="video">Vídeo</SelectItem>
+                          <SelectItem value="document">Documento</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {mediaType && mediaType !== "none" && (
+                      <div>
+                        <label className="text-sm text-muted-foreground mb-1 block">URL da mídia</label>
+                        <Input
+                          placeholder="https://..."
+                          value={mediaUrl}
+                          onChange={(e) => setMediaUrl(e.target.value)}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -601,8 +733,17 @@ export default function CampaignsPage() {
                       </div>
                       <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
                         <span>Contatos: {campaign.total_contacts}</span>
-                        <span>Enviados: {campaign.sent_count}</span>
-                        <span>Falhas: {campaign.failed_count}</span>
+                        <span className="text-whatsapp">Enviados: {campaign.sent_count}</span>
+                        <span className="text-destructive">Falhas: {campaign.failed_count}</span>
+                        <span className="text-muted-foreground/70">
+                          Limite: {campaign.sends_this_hour || 0}/{campaign.max_sends_per_hour}/h • {campaign.sends_today || 0}/{campaign.max_sends_per_day}/dia
+                        </span>
+                        {campaign.retry_failed && (
+                          <span className="text-telegram">Retry: até {campaign.max_retries}x</span>
+                        )}
+                        {campaign.media_type && campaign.media_type !== "none" && (
+                          <span className="text-instagram">Mídia: {campaign.media_type}</span>
+                        )}
                         {campaign.scheduled_at && (
                           <span className="flex items-center gap-1">
                             <Clock className="w-3 h-3" />

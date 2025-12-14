@@ -56,6 +56,57 @@ export type Database = {
           },
         ]
       }
+      campaign_retries: {
+        Row: {
+          campaign_id: string
+          contact_id: string
+          created_at: string | null
+          id: string
+          last_error: string | null
+          next_retry_at: string | null
+          retry_count: number | null
+          status: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          campaign_id: string
+          contact_id: string
+          created_at?: string | null
+          id?: string
+          last_error?: string | null
+          next_retry_at?: string | null
+          retry_count?: number | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          campaign_id?: string
+          contact_id?: string
+          created_at?: string | null
+          id?: string
+          last_error?: string | null
+          next_retry_at?: string | null
+          retry_count?: number | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_retries_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_retries_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campaigns: {
         Row: {
           completed_at: string | null
@@ -63,11 +114,21 @@ export type Database = {
           delay_between_messages: number | null
           failed_count: number | null
           id: string
+          last_day_reset: string | null
+          last_hour_reset: string | null
           list_id: string | null
+          max_retries: number | null
+          max_sends_per_day: number | null
+          max_sends_per_hour: number | null
+          media_type: string | null
+          media_url: string | null
           message_content: string | null
           name: string
           platform: string
+          retry_failed: boolean | null
           scheduled_at: string | null
+          sends_this_hour: number | null
+          sends_today: number | null
           sent_count: number | null
           started_at: string | null
           status: string
@@ -82,11 +143,21 @@ export type Database = {
           delay_between_messages?: number | null
           failed_count?: number | null
           id?: string
+          last_day_reset?: string | null
+          last_hour_reset?: string | null
           list_id?: string | null
+          max_retries?: number | null
+          max_sends_per_day?: number | null
+          max_sends_per_hour?: number | null
+          media_type?: string | null
+          media_url?: string | null
           message_content?: string | null
           name: string
           platform: string
+          retry_failed?: boolean | null
           scheduled_at?: string | null
+          sends_this_hour?: number | null
+          sends_today?: number | null
           sent_count?: number | null
           started_at?: string | null
           status?: string
@@ -101,11 +172,21 @@ export type Database = {
           delay_between_messages?: number | null
           failed_count?: number | null
           id?: string
+          last_day_reset?: string | null
+          last_hour_reset?: string | null
           list_id?: string | null
+          max_retries?: number | null
+          max_sends_per_day?: number | null
+          max_sends_per_hour?: number | null
+          media_type?: string | null
+          media_url?: string | null
           message_content?: string | null
           name?: string
           platform?: string
+          retry_failed?: boolean | null
           scheduled_at?: string | null
+          sends_this_hour?: number | null
+          sends_today?: number | null
           sent_count?: number | null
           started_at?: string | null
           status?: string
