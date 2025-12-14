@@ -911,6 +911,50 @@ export type Database = {
           },
         ]
       }
+      pending_user_approvals: {
+        Row: {
+          created_at: string | null
+          id: string
+          referral_code_id: string | null
+          rejection_reason: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string | null
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          referral_code_id?: string | null
+          rejection_reason?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string | null
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          referral_code_id?: string | null
+          rejection_reason?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string | null
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pending_user_approvals_referral_code_id_fkey"
+            columns: ["referral_code_id"]
+            isOneToOne: false
+            referencedRelation: "referral_codes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       plans: {
         Row: {
           created_at: string | null
@@ -1000,6 +1044,7 @@ export type Database = {
           created_at: string | null
           email: string | null
           id: string
+          is_approved: boolean | null
           updated_at: string | null
           user_code: string
         }
@@ -1007,6 +1052,7 @@ export type Database = {
           created_at?: string | null
           email?: string | null
           id: string
+          is_approved?: boolean | null
           updated_at?: string | null
           user_code: string
         }
@@ -1014,6 +1060,7 @@ export type Database = {
           created_at?: string | null
           email?: string | null
           id?: string
+          is_approved?: boolean | null
           updated_at?: string | null
           user_code?: string
         }
@@ -1248,6 +1295,42 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      referral_codes: {
+        Row: {
+          code: string
+          created_at: string | null
+          created_by: string | null
+          current_uses: number | null
+          expires_at: string | null
+          id: string
+          is_active: boolean | null
+          max_uses: number | null
+          updated_at: string | null
+        }
+        Insert: {
+          code: string
+          created_at?: string | null
+          created_by?: string | null
+          current_uses?: number | null
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          max_uses?: number | null
+          updated_at?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string | null
+          created_by?: string | null
+          current_uses?: number | null
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          max_uses?: number | null
+          updated_at?: string | null
+        }
+        Relationships: []
       }
       scheduled_scrapes: {
         Row: {
@@ -1695,6 +1778,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      approve_user: {
+        Args: { p_admin_id: string; p_user_id: string }
+        Returns: undefined
+      }
       cleanup_old_data: { Args: never; Returns: undefined }
       generate_user_code: { Args: never; Returns: string }
       get_profile_by_code: {
@@ -1711,6 +1798,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      reject_user: {
+        Args: { p_admin_id: string; p_reason: string; p_user_id: string }
+        Returns: undefined
+      }
+      use_referral_code: { Args: { p_code_id: string }; Returns: undefined }
+      validate_referral_code: { Args: { p_code: string }; Returns: string }
     }
     Enums: {
       app_role: "admin" | "user"

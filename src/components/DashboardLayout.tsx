@@ -32,6 +32,7 @@ import {
   Shield,
   Activity,
   ChevronDown,
+  UserCheck,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 import NotificationsPopover from "@/components/NotificationsPopover";
@@ -182,6 +183,10 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                     Métodos de Pagamento
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => navigate("/admin/user-approvals")} className="gap-2">
+                    <UserCheck className="w-4 h-4" />
+                    Aprovação de Usuários
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => navigate("/admin/data-retention")} className="gap-2">
                     <Database className="w-4 h-4" />
                     Retenção de Dados
