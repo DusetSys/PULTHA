@@ -18,7 +18,8 @@ import {
   MessageSquare,
   AlertCircle,
   Info,
-  TrendingUp
+  TrendingUp,
+  Settings
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -227,76 +228,82 @@ export default function NotificationsPage() {
 
   return (
     <DashboardLayout title="Central de Notificações" description="Acompanhe em tempo real todas as menções e alertas">
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
+      <div className="space-y-4 sm:space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-              <Bell className="h-8 w-8" />
+            <h1 className="text-xl sm:text-3xl font-bold tracking-tight flex items-center gap-2">
+              <Bell className="h-6 w-6 sm:h-8 sm:w-8" />
               Central de Notificações
             </h1>
-            <p className="text-muted-foreground">
+            <p className="text-sm sm:text-base text-muted-foreground">
               Acompanhe em tempo real todas as menções e alertas do sistema
             </p>
           </div>
-          <Button variant="outline" onClick={fetchData} disabled={loading}>
-            <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-            Atualizar
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => navigate('/notifications/settings')}>
+              <Settings className="h-4 w-4 mr-2" />
+              <span className="hidden sm:inline">Configurar</span>
+            </Button>
+            <Button variant="outline" size="sm" onClick={fetchData} disabled={loading}>
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline ml-2">Atualizar</span>
+            </Button>
+          </div>
         </div>
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-primary/10 rounded-full">
-                  <Bell className="h-6 w-6 text-primary" />
+            <CardContent className="p-3 sm:pt-6 sm:p-6">
+              <div className="flex items-center gap-2 sm:gap-4">
+                <div className="p-2 sm:p-3 bg-primary/10 rounded-full">
+                  <Bell className="h-4 w-4 sm:h-6 sm:w-6 text-primary" />
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Total Notificações</p>
-                  <p className="text-2xl font-bold">{notifications.length}</p>
+                  <p className="text-xs sm:text-sm text-muted-foreground">Total</p>
+                  <p className="text-lg sm:text-2xl font-bold">{notifications.length}</p>
                 </div>
               </div>
             </CardContent>
           </Card>
           
           <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-destructive/10 rounded-full">
-                  <AlertCircle className="h-6 w-6 text-destructive" />
+            <CardContent className="p-3 sm:pt-6 sm:p-6">
+              <div className="flex items-center gap-2 sm:gap-4">
+                <div className="p-2 sm:p-3 bg-destructive/10 rounded-full">
+                  <AlertCircle className="h-4 w-4 sm:h-6 sm:w-6 text-destructive" />
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Não Lidas</p>
-                  <p className="text-2xl font-bold">{unreadCount.notifications}</p>
+                  <p className="text-xs sm:text-sm text-muted-foreground">Não Lidas</p>
+                  <p className="text-lg sm:text-2xl font-bold">{unreadCount.notifications}</p>
                 </div>
               </div>
             </CardContent>
           </Card>
           
           <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-green-500/10 rounded-full">
-                  <Search className="h-6 w-6 text-green-500" />
+            <CardContent className="p-3 sm:pt-6 sm:p-6">
+              <div className="flex items-center gap-2 sm:gap-4">
+                <div className="p-2 sm:p-3 bg-green-500/10 rounded-full">
+                  <Search className="h-4 w-4 sm:h-6 sm:w-6 text-green-500" />
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Total Menções</p>
-                  <p className="text-2xl font-bold">{mentions.length}</p>
+                  <p className="text-xs sm:text-sm text-muted-foreground">Menções</p>
+                  <p className="text-lg sm:text-2xl font-bold">{mentions.length}</p>
                 </div>
               </div>
             </CardContent>
           </Card>
           
           <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-orange-500/10 rounded-full">
-                  <TrendingUp className="h-6 w-6 text-orange-500" />
+            <CardContent className="p-3 sm:pt-6 sm:p-6">
+              <div className="flex items-center gap-2 sm:gap-4">
+                <div className="p-2 sm:p-3 bg-orange-500/10 rounded-full">
+                  <TrendingUp className="h-4 w-4 sm:h-6 sm:w-6 text-orange-500" />
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Menções Não Lidas</p>
-                  <p className="text-2xl font-bold">{unreadCount.mentions}</p>
+                  <p className="text-xs sm:text-sm text-muted-foreground">Pendentes</p>
+                  <p className="text-lg sm:text-2xl font-bold">{unreadCount.mentions}</p>
                 </div>
               </div>
             </CardContent>
