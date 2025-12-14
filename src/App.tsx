@@ -24,6 +24,10 @@ import RetriesPage from "./pages/RetriesPage";
 import PlansPage from "./pages/PlansPage";
 import AdminPlansPage from "./pages/AdminPlansPage";
 import AdminFinancePage from "./pages/AdminFinancePage";
+import SocialAccountsPage from "./pages/SocialAccountsPage";
+import NumberValidationPage from "./pages/NumberValidationPage";
+import UserCreditsPage from "./pages/UserCreditsPage";
+import AdminPricingPage from "./pages/AdminPricingPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -207,6 +211,38 @@ function AppRoutes() {
           <AdminRoute>
             <AdminFinancePage />
           </AdminRoute>
+        }
+      />
+      <Route
+        path="/admin/pricing"
+        element={
+          <AdminRoute>
+            <AdminPricingPage />
+          </AdminRoute>
+        }
+      />
+      <Route
+        path="/accounts"
+        element={
+          <ProtectedRoute>
+            <SocialAccountsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/validation"
+        element={
+          <ProtectedRoute>
+            <NumberValidationPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/credits"
+        element={
+          <ProtectedRoute>
+            <UserCreditsPage />
+          </ProtectedRoute>
         }
       />
       <Route path="/optin/:slug" element={<OptInFormPage />} />
