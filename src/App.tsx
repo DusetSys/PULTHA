@@ -14,6 +14,8 @@ import AdminPage from "./pages/AdminPage";
 import AnalyticsPage from "./pages/AnalyticsPage";
 import SettingsPage from "./pages/SettingsPage";
 import ScrapingPage from "./pages/ScrapingPage";
+import LeadsPage from "./pages/LeadsPage";
+import OptInFormPage from "./pages/OptInFormPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -127,6 +129,15 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/leads"
+        element={
+          <ProtectedRoute>
+            <LeadsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route path="/optin/:slug" element={<OptInFormPage />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

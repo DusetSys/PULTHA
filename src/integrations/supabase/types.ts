@@ -269,6 +269,68 @@ export type Database = {
         }
         Relationships: []
       }
+      leads: {
+        Row: {
+          consent_date: string | null
+          consent_given: boolean | null
+          created_at: string | null
+          email: string | null
+          form_id: string | null
+          id: string
+          ip_address: string | null
+          name: string | null
+          phone: string | null
+          platform: string
+          source: string | null
+          status: string | null
+          tags: string[] | null
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          consent_date?: string | null
+          consent_given?: boolean | null
+          created_at?: string | null
+          email?: string | null
+          form_id?: string | null
+          id?: string
+          ip_address?: string | null
+          name?: string | null
+          phone?: string | null
+          platform?: string
+          source?: string | null
+          status?: string | null
+          tags?: string[] | null
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          consent_date?: string | null
+          consent_given?: boolean | null
+          created_at?: string | null
+          email?: string | null
+          form_id?: string | null
+          id?: string
+          ip_address?: string | null
+          name?: string | null
+          phone?: string | null
+          platform?: string
+          source?: string | null
+          status?: string | null
+          tags?: string[] | null
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leads_form_id_fkey"
+            columns: ["form_id"]
+            isOneToOne: false
+            referencedRelation: "opt_in_forms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       message_templates: {
         Row: {
           content: string
@@ -299,6 +361,51 @@ export type Database = {
           updated_at?: string | null
           user_id?: string
           variables?: string[] | null
+        }
+        Relationships: []
+      }
+      opt_in_forms: {
+        Row: {
+          created_at: string | null
+          description: string | null
+          id: string
+          is_active: boolean | null
+          name: string
+          platform: string
+          slug: string
+          thank_you_message: string | null
+          title: string
+          total_leads: number | null
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          name: string
+          platform?: string
+          slug: string
+          thank_you_message?: string | null
+          title: string
+          total_leads?: number | null
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          name?: string
+          platform?: string
+          slug?: string
+          thank_you_message?: string | null
+          title?: string
+          total_leads?: number | null
+          updated_at?: string | null
+          user_id?: string
         }
         Relationships: []
       }
