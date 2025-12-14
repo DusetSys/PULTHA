@@ -41,6 +41,9 @@ import {
   Tv,
   Music,
   Disc,
+  Linkedin,
+  BookOpen,
+  HelpCircle,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 import NotificationsPopover from "@/components/NotificationsPopover";
@@ -59,25 +62,49 @@ interface DashboardLayoutProps {
   description?: string;
 }
 
-const platforms = [
-  { id: "whatsapp", name: "WhatsApp", icon: Phone, color: "whatsapp", bgClass: "bg-whatsapp" },
-  { id: "telegram", name: "Telegram", icon: Send, color: "telegram", bgClass: "bg-telegram" },
-  { id: "instagram", name: "Instagram", icon: Instagram, color: "instagram-pink", bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange" },
-  { id: "facebook", name: "Facebook", icon: Facebook, color: "facebook", bgClass: "bg-facebook" },
-  { id: "messenger", name: "Messenger", icon: MessageCircle, color: "facebook", bgClass: "bg-blue-500" },
-  { id: "twitter", name: "X (Twitter)", icon: Twitter, color: "foreground", bgClass: "bg-foreground/10" },
-  { id: "threads", name: "Threads", icon: MessageSquare, color: "foreground", bgClass: "bg-foreground/10" },
-  { id: "youtube", name: "YouTube", icon: Youtube, color: "youtube", bgClass: "bg-youtube" },
-  { id: "tiktok", name: "TikTok", icon: Music2, color: "tiktok", bgClass: "bg-tiktok" },
-  { id: "discord", name: "Discord", icon: Disc, color: "discord", bgClass: "bg-discord" },
-  { id: "viber", name: "Viber", icon: Phone, color: "viber", bgClass: "bg-viber" },
-  { id: "capcut", name: "CapCut", icon: Music2, color: "tiktok", bgClass: "bg-tiktok" },
-  { id: "pinterest", name: "Pinterest", icon: Image, color: "destructive", bgClass: "bg-red-600" },
-  { id: "snapchat", name: "Snapchat", icon: Ghost, color: "warning", bgClass: "bg-yellow-400" },
-  { id: "wechat", name: "WeChat", icon: MessageCircle, color: "whatsapp", bgClass: "bg-green-500" },
-  { id: "reddit", name: "Reddit", icon: MessageSquare, color: "orange", bgClass: "bg-orange-500" },
-  { id: "twitch", name: "Twitch", icon: Tv, color: "purple", bgClass: "bg-purple-500" },
-  { id: "spotify", name: "Spotify", icon: Music, color: "whatsapp", bgClass: "bg-green-500" },
+// Plataformas organizadas por categoria
+const platformCategories = [
+  {
+    name: "Mensagens",
+    platforms: [
+      { id: "whatsapp", name: "WhatsApp", icon: Phone, bgClass: "bg-whatsapp" },
+      { id: "telegram", name: "Telegram", icon: Send, bgClass: "bg-telegram" },
+      { id: "messenger", name: "Messenger", icon: MessageCircle, bgClass: "bg-blue-500" },
+      { id: "viber", name: "Viber", icon: Phone, bgClass: "bg-viber" },
+      { id: "wechat", name: "WeChat", icon: MessageCircle, bgClass: "bg-green-500" },
+      { id: "discord", name: "Discord", icon: Disc, bgClass: "bg-discord" },
+    ]
+  },
+  {
+    name: "Social",
+    platforms: [
+      { id: "instagram", name: "Instagram", icon: Instagram, bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange" },
+      { id: "facebook", name: "Facebook", icon: Facebook, bgClass: "bg-facebook" },
+      { id: "twitter", name: "X (Twitter)", icon: Twitter, bgClass: "bg-foreground/10" },
+      { id: "threads", name: "Threads", icon: MessageSquare, bgClass: "bg-foreground/10" },
+      { id: "linkedin", name: "LinkedIn", icon: Linkedin, bgClass: "bg-blue-600" },
+      { id: "pinterest", name: "Pinterest", icon: Image, bgClass: "bg-red-600" },
+      { id: "snapchat", name: "Snapchat", icon: Ghost, bgClass: "bg-yellow-400" },
+      { id: "reddit", name: "Reddit", icon: MessageSquare, bgClass: "bg-orange-500" },
+      { id: "tumblr", name: "Tumblr", icon: BookOpen, bgClass: "bg-blue-900" },
+      { id: "quora", name: "Quora", icon: HelpCircle, bgClass: "bg-red-700" },
+    ]
+  },
+  {
+    name: "Vídeo",
+    platforms: [
+      { id: "youtube", name: "YouTube", icon: Youtube, bgClass: "bg-youtube" },
+      { id: "tiktok", name: "TikTok", icon: Music2, bgClass: "bg-tiktok" },
+      { id: "twitch", name: "Twitch", icon: Tv, bgClass: "bg-purple-500" },
+      { id: "capcut", name: "CapCut", icon: Music2, bgClass: "bg-tiktok" },
+    ]
+  },
+  {
+    name: "Áudio",
+    platforms: [
+      { id: "spotify", name: "Spotify", icon: Music, bgClass: "bg-green-500" },
+    ]
+  },
 ];
 
 // User nav items - operational tools only
@@ -257,26 +284,30 @@ export default function DashboardLayout({ children, title, description }: Dashbo
             </div>
           </div>
 
-          {/* Platforms */}
+          {/* Platforms by Category */}
           <div className="mb-6 flex-1 overflow-auto">
-            <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-              Plataformas
-            </h2>
-            <div className="space-y-1">
-              {platforms.map((platform) => {
-                const Icon = platform.icon;
-                return (
-                  <button
-                    key={platform.id}
-                    onClick={() => handlePlatformClick(platform.id)}
-                    className="w-full flex items-center gap-3 px-4 py-2 rounded-lg transition-all duration-300 hover:bg-muted text-muted-foreground hover:text-foreground"
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span className="text-sm">{platform.name}</span>
-                  </button>
-                );
-              })}
-            </div>
+            {platformCategories.map((category) => (
+              <div key={category.name} className="mb-4">
+                <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 px-2">
+                  {category.name}
+                </h2>
+                <div className="space-y-0.5">
+                  {category.platforms.map((platform) => {
+                    const Icon = platform.icon;
+                    return (
+                      <button
+                        key={platform.id}
+                        onClick={() => handlePlatformClick(platform.id)}
+                        className="w-full flex items-center gap-3 px-4 py-1.5 rounded-lg transition-all duration-300 hover:bg-muted text-muted-foreground hover:text-foreground"
+                      >
+                        <Icon className="w-4 h-4" />
+                        <span className="text-sm">{platform.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
 
           {/* Logout */}
