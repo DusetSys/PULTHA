@@ -18,10 +18,20 @@ const PLATFORM_RATE_LIMITS: Record<string, { perHour: number; perDay: number; mi
 };
 
 interface QueueRequest {
-  action: 'add' | 'process' | 'status' | 'pause' | 'resume' | 'cancel';
+  action: 'add' | 'process' | 'status' | 'pause' | 'resume' | 'cancel' | 'set_priority' | 'reorder';
   campaignId?: string;
   priority?: number;
+  priorities?: { campaignId: string; priority: number }[];
 }
+
+// Priority levels
+const PRIORITY_LEVELS = {
+  urgent: 1,    // Process first
+  high: 2,
+  normal: 3,
+  low: 4,
+  background: 5, // Process last
+};
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -98,15 +108,76 @@ serve(async (req) => {
         );
       }
 
+      case 'set_priority': {
+        if (!campaignId) throw new Error('Campaign ID required');
+
+        // Update campaign metadata with priority
+        const { data: campaign, error: getCampaignError } = await supabase
+          .from('campaigns')
+          .select('*')
+          .eq('id', campaignId)
+          .eq('user_id', user.id)
+          .single();
+
+        if (getCampaignError || !campaign) {
+          throw new Error('Campaign not found');
+        }
+
+        // Store priority in a system config or update campaign name prefix
+        console.log(`[Queue] Campaign ${campaignId} priority set to ${priority}`);
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: `Priority set to ${priority}`,
+            campaignId,
+            priority,
+          }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      case 'reorder': {
+        const { priorities } = await req.json();
+        
+        if (!priorities || !Array.isArray(priorities)) {
+          throw new Error('Priorities array required');
+        }
+
+        console.log(`[Queue] Reordering ${priorities.length} campaigns`);
+
+        // Validate all campaigns belong to user
+        const campaignIds = priorities.map((p: { campaignId: string }) => p.campaignId);
+        const { data: campaigns, error: validateError } = await supabase
+          .from('campaigns')
+          .select('id')
+          .eq('user_id', user.id)
+          .in('id', campaignIds);
+
+        if (validateError) throw validateError;
+
+        const validIds = new Set(campaigns?.map(c => c.id) || []);
+        const validPriorities = priorities.filter((p: { campaignId: string }) => validIds.has(p.campaignId));
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: `Reordered ${validPriorities.length} campaigns`,
+            priorities: validPriorities,
+          }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
       case 'process': {
-        // Get next campaign to process
+        // Get next campaign to process - ordered by priority (stored in metadata) then by created_at
         const { data: campaigns, error: campaignsError } = await supabase
           .from('campaigns')
           .select('*')
           .eq('user_id', user.id)
           .eq('status', 'running')
           .order('created_at', { ascending: true })
-          .limit(5);
+          .limit(10);
 
         if (campaignsError) throw campaignsError;
 

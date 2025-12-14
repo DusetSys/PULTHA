@@ -5,6 +5,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -26,6 +29,10 @@ import {
   MessageCircle,
   Bot,
   Shield,
+  ArrowUp,
+  ArrowDown,
+  Bell,
+  Mail,
 } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from "recharts";
 
@@ -51,15 +58,38 @@ interface QueueItem {
   totalContacts: number;
   processed: number;
   status: "pending" | "processing" | "paused" | "completed" | "failed";
-  priority: number;
+  priority: 1 | 2 | 3 | 4 | 5;
   estimatedTime: string;
 }
+
+interface RateLimitAlert {
+  platform: string;
+  accountName: string;
+  usage: number;
+  limit: number;
+  percentage: number;
+  alertLevel: 'ok' | 'warning' | 'critical' | 'blocked';
+  message: string;
+}
+
+const PRIORITY_LABELS: Record<number, { label: string; color: string }> = {
+  1: { label: 'Urgente', color: 'text-red-500' },
+  2: { label: 'Alta', color: 'text-orange-500' },
+  3: { label: 'Normal', color: 'text-blue-500' },
+  4: { label: 'Baixa', color: 'text-gray-500' },
+  5: { label: 'Background', color: 'text-muted-foreground' },
+};
 
 export default function AutomationMonitorPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [activeSessions, setActiveSessions] = useState<ActiveSession[]>([]);
   const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [rateLimitAlerts, setRateLimitAlerts] = useState<RateLimitAlert[]>([]);
+  const [alertConfig, setAlertConfig] = useState({
+    emailAlerts: true,
+    notificationAlerts: true,
+  });
   const [stats, setStats] = useState({
     totalSent: 0,
     totalFailed: 0,
@@ -72,7 +102,8 @@ export default function AutomationMonitorPage() {
 
   useEffect(() => {
     fetchData();
-    // Simulate real-time updates
+    checkRateLimitAlerts();
+    // Real-time updates
     const interval = setInterval(() => {
       updateRealtimeData();
     }, 5000);
@@ -91,7 +122,8 @@ export default function AutomationMonitorPage() {
       .order("created_at", { ascending: false });
 
     if (campaigns) {
-      const queueItems: QueueItem[] = campaigns.map((c) => ({
+      // Assign priority based on index (can be stored in metadata later)
+      const queueItems: QueueItem[] = campaigns.map((c, index) => ({
         id: c.id,
         campaignId: c.id,
         campaignName: c.name,
@@ -99,9 +131,11 @@ export default function AutomationMonitorPage() {
         totalContacts: c.total_contacts || 0,
         processed: c.sent_count || 0,
         status: c.status === "running" ? "processing" : c.status === "scheduled" ? "pending" : "paused",
-        priority: 1,
+        priority: (Math.min(index + 1, 5) as 1 | 2 | 3 | 4 | 5),
         estimatedTime: calculateEstimatedTime(c.total_contacts || 0, c.sent_count || 0, c.max_sends_per_hour || 60),
       }));
+      // Sort by priority
+      queueItems.sort((a, b) => a.priority - b.priority);
       setQueue(queueItems);
     }
 
@@ -158,6 +192,82 @@ export default function AutomationMonitorPage() {
     });
 
     setPlatformStats(platformData);
+  };
+
+  const checkRateLimitAlerts = async () => {
+    if (!user) return;
+
+    try {
+      const { data, error } = await supabase.functions.invoke('rate-limit-alerts', {
+        body: { action: 'check' },
+      });
+
+      if (!error && data?.alerts) {
+        setRateLimitAlerts(data.alerts);
+        
+        // Show toast for critical alerts
+        const criticalAlerts = data.alerts.filter((a: RateLimitAlert) => 
+          a.alertLevel === 'critical' || a.alertLevel === 'blocked'
+        );
+        
+        if (criticalAlerts.length > 0) {
+          toast({
+            title: "⚠️ Alerta de Rate Limit",
+            description: `${criticalAlerts.length} conta(s) próxima(s) do limite`,
+            variant: "destructive",
+          });
+        }
+      }
+    } catch (error) {
+      console.error('Error checking rate limits:', error);
+    }
+  };
+
+  const handleChangePriority = (campaignId: string, newPriority: number) => {
+    setQueue((prev) => {
+      const updated = prev.map((q) =>
+        q.id === campaignId ? { ...q, priority: newPriority as 1 | 2 | 3 | 4 | 5 } : q
+      );
+      // Re-sort by priority
+      return updated.sort((a, b) => a.priority - b.priority);
+    });
+    toast({ title: `Prioridade alterada para ${PRIORITY_LABELS[newPriority].label}` });
+  };
+
+  const handleMovePriority = (campaignId: string, direction: 'up' | 'down') => {
+    setQueue((prev) => {
+      const index = prev.findIndex((q) => q.id === campaignId);
+      if (index === -1) return prev;
+      
+      const current = prev[index];
+      const newPriority = direction === 'up' 
+        ? Math.max(1, current.priority - 1) 
+        : Math.min(5, current.priority + 1);
+      
+      const updated = prev.map((q) =>
+        q.id === campaignId ? { ...q, priority: newPriority as 1 | 2 | 3 | 4 | 5 } : q
+      );
+      return updated.sort((a, b) => a.priority - b.priority);
+    });
+  };
+
+  const handleSaveAlertConfig = async () => {
+    try {
+      const { error } = await supabase.functions.invoke('rate-limit-alerts', {
+        body: {
+          action: 'configure',
+          config: {
+            emailEnabled: alertConfig.emailAlerts,
+            notificationEnabled: alertConfig.notificationAlerts,
+          },
+        },
+      });
+
+      if (error) throw error;
+      toast({ title: "Configurações de alerta salvas" });
+    } catch (error) {
+      toast({ title: "Erro ao salvar configurações", variant: "destructive" });
+    }
   };
 
   const calculateEstimatedTime = (total: number, sent: number, rate: number): string => {
@@ -270,12 +380,46 @@ export default function AutomationMonitorPage() {
         </Card>
       </div>
 
+      {/* Rate Limit Alerts Banner */}
+      {rateLimitAlerts.length > 0 && (
+        <Card className="mb-6 border-yellow-500/50 bg-yellow-500/10">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <AlertTriangle className="w-6 h-6 text-yellow-500" />
+              <div className="flex-1">
+                <p className="font-bold text-yellow-500">
+                  {rateLimitAlerts.filter(a => a.alertLevel === 'blocked').length > 0 
+                    ? '🚨 Rate Limits Bloqueados!' 
+                    : '⚠️ Alertas de Rate Limit'}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {rateLimitAlerts.length} conta(s) próxima(s) ou no limite de envio
+                </p>
+              </div>
+              <Button variant="outline" size="sm" onClick={checkRateLimitAlerts}>
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Verificar
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <Tabs defaultValue="realtime" className="space-y-4">
         <TabsList className="glass">
           <TabsTrigger value="realtime" className="font-bold">Tempo Real</TabsTrigger>
           <TabsTrigger value="sessions" className="font-bold">Sessões Ativas</TabsTrigger>
           <TabsTrigger value="queue" className="font-bold">Fila de Envio</TabsTrigger>
           <TabsTrigger value="limits" className="font-bold">Rate Limits</TabsTrigger>
+          <TabsTrigger value="alerts" className="font-bold flex items-center gap-1">
+            <Bell className="w-4 h-4" />
+            Alertas
+            {rateLimitAlerts.length > 0 && (
+              <Badge variant="destructive" className="ml-1 h-5 w-5 p-0 flex items-center justify-center text-xs">
+                {rateLimitAlerts.length}
+              </Badge>
+            )}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="realtime" className="space-y-4">
@@ -395,7 +539,7 @@ export default function AutomationMonitorPage() {
             <CardHeader>
               <CardTitle className="font-display font-bold flex items-center gap-2">
                 <Clock className="w-5 h-5 text-telegram" />
-                Fila de Envio em Massa
+                Fila de Envio com Priorização
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -407,24 +551,64 @@ export default function AutomationMonitorPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {queue.map((item) => (
-                    <div key={item.id} className="p-4 rounded-lg bg-muted/50">
+                  {queue.map((item, index) => (
+                    <div key={item.id} className="p-4 rounded-lg bg-muted/50 border-l-4" style={{
+                      borderLeftColor: item.priority === 1 ? 'hsl(var(--destructive))' : 
+                                       item.priority === 2 ? '#f97316' : 
+                                       item.priority === 3 ? 'hsl(var(--telegram))' : 
+                                       'hsl(var(--muted-foreground))'
+                    }}>
                       <div className="flex items-center justify-between mb-3">
                         <div className="flex items-center gap-3">
+                          <div className="flex flex-col gap-1">
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-5 w-5"
+                              onClick={() => handleMovePriority(item.id, 'up')}
+                              disabled={item.priority === 1}
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-5 w-5"
+                              onClick={() => handleMovePriority(item.id, 'down')}
+                              disabled={item.priority === 5}
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </Button>
+                          </div>
                           {getStatusIcon(item.status)}
                           <div>
                             <p className="font-bold text-lg">{item.campaignName}</p>
                             <p className="text-sm text-muted-foreground">
-                              {item.platform} • Prioridade: {item.priority}
+                              {item.platform}
                             </p>
                           </div>
                         </div>
                         <div className="flex items-center gap-4">
+                          <Select
+                            value={String(item.priority)}
+                            onValueChange={(value) => handleChangePriority(item.id, Number(value))}
+                          >
+                            <SelectTrigger className="w-32">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="1">🔴 Urgente</SelectItem>
+                              <SelectItem value="2">🟠 Alta</SelectItem>
+                              <SelectItem value="3">🔵 Normal</SelectItem>
+                              <SelectItem value="4">⚪ Baixa</SelectItem>
+                              <SelectItem value="5">⏸️ Background</SelectItem>
+                            </SelectContent>
+                          </Select>
                           <Badge variant={item.status === "processing" ? "default" : "secondary"}>
                             {item.status}
                           </Badge>
                           <span className="text-sm font-bold text-muted-foreground">
-                            ~{item.estimatedTime} restante
+                            ~{item.estimatedTime}
                           </span>
                           <Button
                             size="sm"
@@ -439,10 +623,10 @@ export default function AutomationMonitorPage() {
                         <div className="flex justify-between text-sm">
                           <span className="font-bold">{item.processed} de {item.totalContacts}</span>
                           <span className="text-muted-foreground">
-                            {((item.processed / item.totalContacts) * 100).toFixed(1)}%
+                            {item.totalContacts > 0 ? ((item.processed / item.totalContacts) * 100).toFixed(1) : 0}%
                           </span>
                         </div>
-                        <Progress value={(item.processed / item.totalContacts) * 100} className="h-2" />
+                        <Progress value={item.totalContacts > 0 ? (item.processed / item.totalContacts) * 100 : 0} className="h-2" />
                       </div>
                     </div>
                   ))}
@@ -486,6 +670,131 @@ export default function AutomationMonitorPage() {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* Alerts Configuration Tab */}
+        <TabsContent value="alerts" className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Active Alerts */}
+            <Card className="glass">
+              <CardHeader>
+                <CardTitle className="font-display font-bold flex items-center gap-2">
+                  <AlertTriangle className="w-5 h-5 text-yellow-500" />
+                  Alertas Ativos
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {rateLimitAlerts.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <CheckCircle className="w-12 h-12 mx-auto mb-4 opacity-50 text-whatsapp" />
+                    <p className="font-bold">Tudo OK!</p>
+                    <p className="text-sm">Nenhum alerta de rate limit ativo</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {rateLimitAlerts.map((alert, index) => (
+                      <div 
+                        key={index} 
+                        className={`p-3 rounded-lg border-l-4 ${
+                          alert.alertLevel === 'blocked' 
+                            ? 'bg-red-500/10 border-red-500' 
+                            : alert.alertLevel === 'critical'
+                            ? 'bg-orange-500/10 border-orange-500'
+                            : 'bg-yellow-500/10 border-yellow-500'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="font-bold">{alert.accountName}</p>
+                            <p className="text-sm text-muted-foreground">{alert.platform}</p>
+                          </div>
+                          <div className="text-right">
+                            <Badge variant={alert.alertLevel === 'blocked' ? 'destructive' : 'secondary'}>
+                              {alert.percentage.toFixed(1)}%
+                            </Badge>
+                            <p className="text-xs text-muted-foreground mt-1">
+                              {alert.usage}/{alert.limit}
+                            </p>
+                          </div>
+                        </div>
+                        <p className="text-sm mt-2 font-medium">{alert.message}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Alert Configuration */}
+            <Card className="glass">
+              <CardHeader>
+                <CardTitle className="font-display font-bold flex items-center gap-2">
+                  <Bell className="w-5 h-5 text-telegram" />
+                  Configurar Alertas
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="flex items-center justify-between">
+                  <div className="space-y-0.5">
+                    <Label htmlFor="email-alerts" className="font-bold flex items-center gap-2">
+                      <Mail className="w-4 h-4" />
+                      Alertas por Email
+                    </Label>
+                    <p className="text-sm text-muted-foreground">
+                      Receba emails quando rate limits estiverem críticos
+                    </p>
+                  </div>
+                  <Switch
+                    id="email-alerts"
+                    checked={alertConfig.emailAlerts}
+                    onCheckedChange={(checked) => setAlertConfig(prev => ({ ...prev, emailAlerts: checked }))}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div className="space-y-0.5">
+                    <Label htmlFor="notification-alerts" className="font-bold flex items-center gap-2">
+                      <Bell className="w-4 h-4" />
+                      Notificações no Sistema
+                    </Label>
+                    <p className="text-sm text-muted-foreground">
+                      Receba notificações no painel quando limites forem atingidos
+                    </p>
+                  </div>
+                  <Switch
+                    id="notification-alerts"
+                    checked={alertConfig.notificationAlerts}
+                    onCheckedChange={(checked) => setAlertConfig(prev => ({ ...prev, notificationAlerts: checked }))}
+                  />
+                </div>
+
+                <div className="pt-4 border-t">
+                  <h4 className="font-bold mb-3">Limites de Alerta</h4>
+                  <div className="space-y-3 text-sm">
+                    <div className="flex items-center gap-3">
+                      <div className="w-3 h-3 rounded-full bg-yellow-500" />
+                      <span className="font-medium">Aviso:</span>
+                      <span className="text-muted-foreground">75% do limite</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="w-3 h-3 rounded-full bg-orange-500" />
+                      <span className="font-medium">Crítico:</span>
+                      <span className="text-muted-foreground">90% do limite</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="w-3 h-3 rounded-full bg-red-500" />
+                      <span className="font-medium">Bloqueado:</span>
+                      <span className="text-muted-foreground">100% do limite</span>
+                    </div>
+                  </div>
+                </div>
+
+                <Button onClick={handleSaveAlertConfig} className="w-full font-bold">
+                  Salvar Configurações
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
         </TabsContent>
       </Tabs>
 
