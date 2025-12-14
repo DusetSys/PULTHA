@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
+import BadaroChat from "@/components/BadaroChat";
 
 interface SocialPlatform {
   id: string;
@@ -261,6 +262,9 @@ export default function Dashboard() {
           onClick={() => setIsSidebarOpen(false)}
         />
       )}
+
+      {/* BADARO AI Chat */}
+      <BadaroChat />
     </div>
   );
 }
