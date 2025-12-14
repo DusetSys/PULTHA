@@ -860,9 +860,152 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
 
   // Temp email states
   const [tempEmail, setTempEmail] = useState("");
+  const [tempEmailSidToken, setTempEmailSidToken] = useState("");
   const [tempEmailMessages, setTempEmailMessages] = useState<any[]>([]);
   const [loadingTempEmail, setLoadingTempEmail] = useState(false);
   const [checkingMessages, setCheckingMessages] = useState(false);
+  const [selectedEmailId, setSelectedEmailId] = useState<string | null>(null);
+  const [emailContent, setEmailContent] = useState<any>(null);
+  const [loadingEmailContent, setLoadingEmailContent] = useState(false);
+
+  // Guerrilla Mail API integration
+  const generateTempEmail = async () => {
+    setLoadingTempEmail(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('temp-email', {
+        body: { action: 'get_email_address' }
+      });
+      
+      if (error) throw error;
+      
+      if (data?.success && data?.data?.email_addr) {
+        setTempEmail(data.data.email_addr);
+        setTempEmailSidToken(data.data.sid_token || '');
+        setTempEmailMessages([]);
+        setSelectedEmailId(null);
+        setEmailContent(null);
+        toast({ 
+          title: "Email temporário criado!", 
+          description: `${data.data.email_addr}` 
+        });
+      } else {
+        throw new Error('Falha ao gerar email');
+      }
+    } catch (error: any) {
+      console.error('Temp email error:', error);
+      toast({ 
+        title: "Erro ao gerar email", 
+        description: error.message,
+        variant: "destructive" 
+      });
+    } finally {
+      setLoadingTempEmail(false);
+    }
+  };
+
+  const checkTempEmailMessages = async () => {
+    if (!tempEmailSidToken) {
+      toast({ title: "Gere um email primeiro", variant: "destructive" });
+      return;
+    }
+    
+    setCheckingMessages(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('temp-email', {
+        body: { 
+          action: 'get_email_list',
+          sid_token: tempEmailSidToken
+        }
+      });
+      
+      if (error) throw error;
+      
+      if (data?.success && data?.data?.list) {
+        const messages = data.data.list.map((msg: any) => ({
+          id: msg.mail_id,
+          from: msg.mail_from,
+          subject: msg.mail_subject || '(Sem assunto)',
+          date: new Date(msg.mail_timestamp * 1000).toISOString(),
+          excerpt: msg.mail_excerpt || ''
+        }));
+        setTempEmailMessages(messages);
+        toast({ 
+          title: "Caixa de entrada atualizada",
+          description: `${messages.length} mensagem(s) encontrada(s)`
+        });
+      } else {
+        setTempEmailMessages([]);
+        toast({ title: "Nenhuma mensagem nova" });
+      }
+    } catch (error: any) {
+      console.error('Check email error:', error);
+      toast({ 
+        title: "Erro ao verificar mensagens", 
+        description: error.message,
+        variant: "destructive" 
+      });
+    } finally {
+      setCheckingMessages(false);
+    }
+  };
+
+  const fetchEmailContent = async (emailId: string) => {
+    if (!tempEmailSidToken) return;
+    
+    setLoadingEmailContent(true);
+    setSelectedEmailId(emailId);
+    try {
+      const { data, error } = await supabase.functions.invoke('temp-email', {
+        body: { 
+          action: 'fetch_email',
+          sid_token: tempEmailSidToken,
+          email_id: emailId
+        }
+      });
+      
+      if (error) throw error;
+      
+      if (data?.success && data?.data) {
+        setEmailContent({
+          from: data.data.mail_from,
+          subject: data.data.mail_subject,
+          body: data.data.mail_body,
+          date: new Date(data.data.mail_timestamp * 1000).toISOString()
+        });
+      }
+    } catch (error: any) {
+      console.error('Fetch email error:', error);
+      toast({ 
+        title: "Erro ao carregar email", 
+        description: error.message,
+        variant: "destructive" 
+      });
+    } finally {
+      setLoadingEmailContent(false);
+    }
+  };
+
+  const deleteTempEmailSession = async () => {
+    if (!tempEmailSidToken) return;
+    
+    try {
+      await supabase.functions.invoke('temp-email', {
+        body: { 
+          action: 'forget_me',
+          sid_token: tempEmailSidToken
+        }
+      });
+      
+      setTempEmail('');
+      setTempEmailSidToken('');
+      setTempEmailMessages([]);
+      setSelectedEmailId(null);
+      setEmailContent(null);
+      toast({ title: "Sessão encerrada" });
+    } catch (error: any) {
+      console.error('Delete session error:', error);
+    }
+  };
 
   // ========== FORMATTERS ==========
 
@@ -1657,10 +1800,10 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Mail className="w-5 h-5 text-orange-500" />
-                Email Temporário
+                Email Temporário - Guerrilla Mail
               </CardTitle>
               <CardDescription>
-                Crie emails descartáveis para cadastros e testes (usando serviços gratuitos)
+                Crie emails descartáveis para cadastros e testes (API real do Guerrilla Mail)
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -1689,17 +1832,7 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
 
                   <div className="flex gap-2">
                     <Button
-                      onClick={async () => {
-                        setLoadingTempEmail(true);
-                        // Generate random temp email using guerrillamail API (free)
-                        const randomUser = Math.random().toString(36).substring(2, 12);
-                        const domains = ["sharklasers.com", "guerrillamail.com", "guerrillamail.net", "grr.la", "guerrillamail.org"];
-                        const domain = domains[Math.floor(Math.random() * domains.length)];
-                        setTempEmail(`${randomUser}@${domain}`);
-                        setTempEmailMessages([]);
-                        setLoadingTempEmail(false);
-                        toast({ title: "Email temporário gerado!", description: "Use este email para cadastros" });
-                      }}
+                      onClick={generateTempEmail}
                       disabled={loadingTempEmail}
                       className="flex-1"
                     >
@@ -1708,55 +1841,57 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
                       ) : (
                         <RefreshCw className="w-4 h-4 mr-2" />
                       )}
-                      Gerar Novo Email
+                      {tempEmail ? "Novo Email" : "Gerar Email"}
                     </Button>
+                    {tempEmail && (
+                      <Button
+                        variant="destructive"
+                        size="icon"
+                        onClick={deleteTempEmailSession}
+                        title="Encerrar sessão"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    )}
                   </div>
 
                   <div className="p-4 bg-muted/30 rounded-lg space-y-2">
                     <h4 className="font-medium text-sm flex items-center gap-2">
                       <Sparkles className="w-4 h-4 text-yellow-500" />
-                      Domínios Gratuitos
+                      Domínios Disponíveis
                     </h4>
                     <div className="flex flex-wrap gap-1">
-                      {["sharklasers.com", "guerrillamail.com", "grr.la", "pokemail.net", "spam4.me"].map((d) => (
+                      {["sharklasers.com", "guerrillamail.com", "guerrillamail.net", "grr.la", "guerrillamail.org"].map((d) => (
                         <Badge key={d} variant="outline" className="text-xs">
                           {d}
                         </Badge>
                       ))}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      Estes são domínios de serviços de email temporário gratuitos.
+                      O domínio é atribuído automaticamente pelo Guerrilla Mail.
                     </p>
                   </div>
+
+                  {tempEmailSidToken && (
+                    <div className="p-3 bg-green-500/10 border border-green-500/30 rounded-lg">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle className="w-4 h-4 text-green-500" />
+                        <span className="text-sm font-medium text-green-600">Sessão Ativa</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Emails recebidos aparecerão em tempo real
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <Label>Mensagens Recebidas</Label>
+                    <Label>Mensagens Recebidas ({tempEmailMessages.length})</Label>
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={async () => {
-                        if (!tempEmail) {
-                          toast({ title: "Gere um email primeiro", variant: "destructive" });
-                          return;
-                        }
-                        setCheckingMessages(true);
-                        // Simulate checking - in production would use actual API
-                        setTimeout(() => {
-                          setTempEmailMessages([
-                            {
-                              id: "1",
-                              from: "noreply@example.com",
-                              subject: "Confirmação de Cadastro",
-                              date: new Date().toISOString(),
-                              body: "Clique no link para confirmar seu cadastro: https://example.com/verify/abc123"
-                            }
-                          ]);
-                          setCheckingMessages(false);
-                          toast({ title: "Caixa de entrada atualizada" });
-                        }, 2000);
-                      }}
+                      onClick={checkTempEmailMessages}
                       disabled={checkingMessages || !tempEmail}
                     >
                       {checkingMessages ? (
@@ -1768,7 +1903,7 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
                     </Button>
                   </div>
 
-                  <ScrollArea className="h-[250px] rounded-lg border">
+                  <ScrollArea className="h-[200px] rounded-lg border">
                     <div className="p-4 space-y-2">
                       {tempEmailMessages.length === 0 ? (
                         <div className="text-center py-8 text-muted-foreground">
@@ -1778,20 +1913,84 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
                         </div>
                       ) : (
                         tempEmailMessages.map((msg) => (
-                          <div key={msg.id} className="p-3 bg-muted/50 rounded-lg space-y-1">
+                          <div 
+                            key={msg.id} 
+                            className={`p-3 rounded-lg space-y-1 cursor-pointer transition-colors ${
+                              selectedEmailId === msg.id 
+                                ? 'bg-primary/20 border border-primary/30' 
+                                : 'bg-muted/50 hover:bg-muted/70'
+                            }`}
+                            onClick={() => fetchEmailContent(msg.id)}
+                          >
                             <div className="flex items-center justify-between">
-                              <p className="font-medium text-sm truncate">{msg.subject}</p>
-                              <span className="text-xs text-muted-foreground">
-                                {new Date(msg.date).toLocaleTimeString("pt-BR")}
+                              <p className="font-medium text-sm truncate flex-1">{msg.subject}</p>
+                              <span className="text-xs text-muted-foreground ml-2">
+                                {new Date(msg.date).toLocaleTimeString("pt-BR", { hour: '2-digit', minute: '2-digit' })}
                               </span>
                             </div>
-                            <p className="text-xs text-muted-foreground">De: {msg.from}</p>
-                            <p className="text-xs mt-2 line-clamp-2">{msg.body}</p>
+                            <p className="text-xs text-muted-foreground truncate">De: {msg.from}</p>
+                            {msg.excerpt && (
+                              <p className="text-xs mt-1 line-clamp-1 text-muted-foreground">{msg.excerpt}</p>
+                            )}
                           </div>
                         ))
                       )}
                     </div>
                   </ScrollArea>
+
+                  {/* Email content viewer */}
+                  {selectedEmailId && (
+                    <div className="p-4 border rounded-lg bg-background/50">
+                      <div className="flex items-center justify-between mb-3">
+                        <h4 className="font-medium text-sm">Conteúdo do Email</h4>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setSelectedEmailId(null);
+                            setEmailContent(null);
+                          }}
+                        >
+                          <XCircle className="w-4 h-4" />
+                        </Button>
+                      </div>
+                      {loadingEmailContent ? (
+                        <div className="flex items-center justify-center py-8">
+                          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                        </div>
+                      ) : emailContent ? (
+                        <div className="space-y-2">
+                          <div className="text-xs text-muted-foreground">
+                            <strong>De:</strong> {emailContent.from}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            <strong>Assunto:</strong> {emailContent.subject}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            <strong>Data:</strong> {new Date(emailContent.date).toLocaleString("pt-BR")}
+                          </div>
+                          <ScrollArea className="h-[150px] mt-3 p-3 bg-muted/30 rounded">
+                            <div 
+                              className="text-sm prose prose-sm dark:prose-invert max-w-none"
+                              dangerouslySetInnerHTML={{ __html: emailContent.body || '' }}
+                            />
+                          </ScrollArea>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="w-full mt-2"
+                            onClick={() => {
+                              navigator.clipboard.writeText(emailContent.body?.replace(/<[^>]*>/g, '') || '');
+                              toast({ title: "Conteúdo copiado!" });
+                            }}
+                          >
+                            <Copy className="w-3 h-3 mr-1" />
+                            Copiar Texto
+                          </Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1802,9 +2001,9 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
                 </h4>
                 <ul className="text-sm text-muted-foreground space-y-1 mt-2">
                   <li>• Emails temporários são públicos - não use para informações sensíveis</li>
-                  <li>• As mensagens expiram após algumas horas</li>
+                  <li>• As mensagens expiram após aproximadamente 1 hora</li>
                   <li>• Use apenas para testes e cadastros temporários</li>
-                  <li>• Serviços: Guerrilla Mail, TempMail.org (gratuitos)</li>
+                  <li>• Integração real com API do Guerrilla Mail</li>
                 </ul>
               </div>
             </CardContent>
