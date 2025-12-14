@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { 
-  Maximize2, Minimize2, ExternalLink, RefreshCw, Sparkles, X, Copy, Check, Loader2
+  Maximize2, Minimize2, ExternalLink, RefreshCw, Sparkles, X, Copy, Check, Loader2, Settings
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,6 +19,7 @@ interface Credentials {
 }
 
 export default function BadaroChatProPlus({ onBack }: BadaroChatProPlusProps) {
+  const navigate = useNavigate();
   const [isExpanded, setIsExpanded] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -109,6 +111,16 @@ export default function BadaroChatProPlus({ onBack }: BadaroChatProPlusProps) {
               className="text-xs font-bold"
             >
               🔑 Login
+            </Button>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={() => { setIsFullscreen(false); navigate("/badaro-settings"); }}
+              className="text-xs font-bold"
+              title="Configurações"
+            >
+              <Settings className="w-3 h-3 mr-1" />
+              Config
             </Button>
             <Button variant="ghost" size="icon" onClick={refreshIframe} title="Recarregar">
               <RefreshCw className="w-4 h-4" />

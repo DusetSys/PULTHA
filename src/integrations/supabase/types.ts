@@ -1693,6 +1693,39 @@ export type Database = {
         }
         Relationships: []
       }
+      user_ai_credentials: {
+        Row: {
+          created_at: string
+          credential_key: string
+          credential_value: string
+          id: string
+          is_active: boolean | null
+          service_name: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          credential_key: string
+          credential_value: string
+          id?: string
+          is_active?: boolean | null
+          service_name: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          credential_key?: string
+          credential_value?: string
+          id?: string
+          is_active?: boolean | null
+          service_name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_credits: {
         Row: {
           balance: number
