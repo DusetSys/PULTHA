@@ -14,6 +14,7 @@ import AdminPage from "./pages/AdminPage";
 import AnalyticsPage from "./pages/AnalyticsPage";
 import SettingsPage from "./pages/SettingsPage";
 import ScrapingPage from "./pages/ScrapingPage";
+import WebScrapingPage from "./pages/WebScrapingPage";
 import ScrapingAnalyticsPage from "./pages/ScrapingAnalyticsPage";
 import LeadsPage from "./pages/LeadsPage";
 import OptInFormPage from "./pages/OptInFormPage";
@@ -131,6 +132,14 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <ScrapingPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/web-scraping"
+        element={
+          <ProtectedRoute>
+            <WebScrapingPage />
           </ProtectedRoute>
         }
       />

@@ -26,6 +26,7 @@ import {
   UserPlus,
   CreditCard,
   Package,
+  Globe,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 import NotificationsPopover from "@/components/NotificationsPopover";
@@ -53,8 +54,9 @@ const navItems = [
   { id: "lists", name: "Listas", icon: Database, path: "/lists" },
   { id: "campaigns", name: "Campanhas", icon: Rocket, path: "/campaigns" },
   { id: "retries", name: "Retries", icon: Zap, path: "/retries" },
-  { id: "scraping", name: "Raspagem", icon: ScanSearch, path: "/scraping" },
-  { id: "scraping-analytics", name: "Scraping Analytics", icon: BarChart3, path: "/scraping/analytics", highlight: true },
+  { id: "scraping", name: "Telegram", icon: ScanSearch, path: "/scraping" },
+  { id: "web-scraping", name: "Web & Redes", icon: Globe, path: "/web-scraping", highlight: true },
+  { id: "scraping-analytics", name: "Scraping Analytics", icon: BarChart3, path: "/scraping/analytics" },
   { id: "analytics", name: "Analytics", icon: BarChart3, path: "/analytics" },
   { id: "plans", name: "Planos", icon: CreditCard, path: "/plans" },
   { id: "settings", name: "Configurações", icon: Settings, path: "/settings" },
