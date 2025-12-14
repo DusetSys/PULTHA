@@ -42,6 +42,7 @@ import ProxyManagerPage from "./pages/ProxyManagerPage";
 import AutomationMonitorPage from "./pages/AutomationMonitorPage";
 import UnifiedScrapingPage from "./pages/UnifiedScrapingPage";
 import SocialAccountsConfigPage from "./pages/SocialAccountsConfigPage";
+import CloudAccountsScrapingPage from "./pages/CloudAccountsScrapingPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -302,6 +303,7 @@ function AppRoutes() {
       <Route path="/monitor" element={<ProtectedRoute><AutomationMonitorPage /></ProtectedRoute>} />
       <Route path="/scraping-central" element={<ProtectedRoute><UnifiedScrapingPage /></ProtectedRoute>} />
       <Route path="/accounts-config" element={<ProtectedRoute><SocialAccountsConfigPage /></ProtectedRoute>} />
+      <Route path="/cloud-scraping" element={<ProtectedRoute><CloudAccountsScrapingPage /></ProtectedRoute>} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );
