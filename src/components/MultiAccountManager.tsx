@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { z } from "zod";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -155,8 +156,46 @@ export default function MultiAccountManager({
   };
 
   const handleAddAccount = async () => {
-    if (!newAccount.name) {
-      toast({ title: "Erro", description: "Nome da conta é obrigatório", variant: "destructive" });
+    // Schema de validação com Zod
+    const accountSchema = z.object({
+      name: z.string()
+        .trim()
+        .min(1, "Nome da conta é obrigatório")
+        .max(100, "Nome deve ter no máximo 100 caracteres"),
+      email: z.string()
+        .trim()
+        .email("Email inválido")
+        .max(255, "Email deve ter no máximo 255 caracteres")
+        .optional()
+        .or(z.literal("")),
+      password: z.string()
+        .max(255, "Senha deve ter no máximo 255 caracteres")
+        .optional()
+        .or(z.literal("")),
+      proxy_host: z.string()
+        .trim()
+        .max(255, "Host do proxy deve ter no máximo 255 caracteres")
+        .optional()
+        .or(z.literal("")),
+      proxy_port: z.string()
+        .trim()
+        .regex(/^(\d{1,5})?$/, "Porta inválida")
+        .optional()
+        .or(z.literal("")),
+    });
+
+    // Validar dados
+    const validationResult = accountSchema.safeParse({
+      name: newAccount.name,
+      email: newAccount.email,
+      password: newAccount.password,
+      proxy_host: newAccount.proxy_host,
+      proxy_port: newAccount.proxy_port,
+    });
+
+    if (!validationResult.success) {
+      const firstError = validationResult.error.errors[0];
+      toast({ title: "Erro de validação", description: firstError.message, variant: "destructive" });
       return;
     }
 
