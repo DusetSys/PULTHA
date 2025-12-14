@@ -2,11 +2,16 @@ import { createContext, useContext, useEffect, useState, ReactNode } from "react
 import { User, Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
+type UserRole = "admin" | "user" | "funcional";
+
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   userCode: string | null;
+  userRole: UserRole | null;
   isAdmin: boolean;
+  isFuncional: boolean;
+  isProtectedUser: boolean;
   isApproved: boolean;
   isLoading: boolean;
   signUp: (password: string, referralCode: string) => Promise<{ error: Error | null; userCode: string | null; isAutoApproved?: boolean }>;
@@ -20,9 +25,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [userCode, setUserCode] = useState<string | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [userRole, setUserRole] = useState<UserRole | null>(null);
   const [isApproved, setIsApproved] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+
+  const isAdmin = userRole === "admin";
+  const isFuncional = userRole === "funcional";
+  const isProtectedUser = userRole === "admin" || userRole === "funcional";
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
@@ -36,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }, 0);
         } else {
           setUserCode(null);
-          setIsAdmin(false);
+          setUserRole(null);
           setIsApproved(false);
         }
       }
@@ -75,9 +84,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .maybeSingle();
       
       if (roleData) {
-        setIsAdmin(roleData.role === "admin");
-        // Admin is always approved
-        if (roleData.role === "admin") {
+        setUserRole(roleData.role as UserRole);
+        // Admin and funcional are always approved
+        if (roleData.role === "admin" || roleData.role === "funcional") {
           setIsApproved(true);
         }
       }
@@ -200,12 +209,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setSession(null);
     setUserCode(null);
-    setIsAdmin(false);
+    setUserRole(null);
     setIsApproved(false);
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, userCode, isAdmin, isApproved, isLoading, signUp, signIn, signOut }}>
+    <AuthContext.Provider value={{ user, session, userCode, userRole, isAdmin, isFuncional, isProtectedUser, isApproved, isLoading, signUp, signIn, signOut }}>
       {children}
     </AuthContext.Provider>
   );
