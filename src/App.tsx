@@ -13,6 +13,7 @@ import ListsPage from "./pages/ListsPage";
 import AdminPage from "./pages/AdminPage";
 import AnalyticsPage from "./pages/AnalyticsPage";
 import SettingsPage from "./pages/SettingsPage";
+import ScrapingPage from "./pages/ScrapingPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -116,6 +117,14 @@ function AppRoutes() {
           <AdminRoute>
             <SettingsPage />
           </AdminRoute>
+        }
+      />
+      <Route
+        path="/scraping"
+        element={
+          <ProtectedRoute>
+            <ScrapingPage />
+          </ProtectedRoute>
         }
       />
       <Route path="*" element={<NotFound />} />

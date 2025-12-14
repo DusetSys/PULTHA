@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.test-connection]
 verify_jwt = false
+
+[functions.telegram-scraper]
+verify_jwt = false
