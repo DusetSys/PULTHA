@@ -1800,10 +1800,10 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Mail className="w-5 h-5 text-orange-500" />
-                Email Temporário - Guerrilla Mail
+                BADARO TempMail
               </CardTitle>
               <CardDescription>
-                Crie emails descartáveis para cadastros e testes (API real do Guerrilla Mail)
+                Crie emails descartáveis para cadastros e testes
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -1868,7 +1868,7 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
                       ))}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      O domínio é atribuído automaticamente pelo Guerrilla Mail.
+                      O domínio é atribuído automaticamente pelo BADARO TempMail.
                     </p>
                   </div>
 
@@ -2003,7 +2003,7 @@ export default function AdditionalServices({ onDataProcessed }: Props) {
                   <li>• Emails temporários são públicos - não use para informações sensíveis</li>
                   <li>• As mensagens expiram após aproximadamente 1 hora</li>
                   <li>• Use apenas para testes e cadastros temporários</li>
-                  <li>• Integração real com API do Guerrilla Mail</li>
+                  <li>• Serviço exclusivo BADARO TempMail</li>
                 </ul>
               </div>
             </CardContent>

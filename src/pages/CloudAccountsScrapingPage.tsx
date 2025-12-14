@@ -1189,6 +1189,7 @@ export default function CloudAccountsScrapingPage() {
         <AndroidAuthEnvironment
           platform={showAndroidAuth.platform as "google" | "microsoft"}
           accountEmail={showAndroidAuth.metadata?.email}
+          accountId={showAndroidAuth.id}
           onAuthComplete={handleAndroidAuthComplete}
           onClose={() => setShowAndroidAuth(null)}
         />
