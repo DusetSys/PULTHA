@@ -44,3 +44,6 @@ verify_jwt = false
 
 [functions.proxy-monitor]
 verify_jwt = false
+
+[functions.automation-session]
+verify_jwt = false
