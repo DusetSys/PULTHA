@@ -83,6 +83,34 @@ export default function BadaroChatProPlus({ onBack }: BadaroChatProPlusProps) {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
+  const quickLogin = async () => {
+    if (!credentials) {
+      await fetchCredentials();
+    }
+    if (credentials) {
+      // Copy email first
+      await navigator.clipboard.writeText(credentials.email);
+      toast({ 
+        title: "📧 Email copiado!", 
+        description: "Cole no campo de login do MyHub. A senha será copiada em 3 segundos..." 
+      });
+      
+      // After 3 seconds, copy password
+      setTimeout(async () => {
+        await navigator.clipboard.writeText(credentials.password);
+        toast({ 
+          title: "🔑 Senha copiada!", 
+          description: "Agora cole no campo de senha do MyHub" 
+        });
+      }, 3000);
+    }
+  };
+
+  const openLoginInNewTab = () => {
+    window.open('https://myhub.ia.br/login', '_blank');
+    quickLogin();
+  };
+
   // Fullscreen mode - renders as a fixed overlay
   if (isFullscreen) {
     return (
@@ -172,6 +200,14 @@ export default function BadaroChatProPlus({ onBack }: BadaroChatProPlusProps) {
                     {copiedField === "Senha" ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
                   </Button>
                 </div>
+                <Button 
+                  variant="default" 
+                  size="sm" 
+                  onClick={openLoginInNewTab}
+                  className="text-xs font-bold bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
+                >
+                  🚀 Login Rápido
+                </Button>
               </>
             ) : (
               <span className="text-xs text-destructive">Credenciais não configuradas</span>
@@ -305,6 +341,14 @@ export default function BadaroChatProPlus({ onBack }: BadaroChatProPlusProps) {
                   {copiedField === "Senha" ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
                 </Button>
               </div>
+              <Button 
+                variant="default" 
+                size="sm" 
+                onClick={openLoginInNewTab}
+                className="text-xs font-bold bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
+              >
+                🚀 Login Rápido
+              </Button>
             </>
           ) : (
             <span className="text-xs text-destructive">Credenciais não configuradas</span>
