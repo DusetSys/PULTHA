@@ -202,15 +202,21 @@ export type Database = {
       }
       contacts: {
         Row: {
+          activity_score: number | null
           created_at: string | null
           email: string | null
           id: string
+          is_verified: boolean | null
+          last_active_at: string | null
           last_contacted_at: string | null
           name: string | null
           notes: string | null
           phone: string | null
           platform: string
+          scraped_at: string | null
           source: string | null
+          source_group: string | null
+          source_group_type: string | null
           status: string | null
           tags: string[] | null
           updated_at: string | null
@@ -218,15 +224,21 @@ export type Database = {
           username: string | null
         }
         Insert: {
+          activity_score?: number | null
           created_at?: string | null
           email?: string | null
           id?: string
+          is_verified?: boolean | null
+          last_active_at?: string | null
           last_contacted_at?: string | null
           name?: string | null
           notes?: string | null
           phone?: string | null
           platform: string
+          scraped_at?: string | null
           source?: string | null
+          source_group?: string | null
+          source_group_type?: string | null
           status?: string | null
           tags?: string[] | null
           updated_at?: string | null
@@ -234,15 +246,21 @@ export type Database = {
           username?: string | null
         }
         Update: {
+          activity_score?: number | null
           created_at?: string | null
           email?: string | null
           id?: string
+          is_verified?: boolean | null
+          last_active_at?: string | null
           last_contacted_at?: string | null
           name?: string | null
           notes?: string | null
           phone?: string | null
           platform?: string
+          scraped_at?: string | null
           source?: string | null
+          source_group?: string | null
+          source_group_type?: string | null
           status?: string | null
           tags?: string[] | null
           updated_at?: string | null
@@ -307,6 +325,107 @@ export type Database = {
           user_code?: string
         }
         Relationships: []
+      }
+      scheduled_scrapes: {
+        Row: {
+          created_at: string
+          frequency: string
+          id: string
+          is_active: boolean
+          last_run_at: string | null
+          name: string
+          next_run_at: string | null
+          platform: string
+          target: string
+          target_type: string
+          total_scraped: number | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          frequency?: string
+          id?: string
+          is_active?: boolean
+          last_run_at?: string | null
+          name: string
+          next_run_at?: string | null
+          platform?: string
+          target: string
+          target_type?: string
+          total_scraped?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          frequency?: string
+          id?: string
+          is_active?: boolean
+          last_run_at?: string | null
+          name?: string
+          next_run_at?: string | null
+          platform?: string
+          target?: string
+          target_type?: string
+          total_scraped?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      scrape_history: {
+        Row: {
+          completed_at: string | null
+          contacts_found: number | null
+          contacts_new: number | null
+          error_message: string | null
+          id: string
+          platform: string
+          scheduled_scrape_id: string | null
+          started_at: string
+          status: string
+          target: string
+          target_type: string
+          user_id: string
+        }
+        Insert: {
+          completed_at?: string | null
+          contacts_found?: number | null
+          contacts_new?: number | null
+          error_message?: string | null
+          id?: string
+          platform?: string
+          scheduled_scrape_id?: string | null
+          started_at?: string
+          status?: string
+          target: string
+          target_type?: string
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          contacts_found?: number | null
+          contacts_new?: number | null
+          error_message?: string | null
+          id?: string
+          platform?: string
+          scheduled_scrape_id?: string | null
+          started_at?: string
+          status?: string
+          target?: string
+          target_type?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scrape_history_scheduled_scrape_id_fkey"
+            columns: ["scheduled_scrape_id"]
+            isOneToOne: false
+            referencedRelation: "scheduled_scrapes"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       system_configs: {
         Row: {

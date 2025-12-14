@@ -11,3 +11,9 @@ verify_jwt = false
 
 [functions.telegram-scraper]
 verify_jwt = false
+
+[functions.telegram-mtproto]
+verify_jwt = false
+
+[functions.scheduled-scraper]
+verify_jwt = false
