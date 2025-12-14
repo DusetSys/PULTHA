@@ -17,6 +17,13 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
+// Import illustration images
+import iosShareImg from "@/assets/install-ios-share.png";
+import iosAddImg from "@/assets/install-ios-add.png";
+import androidMenuImg from "@/assets/install-android-menu.png";
+import downloadImg from "@/assets/install-download.png";
+import successImg from "@/assets/install-success.png";
+
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
@@ -100,21 +107,66 @@ export default function InstallPage() {
   };
 
   const iosSteps = [
-    { icon: Share, title: "Toque em Compartilhar", description: "Na barra inferior do Safari, toque no ícone de compartilhar (quadrado com seta para cima)" },
-    { icon: Plus, title: "Adicionar à Tela de Início", description: "Role para baixo e toque em 'Adicionar à Tela de Início'" },
-    { icon: Check, title: "Confirme a instalação", description: "Toque em 'Adicionar' no canto superior direito" },
+    { 
+      icon: Share, 
+      image: iosShareImg,
+      title: "Toque em Compartilhar", 
+      description: "Na barra inferior do Safari, toque no ícone de compartilhar (quadrado com seta para cima)" 
+    },
+    { 
+      icon: Plus, 
+      image: iosAddImg,
+      title: "Adicionar à Tela de Início", 
+      description: "Role para baixo e toque em 'Adicionar à Tela de Início'" 
+    },
+    { 
+      icon: Check, 
+      image: successImg,
+      title: "Confirme a instalação", 
+      description: "Toque em 'Adicionar' no canto superior direito" 
+    },
   ];
 
   const androidSteps = [
-    { icon: MoreVertical, title: "Abra o menu", description: "Toque nos três pontos no canto superior direito do Chrome" },
-    { icon: Download, title: "Instalar aplicativo", description: "Toque em 'Instalar aplicativo' ou 'Adicionar à tela inicial'" },
-    { icon: Check, title: "Confirme a instalação", description: "Toque em 'Instalar' na janela de confirmação" },
+    { 
+      icon: MoreVertical, 
+      image: androidMenuImg,
+      title: "Abra o menu", 
+      description: "Toque nos três pontos no canto superior direito do Chrome" 
+    },
+    { 
+      icon: Download, 
+      image: downloadImg,
+      title: "Instalar aplicativo", 
+      description: "Toque em 'Instalar aplicativo' ou 'Adicionar à tela inicial'" 
+    },
+    { 
+      icon: Check, 
+      image: successImg,
+      title: "Confirme a instalação", 
+      description: "Toque em 'Instalar' na janela de confirmação" 
+    },
   ];
 
   const desktopSteps = [
-    { icon: Chrome, title: "Ícone de instalação", description: "Clique no ícone de instalação na barra de endereços do navegador" },
-    { icon: Download, title: "Instalar", description: "Clique em 'Instalar' na janela de confirmação" },
-    { icon: Check, title: "Pronto!", description: "O aplicativo será adicionado aos seus programas" },
+    { 
+      icon: Chrome, 
+      image: androidMenuImg,
+      title: "Ícone de instalação", 
+      description: "Clique no ícone de instalação na barra de endereços do navegador" 
+    },
+    { 
+      icon: Download, 
+      image: downloadImg,
+      title: "Instalar", 
+      description: "Clique em 'Instalar' na janela de confirmação" 
+    },
+    { 
+      icon: Check, 
+      image: successImg,
+      title: "Pronto!", 
+      description: "O aplicativo será adicionado aos seus programas" 
+    },
   ];
 
   const currentSteps = platform === "ios" ? iosSteps : platform === "android" ? androidSteps : desktopSteps;
@@ -145,9 +197,9 @@ export default function InstallPage() {
       </button>
 
       <div className="relative z-10 p-4 pt-20 pb-8 max-w-2xl mx-auto">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="w-20 h-20 mx-auto mb-4 rounded-2xl bg-gradient-to-r from-primary via-secondary to-primary flex items-center justify-center shadow-neon">
+        {/* Header with animation */}
+        <div className="text-center mb-8 animate-fade-in">
+          <div className="w-20 h-20 mx-auto mb-4 rounded-2xl bg-gradient-to-r from-primary via-secondary to-primary flex items-center justify-center shadow-neon animate-float">
             <Zap className="w-10 h-10 text-primary-foreground" />
           </div>
           <h1 className="text-3xl font-display font-black text-primary mb-2">
@@ -160,7 +212,7 @@ export default function InstallPage() {
 
         {/* Already installed message */}
         {isInstalled && (
-          <Card className="mb-6 border-green-500/50 bg-green-500/10">
+          <Card className="mb-6 border-green-500/50 bg-green-500/10 animate-scale-in">
             <CardContent className="pt-6">
               <div className="flex items-center gap-3 text-green-500">
                 <Check className="w-6 h-6" />
@@ -177,7 +229,7 @@ export default function InstallPage() {
 
         {/* Quick install button for supported browsers */}
         {isInstallable && !isInstalled && (
-          <Card className="mb-6 border-primary/50 bg-primary/5">
+          <Card className="mb-6 border-primary/50 bg-primary/5 animate-scale-in">
             <CardContent className="pt-6">
               <Button 
                 onClick={handleInstall} 
@@ -195,11 +247,11 @@ export default function InstallPage() {
         )}
 
         {/* Platform tabs */}
-        <div className="flex gap-2 mb-6">
+        <div className="flex gap-2 mb-6 animate-fade-in" style={{ animationDelay: "0.1s" }}>
           <Button
             variant={platform === "ios" ? "default" : "outline"}
             onClick={() => setPlatform("ios")}
-            className="flex-1 gap-2"
+            className="flex-1 gap-2 transition-all duration-300"
           >
             <Apple className="w-4 h-4" />
             iPhone/iPad
@@ -207,7 +259,7 @@ export default function InstallPage() {
           <Button
             variant={platform === "android" ? "default" : "outline"}
             onClick={() => setPlatform("android")}
-            className="flex-1 gap-2"
+            className="flex-1 gap-2 transition-all duration-300"
           >
             <Smartphone className="w-4 h-4" />
             Android
@@ -215,15 +267,15 @@ export default function InstallPage() {
           <Button
             variant={platform === "desktop" ? "default" : "outline"}
             onClick={() => setPlatform("desktop")}
-            className="flex-1 gap-2"
+            className="flex-1 gap-2 transition-all duration-300"
           >
             <Chrome className="w-4 h-4" />
             Desktop
           </Button>
         </div>
 
-        {/* Installation steps */}
-        <Card>
+        {/* Installation steps with images */}
+        <Card className="animate-fade-in" style={{ animationDelay: "0.2s" }}>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               {platform === "ios" && <Apple className="w-5 h-5" />}
@@ -240,15 +292,29 @@ export default function InstallPage() {
               }
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-6">
             {currentSteps.map((step, index) => {
               const Icon = step.icon;
               return (
-                <div key={index} className="flex gap-4">
-                  <div className="flex-shrink-0 w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center">
-                    <span className="text-primary font-bold">{index + 1}</span>
+                <div 
+                  key={index} 
+                  className="flex gap-4 animate-fade-in"
+                  style={{ animationDelay: `${0.3 + index * 0.1}s` }}
+                >
+                  <div className="flex-shrink-0">
+                    <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center mb-2">
+                      <span className="text-primary font-bold text-lg">{index + 1}</span>
+                    </div>
+                    {/* Illustration image */}
+                    <div className="w-16 h-16 rounded-xl overflow-hidden bg-muted/50 border border-border shadow-sm">
+                      <img 
+                        src={step.image} 
+                        alt={step.title}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
                   </div>
-                  <div className="flex-1 pt-1">
+                  <div className="flex-1 pt-2">
                     <div className="flex items-center gap-2 mb-1">
                       <Icon className="w-4 h-4 text-primary" />
                       <h3 className="font-bold text-foreground">{step.title}</h3>
@@ -262,42 +328,35 @@ export default function InstallPage() {
         </Card>
 
         {/* Benefits */}
-        <Card className="mt-6">
+        <Card className="mt-6 animate-fade-in" style={{ animationDelay: "0.6s" }}>
           <CardHeader>
             <CardTitle>Vantagens do App</CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="space-y-3">
-              <li className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-whatsapp/20 flex items-center justify-center">
-                  <Check className="w-4 h-4 text-whatsapp" />
-                </div>
-                <span className="text-sm">Acesso rápido pela tela inicial</span>
-              </li>
-              <li className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-telegram/20 flex items-center justify-center">
-                  <Check className="w-4 h-4 text-telegram" />
-                </div>
-                <span className="text-sm">Funciona offline (recursos básicos)</span>
-              </li>
-              <li className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-facebook/20 flex items-center justify-center">
-                  <Check className="w-4 h-4 text-facebook" />
-                </div>
-                <span className="text-sm">Notificações push em tempo real</span>
-              </li>
-              <li className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-instagram-pink/20 flex items-center justify-center">
-                  <Check className="w-4 h-4 text-instagram-pink" />
-                </div>
-                <span className="text-sm">Experiência nativa sem barra do navegador</span>
-              </li>
+              {[
+                { color: "whatsapp", text: "Acesso rápido pela tela inicial" },
+                { color: "telegram", text: "Funciona offline (recursos básicos)" },
+                { color: "facebook", text: "Notificações push em tempo real" },
+                { color: "instagram-pink", text: "Experiência nativa sem barra do navegador" },
+              ].map((item, index) => (
+                <li 
+                  key={index}
+                  className="flex items-center gap-3 animate-fade-in"
+                  style={{ animationDelay: `${0.7 + index * 0.1}s` }}
+                >
+                  <div className={`w-8 h-8 rounded-full bg-${item.color}/20 flex items-center justify-center`}>
+                    <Check className={`w-4 h-4 text-${item.color}`} />
+                  </div>
+                  <span className="text-sm">{item.text}</span>
+                </li>
+              ))}
             </ul>
           </CardContent>
         </Card>
 
         {/* Back to login */}
-        <div className="mt-8 text-center">
+        <div className="mt-8 text-center animate-fade-in" style={{ animationDelay: "1.1s" }}>
           <Button variant="outline" onClick={() => navigate("/auth")} className="gap-2">
             <ArrowLeft className="w-4 h-4" />
             Voltar para Login

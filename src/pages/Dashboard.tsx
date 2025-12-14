@@ -30,6 +30,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
 import BadaroChatInline from "@/components/BadaroChatInline";
 import NotificationsPopover from "@/components/NotificationsPopover";
+import { OnboardingModal, useOnboarding } from "@/components/OnboardingModal";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -80,6 +81,7 @@ export default function Dashboard() {
   const [activeFeature, setActiveFeature] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [stats, setStats] = useState<DashboardStats>({ contacts: 0, campaigns: 0, messages: 0, leads: 0 });
+  const { showOnboarding, completeOnboarding } = useOnboarding();
 
   useEffect(() => {
     if (user) {
@@ -137,7 +139,11 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-background safe-area-top safe-area-bottom">
+    <>
+      {/* Onboarding Modal for first-time PWA users */}
+      {showOnboarding && <OnboardingModal onComplete={completeOnboarding} />}
+      
+      <div className="min-h-screen bg-background safe-area-top safe-area-bottom">
       {/* Background effects - Warm Sand/Beige/Rose */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-0 left-0 w-full h-full bg-gradient-warm" />
@@ -331,5 +337,6 @@ export default function Dashboard() {
         />
       )}
     </div>
+    </>
   );
 }
