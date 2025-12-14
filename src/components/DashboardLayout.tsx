@@ -55,6 +55,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -62,47 +67,55 @@ interface DashboardLayoutProps {
   description?: string;
 }
 
-// Plataformas organizadas por categoria
+// Plataformas organizadas por categoria com cores
 const platformCategories = [
   {
     name: "Mensagens",
+    icon: MessageCircle,
+    defaultOpen: true,
     platforms: [
-      { id: "whatsapp", name: "WhatsApp", icon: Phone, bgClass: "bg-whatsapp" },
-      { id: "telegram", name: "Telegram", icon: Send, bgClass: "bg-telegram" },
-      { id: "messenger", name: "Messenger", icon: MessageCircle, bgClass: "bg-blue-500" },
-      { id: "viber", name: "Viber", icon: Phone, bgClass: "bg-viber" },
-      { id: "wechat", name: "WeChat", icon: MessageCircle, bgClass: "bg-green-500" },
-      { id: "discord", name: "Discord", icon: Disc, bgClass: "bg-discord" },
+      { id: "whatsapp", name: "WhatsApp", icon: Phone, bgClass: "bg-whatsapp", textClass: "text-whatsapp" },
+      { id: "telegram", name: "Telegram", icon: Send, bgClass: "bg-telegram", textClass: "text-telegram" },
+      { id: "messenger", name: "Messenger", icon: MessageCircle, bgClass: "bg-blue-500", textClass: "text-blue-500" },
+      { id: "viber", name: "Viber", icon: Phone, bgClass: "bg-viber", textClass: "text-viber" },
+      { id: "wechat", name: "WeChat", icon: MessageCircle, bgClass: "bg-green-500", textClass: "text-green-500" },
+      { id: "discord", name: "Discord", icon: Disc, bgClass: "bg-discord", textClass: "text-discord" },
     ]
   },
   {
     name: "Social",
+    icon: Users,
+    defaultOpen: true,
     platforms: [
-      { id: "instagram", name: "Instagram", icon: Instagram, bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange" },
-      { id: "facebook", name: "Facebook", icon: Facebook, bgClass: "bg-facebook" },
-      { id: "twitter", name: "X (Twitter)", icon: Twitter, bgClass: "bg-foreground/10" },
-      { id: "threads", name: "Threads", icon: MessageSquare, bgClass: "bg-foreground/10" },
-      { id: "linkedin", name: "LinkedIn", icon: Linkedin, bgClass: "bg-blue-600" },
-      { id: "pinterest", name: "Pinterest", icon: Image, bgClass: "bg-red-600" },
-      { id: "snapchat", name: "Snapchat", icon: Ghost, bgClass: "bg-yellow-400" },
-      { id: "reddit", name: "Reddit", icon: MessageSquare, bgClass: "bg-orange-500" },
-      { id: "tumblr", name: "Tumblr", icon: BookOpen, bgClass: "bg-blue-900" },
-      { id: "quora", name: "Quora", icon: HelpCircle, bgClass: "bg-red-700" },
+      { id: "instagram", name: "Instagram", icon: Instagram, bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange", textClass: "text-instagram-pink" },
+      { id: "facebook", name: "Facebook", icon: Facebook, bgClass: "bg-facebook", textClass: "text-facebook" },
+      { id: "twitter", name: "X (Twitter)", icon: Twitter, bgClass: "bg-foreground/10", textClass: "text-foreground" },
+      { id: "threads", name: "Threads", icon: MessageSquare, bgClass: "bg-foreground/10", textClass: "text-foreground" },
+      { id: "linkedin", name: "LinkedIn", icon: Linkedin, bgClass: "bg-blue-600", textClass: "text-blue-600" },
+      { id: "pinterest", name: "Pinterest", icon: Image, bgClass: "bg-red-600", textClass: "text-red-600" },
+      { id: "snapchat", name: "Snapchat", icon: Ghost, bgClass: "bg-yellow-400", textClass: "text-yellow-500" },
+      { id: "reddit", name: "Reddit", icon: MessageSquare, bgClass: "bg-orange-500", textClass: "text-orange-500" },
+      { id: "tumblr", name: "Tumblr", icon: BookOpen, bgClass: "bg-blue-900", textClass: "text-blue-400" },
+      { id: "quora", name: "Quora", icon: HelpCircle, bgClass: "bg-red-700", textClass: "text-red-500" },
     ]
   },
   {
     name: "Vídeo",
+    icon: Youtube,
+    defaultOpen: false,
     platforms: [
-      { id: "youtube", name: "YouTube", icon: Youtube, bgClass: "bg-youtube" },
-      { id: "tiktok", name: "TikTok", icon: Music2, bgClass: "bg-tiktok" },
-      { id: "twitch", name: "Twitch", icon: Tv, bgClass: "bg-purple-500" },
-      { id: "capcut", name: "CapCut", icon: Music2, bgClass: "bg-tiktok" },
+      { id: "youtube", name: "YouTube", icon: Youtube, bgClass: "bg-youtube", textClass: "text-youtube" },
+      { id: "tiktok", name: "TikTok", icon: Music2, bgClass: "bg-tiktok", textClass: "text-tiktok" },
+      { id: "twitch", name: "Twitch", icon: Tv, bgClass: "bg-purple-500", textClass: "text-purple-500" },
+      { id: "capcut", name: "CapCut", icon: Music2, bgClass: "bg-tiktok", textClass: "text-tiktok" },
     ]
   },
   {
     name: "Áudio",
+    icon: Music,
+    defaultOpen: false,
     platforms: [
-      { id: "spotify", name: "Spotify", icon: Music, bgClass: "bg-green-500" },
+      { id: "spotify", name: "Spotify", icon: Music, bgClass: "bg-green-500", textClass: "text-green-500" },
     ]
   },
 ];
@@ -285,29 +298,45 @@ export default function DashboardLayout({ children, title, description }: Dashbo
           </div>
 
           {/* Platforms by Category */}
-          <div className="mb-6 flex-1 overflow-auto">
-            {platformCategories.map((category) => (
-              <div key={category.name} className="mb-4">
-                <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 px-2">
-                  {category.name}
-                </h2>
-                <div className="space-y-0.5">
-                  {category.platforms.map((platform) => {
-                    const Icon = platform.icon;
-                    return (
-                      <button
-                        key={platform.id}
-                        onClick={() => handlePlatformClick(platform.id)}
-                        className="w-full flex items-center gap-3 px-4 py-1.5 rounded-lg transition-all duration-300 hover:bg-muted text-muted-foreground hover:text-foreground"
-                      >
-                        <Icon className="w-4 h-4" />
-                        <span className="text-sm">{platform.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+          <div className="mb-6 flex-1 overflow-auto space-y-1">
+            {platformCategories.map((category) => {
+              const CategoryIcon = category.icon;
+              return (
+                <Collapsible key={category.name} defaultOpen={category.defaultOpen}>
+                  <CollapsibleTrigger className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-muted/50 transition-colors group">
+                    <div className="flex items-center gap-2">
+                      <CategoryIcon className="w-4 h-4 text-muted-foreground" />
+                      <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                        {category.name}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground/60 bg-muted px-1.5 py-0.5 rounded">
+                        {category.platforms.length}
+                      </span>
+                    </div>
+                    <ChevronDown className="w-4 h-4 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="animate-accordion-down">
+                    <div className="space-y-0.5 mt-1 ml-2">
+                      {category.platforms.map((platform) => {
+                        const Icon = platform.icon;
+                        return (
+                          <button
+                            key={platform.id}
+                            onClick={() => handlePlatformClick(platform.id)}
+                            className="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg transition-all duration-300 hover:bg-muted text-muted-foreground hover:text-foreground group/item"
+                          >
+                            <div className={`w-6 h-6 rounded-md ${platform.bgClass} flex items-center justify-center`}>
+                              <Icon className="w-3.5 h-3.5 text-white" />
+                            </div>
+                            <span className="text-sm">{platform.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </CollapsibleContent>
+                </Collapsible>
+              );
+            })}
           </div>
 
           {/* Logout */}
