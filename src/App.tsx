@@ -17,6 +17,7 @@ import ScrapingPage from "./pages/ScrapingPage";
 import WebScrapingPage from "./pages/WebScrapingPage";
 import KeywordMonitorPage from "./pages/KeywordMonitorPage";
 import NotificationsPage from "./pages/NotificationsPage";
+import NotificationSettingsPage from "./pages/NotificationSettingsPage";
 import ScrapingAnalyticsPage from "./pages/ScrapingAnalyticsPage";
 import LeadsPage from "./pages/LeadsPage";
 import OptInFormPage from "./pages/OptInFormPage";
@@ -203,6 +204,14 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <NotificationsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/notifications/settings"
+        element={
+          <ProtectedRoute>
+            <NotificationSettingsPage />
           </ProtectedRoute>
         }
       />

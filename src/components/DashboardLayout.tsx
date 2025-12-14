@@ -46,6 +46,7 @@ import {
   BookOpen,
   HelpCircle,
   Search,
+  Bell,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 import NotificationsPopover from "@/components/NotificationsPopover";
@@ -129,6 +130,7 @@ const platformCategories = [
 const navItems = [
   { id: "dashboard", name: "Dashboard", icon: Home, path: "/dashboard" },
   { id: "monitor", name: "Monitor", icon: Activity, path: "/monitor", highlight: true },
+  { id: "notifications", name: "Notificações", icon: Bell, path: "/notifications" },
   { id: "accounts", name: "Contas Unificadas", icon: Smartphone, path: "/accounts", highlight: true },
   { id: "accounts-config", name: "Configurar Login", icon: Settings, path: "/accounts-config", highlight: true },
   { id: "cloud-scraping", name: "Google & Microsoft", icon: Globe, path: "/cloud-scraping", highlight: true },
