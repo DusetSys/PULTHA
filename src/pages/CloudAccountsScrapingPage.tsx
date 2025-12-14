@@ -41,6 +41,11 @@ import {
   AtSign,
   Briefcase,
   MapPin,
+  Key,
+  Lock,
+  ExternalLink,
+  CircleDot,
+  AlertCircle,
 } from "lucide-react";
 
 interface CloudAccount {
@@ -78,6 +83,20 @@ const MICROSOFT_SERVICES = [
   { id: "linkedin", name: "LinkedIn Contacts", icon: Briefcase, description: "Conexões sincronizadas" },
 ];
 
+const GOOGLE_AUTH_STEPS = [
+  { id: 1, title: "Adicionar Credenciais", description: "Insira seu email e senha do Google" },
+  { id: 2, title: "Verificação 2FA", description: "Confirme no app Google ou SMS" },
+  { id: 3, title: "Autorizar Acesso", description: "Permita acesso aos contatos e serviços" },
+  { id: 4, title: "Conexão Ativa", description: "Conta pronta para raspagem" },
+];
+
+const MICROSOFT_AUTH_STEPS = [
+  { id: 1, title: "Adicionar Credenciais", description: "Insira seu email e senha Microsoft" },
+  { id: 2, title: "Verificação MFA", description: "Confirme no Authenticator ou email" },
+  { id: 3, title: "Consentimento de Apps", description: "Autorize o acesso aos dados" },
+  { id: 4, title: "Conexão Ativa", description: "Conta pronta para raspagem" },
+];
+
 export default function CloudAccountsScrapingPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -91,6 +110,8 @@ export default function CloudAccountsScrapingPage() {
   const [selectedServices, setSelectedServices] = useState<string[]>([]);
   const [scrapeProgress, setScrapeProgress] = useState(0);
   const [selectedAccount, setSelectedAccount] = useState<CloudAccount | null>(null);
+  const [showAuthGuide, setShowAuthGuide] = useState<CloudAccount | null>(null);
+  const [verifying, setVerifying] = useState(false);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -98,6 +119,37 @@ export default function CloudAccountsScrapingPage() {
     password: "",
     platform: "google",
   });
+
+  const getAuthStep = (account: CloudAccount): number => {
+    if (account.is_verified) return 4;
+    if (account.metadata?.auth_step) return account.metadata.auth_step;
+    if (account.metadata?.password) return 2;
+    return 1;
+  };
+
+  const handleVerifyAccount = async (account: CloudAccount) => {
+    setVerifying(true);
+    try {
+      // Simulate verification process
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      
+      await supabase
+        .from("social_accounts")
+        .update({ 
+          is_verified: true,
+          metadata: { ...account.metadata, auth_step: 4, verified_at: new Date().toISOString() }
+        })
+        .eq("id", account.id);
+
+      toast({ title: "Conta verificada!", description: "Agora você pode iniciar a raspagem" });
+      setShowAuthGuide(null);
+      fetchAccounts();
+    } catch (error) {
+      toast({ title: "Erro", description: "Falha na verificação", variant: "destructive" });
+    } finally {
+      setVerifying(false);
+    }
+  };
 
   useEffect(() => {
     if (user) fetchAccounts();
@@ -393,32 +445,67 @@ export default function CloudAccountsScrapingPage() {
                       </Button>
                     </div>
                   ) : (
-                    <ScrollArea className="h-[200px]">
+                    <ScrollArea className="h-[250px]">
                       <div className="space-y-2">
-                        {googleAccounts.map(account => (
-                          <div 
-                            key={account.id}
-                            onClick={() => setSelectedAccount(account)}
-                            className={`p-3 rounded-lg border cursor-pointer transition-all ${
-                              selectedAccount?.id === account.id 
-                                ? "border-primary bg-primary/10" 
-                                : "border-border hover:border-primary/50"
-                            }`}
-                          >
-                            <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-full bg-gradient-to-r from-blue-500 via-red-500 to-yellow-500 flex items-center justify-center">
-                                <Globe className="w-4 h-4 text-white" />
+                        {googleAccounts.map(account => {
+                          const authStep = getAuthStep(account);
+                          return (
+                            <div 
+                              key={account.id}
+                              className={`p-3 rounded-lg border transition-all ${
+                                selectedAccount?.id === account.id 
+                                  ? "border-primary bg-primary/10" 
+                                  : "border-border hover:border-primary/50"
+                              }`}
+                            >
+                              <div 
+                                className="flex items-center gap-3 cursor-pointer"
+                                onClick={() => setSelectedAccount(account)}
+                              >
+                                <div className="w-8 h-8 rounded-full bg-gradient-to-r from-blue-500 via-red-500 to-yellow-500 flex items-center justify-center">
+                                  <Globe className="w-4 h-4 text-white" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="font-medium text-sm truncate">{account.account_name}</p>
+                                  <p className="text-xs text-muted-foreground truncate">{account.metadata?.email}</p>
+                                </div>
+                                {account.is_verified ? (
+                                  <Badge variant="outline" className="text-green-500 border-green-500 text-xs">
+                                    <CheckCircle className="w-3 h-3 mr-1" />
+                                    Verificado
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline" className="text-yellow-500 border-yellow-500 text-xs">
+                                    <AlertCircle className="w-3 h-3 mr-1" />
+                                    Passo {authStep}/4
+                                  </Badge>
+                                )}
                               </div>
-                              <div className="flex-1 min-w-0">
-                                <p className="font-medium text-sm truncate">{account.account_name}</p>
-                                <p className="text-xs text-muted-foreground truncate">{account.metadata?.email}</p>
+                              
+                              {/* Auth Progress Bar */}
+                              <div className="mt-2">
+                                <div className="flex items-center justify-between mb-1">
+                                  <span className="text-xs text-muted-foreground">Progresso de autenticação</span>
+                                  <span className="text-xs font-medium">{authStep * 25}%</span>
+                                </div>
+                                <Progress value={authStep * 25} className="h-1" />
                               </div>
-                              {account.is_verified && (
-                                <CheckCircle className="w-4 h-4 text-green-500" />
-                              )}
+
+                              {/* Action Buttons */}
+                              <div className="mt-2 flex gap-2">
+                                <Button 
+                                  size="sm" 
+                                  variant="outline" 
+                                  className="flex-1 text-xs"
+                                  onClick={(e) => { e.stopPropagation(); setShowAuthGuide(account); }}
+                                >
+                                  <Key className="w-3 h-3 mr-1" />
+                                  {account.is_verified ? "Ver Status" : "Continuar Auth"}
+                                </Button>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </ScrollArea>
                   )}
@@ -550,32 +637,67 @@ export default function CloudAccountsScrapingPage() {
                       </Button>
                     </div>
                   ) : (
-                    <ScrollArea className="h-[200px]">
+                    <ScrollArea className="h-[250px]">
                       <div className="space-y-2">
-                        {microsoftAccounts.map(account => (
-                          <div 
-                            key={account.id}
-                            onClick={() => setSelectedAccount(account)}
-                            className={`p-3 rounded-lg border cursor-pointer transition-all ${
-                              selectedAccount?.id === account.id 
-                                ? "border-primary bg-primary/10" 
-                                : "border-border hover:border-primary/50"
-                            }`}
-                          >
-                            <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-full bg-gradient-to-r from-blue-600 to-cyan-500 flex items-center justify-center">
-                                <Shield className="w-4 h-4 text-white" />
+                        {microsoftAccounts.map(account => {
+                          const authStep = getAuthStep(account);
+                          return (
+                            <div 
+                              key={account.id}
+                              className={`p-3 rounded-lg border transition-all ${
+                                selectedAccount?.id === account.id 
+                                  ? "border-primary bg-primary/10" 
+                                  : "border-border hover:border-primary/50"
+                              }`}
+                            >
+                              <div 
+                                className="flex items-center gap-3 cursor-pointer"
+                                onClick={() => setSelectedAccount(account)}
+                              >
+                                <div className="w-8 h-8 rounded-full bg-gradient-to-r from-blue-600 to-cyan-500 flex items-center justify-center">
+                                  <Shield className="w-4 h-4 text-white" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="font-medium text-sm truncate">{account.account_name}</p>
+                                  <p className="text-xs text-muted-foreground truncate">{account.metadata?.email}</p>
+                                </div>
+                                {account.is_verified ? (
+                                  <Badge variant="outline" className="text-green-500 border-green-500 text-xs">
+                                    <CheckCircle className="w-3 h-3 mr-1" />
+                                    Verificado
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline" className="text-yellow-500 border-yellow-500 text-xs">
+                                    <AlertCircle className="w-3 h-3 mr-1" />
+                                    Passo {authStep}/4
+                                  </Badge>
+                                )}
                               </div>
-                              <div className="flex-1 min-w-0">
-                                <p className="font-medium text-sm truncate">{account.account_name}</p>
-                                <p className="text-xs text-muted-foreground truncate">{account.metadata?.email}</p>
+                              
+                              {/* Auth Progress Bar */}
+                              <div className="mt-2">
+                                <div className="flex items-center justify-between mb-1">
+                                  <span className="text-xs text-muted-foreground">Progresso de autenticação</span>
+                                  <span className="text-xs font-medium">{authStep * 25}%</span>
+                                </div>
+                                <Progress value={authStep * 25} className="h-1" />
                               </div>
-                              {account.is_verified && (
-                                <CheckCircle className="w-4 h-4 text-green-500" />
-                              )}
+
+                              {/* Action Buttons */}
+                              <div className="mt-2 flex gap-2">
+                                <Button 
+                                  size="sm" 
+                                  variant="outline" 
+                                  className="flex-1 text-xs"
+                                  onClick={(e) => { e.stopPropagation(); setShowAuthGuide(account); }}
+                                >
+                                  <Key className="w-3 h-3 mr-1" />
+                                  {account.is_verified ? "Ver Status" : "Continuar Auth"}
+                                </Button>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </ScrollArea>
                   )}
@@ -824,6 +946,183 @@ export default function CloudAccountsScrapingPage() {
               <Plus className="w-4 h-4 mr-2" />
               Adicionar
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Authentication Guide Dialog */}
+      <Dialog open={!!showAuthGuide} onOpenChange={() => setShowAuthGuide(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {showAuthGuide?.platform === "google" ? (
+                <>
+                  <Globe className="w-5 h-5 text-blue-500" />
+                  Autenticação Google
+                </>
+              ) : (
+                <>
+                  <Shield className="w-5 h-5 text-cyan-500" />
+                  Autenticação Microsoft
+                </>
+              )}
+            </DialogTitle>
+          </DialogHeader>
+          
+          {showAuthGuide && (
+            <div className="space-y-4 py-2">
+              {/* Account Info */}
+              <Card className="p-3 bg-muted/50">
+                <div className="flex items-center gap-3">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                    showAuthGuide.platform === "google" 
+                      ? "bg-gradient-to-r from-blue-500 via-red-500 to-yellow-500" 
+                      : "bg-gradient-to-r from-blue-600 to-cyan-500"
+                  }`}>
+                    {showAuthGuide.platform === "google" ? (
+                      <Globe className="w-5 h-5 text-white" />
+                    ) : (
+                      <Shield className="w-5 h-5 text-white" />
+                    )}
+                  </div>
+                  <div>
+                    <p className="font-medium">{showAuthGuide.account_name}</p>
+                    <p className="text-sm text-muted-foreground">{showAuthGuide.metadata?.email}</p>
+                  </div>
+                  {showAuthGuide.is_verified ? (
+                    <Badge className="ml-auto bg-green-500">Verificado</Badge>
+                  ) : (
+                    <Badge variant="outline" className="ml-auto text-yellow-500 border-yellow-500">Pendente</Badge>
+                  )}
+                </div>
+              </Card>
+
+              {/* Checklist Steps */}
+              <div className="space-y-3">
+                <h4 className="font-semibold text-sm flex items-center gap-2">
+                  <CircleDot className="w-4 h-4 text-primary" />
+                  Passos para Autenticação
+                </h4>
+                
+                {(showAuthGuide.platform === "google" ? GOOGLE_AUTH_STEPS : MICROSOFT_AUTH_STEPS).map((step) => {
+                  const currentStep = getAuthStep(showAuthGuide);
+                  const isCompleted = step.id < currentStep;
+                  const isCurrent = step.id === currentStep;
+                  const isPending = step.id > currentStep;
+                  
+                  return (
+                    <div 
+                      key={step.id}
+                      className={`flex items-start gap-3 p-3 rounded-lg border transition-all ${
+                        isCompleted 
+                          ? "border-green-500/30 bg-green-500/10" 
+                          : isCurrent 
+                            ? "border-primary bg-primary/10" 
+                            : "border-border bg-muted/30 opacity-60"
+                      }`}
+                    >
+                      <div className={`w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 ${
+                        isCompleted 
+                          ? "bg-green-500 text-white" 
+                          : isCurrent 
+                            ? "bg-primary text-primary-foreground" 
+                            : "bg-muted text-muted-foreground"
+                      }`}>
+                        {isCompleted ? (
+                          <CheckCircle className="w-4 h-4" />
+                        ) : (
+                          <span className="text-xs font-bold">{step.id}</span>
+                        )}
+                      </div>
+                      <div className="flex-1">
+                        <p className={`font-medium text-sm ${isPending ? "text-muted-foreground" : ""}`}>
+                          {step.title}
+                        </p>
+                        <p className="text-xs text-muted-foreground">{step.description}</p>
+                        
+                        {isCurrent && !showAuthGuide.is_verified && (
+                          <div className="mt-2">
+                            {step.id === 1 && (
+                              <p className="text-xs text-primary">
+                                ✓ Credenciais já adicionadas
+                              </p>
+                            )}
+                            {step.id === 2 && (
+                              <div className="space-y-2">
+                                <p className="text-xs">
+                                  Verifique seu {showAuthGuide.platform === "google" ? "app Google Authenticator" : "Microsoft Authenticator"} 
+                                  {" "}ou SMS para o código de verificação.
+                                </p>
+                                <Button 
+                                  size="sm" 
+                                  variant="outline"
+                                  onClick={() => window.open(
+                                    showAuthGuide.platform === "google" 
+                                      ? "https://accounts.google.com" 
+                                      : "https://account.microsoft.com",
+                                    "_blank"
+                                  )}
+                                >
+                                  <ExternalLink className="w-3 h-3 mr-1" />
+                                  Abrir {showAuthGuide.platform === "google" ? "Google" : "Microsoft"}
+                                </Button>
+                              </div>
+                            )}
+                            {step.id === 3 && (
+                              <p className="text-xs">
+                                Autorize o acesso aos serviços selecionados na tela de consentimento.
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Tips */}
+              <Card className="p-3 bg-blue-500/10 border-blue-500/30">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-blue-500 mt-0.5 flex-shrink-0" />
+                  <div className="text-xs space-y-1">
+                    <p className="font-medium text-blue-500">Dicas Importantes</p>
+                    <ul className="text-muted-foreground space-y-1 list-disc list-inside">
+                      <li>Certifique-se de que a verificação em 2 etapas está ativa</li>
+                      <li>Use uma senha de app se disponível</li>
+                      <li>Mantenha o navegador aberto durante o processo</li>
+                      {showAuthGuide.platform === "google" && (
+                        <li>Ative "Acesso a apps menos seguros" nas configurações</li>
+                      )}
+                    </ul>
+                  </div>
+                </div>
+              </Card>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setShowAuthGuide(null)}>
+              Fechar
+            </Button>
+            {showAuthGuide && !showAuthGuide.is_verified && (
+              <Button 
+                onClick={() => handleVerifyAccount(showAuthGuide)}
+                disabled={verifying}
+              >
+                {verifying ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Verificando...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle className="w-4 h-4 mr-2" />
+                    Marcar como Verificado
+                  </>
+                )}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
