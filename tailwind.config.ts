@@ -63,6 +63,9 @@ export default {
         youtube: "hsl(var(--youtube))",
         tiktok: "hsl(var(--tiktok))",
         linkedin: "hsl(var(--linkedin))",
+        discord: "hsl(var(--discord))",
+        viber: "hsl(var(--viber))",
+        threads: "hsl(var(--threads))",
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",
