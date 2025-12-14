@@ -23,6 +23,7 @@ import {
   X,
   Home,
   ScanSearch,
+  UserPlus,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 
@@ -45,6 +46,7 @@ const platforms = [
 const navItems = [
   { id: "dashboard", name: "Dashboard", icon: Home, path: "/dashboard" },
   { id: "contacts", name: "Contatos", icon: Users, path: "/contacts" },
+  { id: "leads", name: "Leads & Opt-in", icon: UserPlus, path: "/leads" },
   { id: "lists", name: "Listas", icon: Database, path: "/lists" },
   { id: "campaigns", name: "Campanhas", icon: Rocket, path: "/campaigns" },
   { id: "scraping", name: "Raspagem", icon: ScanSearch, path: "/scraping" },
