@@ -21,7 +21,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import badaroBear from "@/assets/badaro-bear.png";
-import BadaroChatProPlus from "./BadaroChatProPlus";
+// BadaroChatProPlus removed
 import AudioLibrary from "./AudioLibrary";
 import AudioWaveformPlayer from "./AudioWaveformPlayer";
 import { Library, Save } from "lucide-react";
@@ -133,7 +133,7 @@ export default function BadaroChatInline() {
   const [showHistory, setShowHistory] = useState(false);
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
-  const [aiVersion, setAiVersion] = useState<"pro" | "proplus">("pro");
+  const [aiVersion] = useState<"pro">("pro");
   const [currentProvider, setCurrentProvider] = useState<string | null>(null);
   const [playingAudioIndex, setPlayingAudioIndex] = useState<number | null>(null);
   const [isGeneratingAudio, setIsGeneratingAudio] = useState<number | null>(null);
@@ -181,7 +181,7 @@ export default function BadaroChatInline() {
         .maybeSingle();
       
       if (data) {
-        if (data.ai_version) setAiVersion(data.ai_version as "pro" | "proplus");
+        // ai_version is now always "pro"
         if (data.selected_voice) setSelectedVoice(data.selected_voice);
         if (data.stt_language) setSttLanguage(data.stt_language);
       }
@@ -212,11 +212,7 @@ export default function BadaroChatInline() {
     }
   };
 
-  // Handle AI version change with persistence
-  const handleAiVersionChange = (version: "pro" | "proplus") => {
-    setAiVersion(version);
-    saveUserPreferences({ ai_version: version });
-  };
+  // AI version is now always PRO
 
   // Handle voice change with persistence
   const handleVoiceChange = (voiceId: string) => {
@@ -734,10 +730,7 @@ export default function BadaroChatInline() {
     toast({ title: "Chat limpo", description: "Histórico de conversa apagado" });
   };
 
-  // If using PRO+, render the iframe component (AFTER all hooks and function definitions)
-  if (aiVersion === "proplus") {
-    return <BadaroChatProPlus onBack={() => handleAiVersionChange("pro")} />;
-  }
+  // BADARO IA is now always PRO version
 
   return (
     <div className={`glass rounded-2xl flex flex-col overflow-hidden border border-primary/20 transition-all duration-300 ${
@@ -778,22 +771,6 @@ export default function BadaroChatInline() {
           </div>
         </div>
         <div className="flex items-center gap-1">
-          {/* PRO+ Switch Button */}
-          <Button 
-            variant="outline" 
-            size="default" 
-            onClick={() => handleAiVersionChange("proplus")}
-            className="text-sm font-bold bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-orange-500/10 border-purple-500/30 hover:border-purple-500/50 hover:bg-purple-500/20 gap-2 pl-1.5 pr-3"
-            title="Usar BADARO IA PRO+"
-          >
-            <img src={badaroBear} alt="" className="w-7 h-7 rounded-lg border border-purple-500/30" />
-            <span className="flex items-center gap-1">
-              BADARO IA
-              <span className="text-xs px-1.5 py-0.5 bg-gradient-to-r from-purple-500 via-pink-500 to-orange-500 rounded-full text-white">
-                PRO+
-              </span>
-            </span>
-          </Button>
           <Button 
             variant="ghost" 
             size="icon" 
