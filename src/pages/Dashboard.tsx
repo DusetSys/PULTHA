@@ -84,11 +84,13 @@ export default function Dashboard() {
   const [activeFeature, setActiveFeature] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [stats, setStats] = useState<DashboardStats>({ contacts: 0, campaigns: 0, messages: 0, leads: 0 });
+  const [approvalDate, setApprovalDate] = useState<string | null>(null);
   const { showOnboarding, completeOnboarding } = useOnboarding();
 
   useEffect(() => {
     if (user) {
       fetchStats();
+      fetchApprovalDate();
     }
   }, [user]);
 
@@ -110,6 +112,23 @@ export default function Dashboard() {
       });
     } catch (error) {
       console.error("Error fetching stats:", error);
+    }
+  };
+
+  const fetchApprovalDate = async () => {
+    try {
+      const { data } = await supabase
+        .from("pending_user_approvals")
+        .select("reviewed_at")
+        .eq("user_id", user?.id)
+        .eq("status", "approved")
+        .single();
+      
+      if (data?.reviewed_at) {
+        setApprovalDate(data.reviewed_at);
+      }
+    } catch (error) {
+      // User might not have approval record (e.g., admin)
     }
   };
 
@@ -183,18 +202,25 @@ export default function Dashboard() {
               <p className="text-xs text-muted-foreground">SEU ID</p>
               <NotificationsPopover />
             </div>
-            <div className="flex items-center gap-2">
-              <p className="text-lg font-display font-bold text-primary tracking-widest">{userCode}</p>
-              {isApproved || isAdmin || isFuncional ? (
-                <Badge variant="outline" className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20 text-[10px] px-1.5 py-0.5">
-                  <CheckCircle2 className="w-3 h-3 mr-1" />
-                  Aprovado
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="bg-yellow-500/10 text-yellow-600 border-yellow-500/20 text-[10px] px-1.5 py-0.5">
-                  <Clock className="w-3 h-3 mr-1" />
-                  Pendente
-                </Badge>
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <p className="text-lg font-display font-bold text-primary tracking-widest">{userCode}</p>
+                {isApproved || isAdmin || isFuncional ? (
+                  <Badge variant="outline" className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20 text-[10px] px-1.5 py-0.5">
+                    <CheckCircle2 className="w-3 h-3 mr-1" />
+                    Aprovado
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="bg-yellow-500/10 text-yellow-600 border-yellow-500/20 text-[10px] px-1.5 py-0.5">
+                    <Clock className="w-3 h-3 mr-1" />
+                    Pendente
+                  </Badge>
+                )}
+              </div>
+              {approvalDate && (isApproved || isAdmin || isFuncional) && (
+                <p className="text-[10px] text-muted-foreground">
+                  Aprovado em {new Date(approvalDate).toLocaleDateString('pt-BR')}
+                </p>
               )}
             </div>
             
