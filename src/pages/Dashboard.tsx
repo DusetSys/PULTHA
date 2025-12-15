@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { 
@@ -25,6 +26,8 @@ import {
   Wallet,
   ChevronDown,
   Shield,
+  CheckCircle2,
+  Clock,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
@@ -74,7 +77,7 @@ const features = [
 ];
 
 export default function Dashboard() {
-  const { user, userCode, isAdmin, isProtectedUser, signOut } = useAuth();
+  const { user, userCode, isAdmin, isProtectedUser, isApproved, isFuncional, signOut } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const [activePlatform, setActivePlatform] = useState<string | null>(null);
@@ -180,7 +183,20 @@ export default function Dashboard() {
               <p className="text-xs text-muted-foreground">SEU ID</p>
               <NotificationsPopover />
             </div>
-            <p className="text-lg font-display font-bold text-primary tracking-widest">{userCode}</p>
+            <div className="flex items-center gap-2">
+              <p className="text-lg font-display font-bold text-primary tracking-widest">{userCode}</p>
+              {isApproved || isAdmin || isFuncional ? (
+                <Badge variant="outline" className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20 text-[10px] px-1.5 py-0.5">
+                  <CheckCircle2 className="w-3 h-3 mr-1" />
+                  Aprovado
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="bg-yellow-500/10 text-yellow-600 border-yellow-500/20 text-[10px] px-1.5 py-0.5">
+                  <Clock className="w-3 h-3 mr-1" />
+                  Pendente
+                </Badge>
+              )}
+            </div>
             
             {/* Protected user indicator */}
             {isProtectedUser && (
