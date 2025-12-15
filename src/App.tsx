@@ -73,7 +73,7 @@ import NotFound from "./pages/NotFound";
 const queryClient = new QueryClient();
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user, isLoading, isApproved, isAdmin } = useAuth();
+  const { user, isLoading } = useAuth();
 
   if (isLoading) {
     return (
@@ -85,11 +85,6 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (!user) {
     return <Navigate to="/auth" replace />;
-  }
-
-  // If user is not approved and not admin, show pending page
-  if (!isApproved && !isAdmin) {
-    return <Navigate to="/pending" replace />;
   }
 
   return <>{children}</>;
