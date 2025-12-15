@@ -259,21 +259,15 @@ export default function UserPreferencesPage() {
                 <Settings className="h-4 w-4" />
                 Versão do Assistente
               </Label>
-              <Select 
-                value={aiPrefs.ai_version} 
-                onValueChange={(v) => setAIPrefs(prev => ({ ...prev, ai_version: v as 'pro' | 'proplus' }))}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="pro">BADARO PRO (Lovable AI)</SelectItem>
-                  <SelectItem value="proplus">BADARO PRO+ (MyHub)</SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                PRO usa Lovable AI integrado. PRO+ usa MyHub.ia.br com recursos avançados.
-              </p>
+              <div className="p-3 bg-gradient-to-r from-whatsapp/10 via-telegram/10 to-facebook/10 rounded-lg border border-primary/20">
+                <p className="font-bold text-sm flex items-center gap-2">
+                  <span className="px-2 py-0.5 bg-gradient-to-r from-whatsapp to-telegram rounded-full text-white text-xs">PRO</span>
+                  BADARO IA PRO
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Powered by Lovable AI • Gemini 2.5 Flash & Pro
+                </p>
+              </div>
             </div>
 
             <div className="space-y-3">
