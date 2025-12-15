@@ -73,7 +73,7 @@ import NotFound from "./pages/NotFound";
 const queryClient = new QueryClient();
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, isApproved, isAdmin, isFuncional } = useAuth();
 
   if (isLoading) {
     return (
@@ -85,6 +85,12 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (!user) {
     return <Navigate to="/auth" replace />;
+  }
+
+  // Admins and funcional users bypass approval check
+  // Regular users must be approved
+  if (!isApproved && !isAdmin && !isFuncional) {
+    return <Navigate to="/pending" replace />;
   }
 
   return <>{children}</>;
