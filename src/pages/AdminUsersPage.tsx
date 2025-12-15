@@ -155,13 +155,26 @@ export default function AdminUsersPage() {
         p_description: description,
       });
       if (error) throw error;
+      
+      // Fetch updated balance
+      const { data: creditData } = await supabase
+        .from("user_credits")
+        .select("balance")
+        .eq("user_id", userId)
+        .single();
+      
+      return creditData;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+      refetch(); // Force immediate refetch
       setShowCreditDialog(false);
       setCreditAmount("");
       setCreditDescription("");
-      toast({ title: "Créditos adicionados!" });
+      toast({ 
+        title: "Créditos adicionados!", 
+        description: `Novo saldo: R$ ${data?.balance?.toFixed(2) || "0.00"}`
+      });
     },
     onError: (error) => {
       toast({ title: "Erro", description: error.message, variant: "destructive" });
