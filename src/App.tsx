@@ -87,10 +87,8 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/auth" replace />;
   }
 
-  // If user is not approved and not admin, show pending page
-  if (!isApproved && !isAdmin) {
-    return <Navigate to="/pending" replace />;
-  }
+  // Approval check disabled: all authenticated users can acessar o sistema normalmente
+  // Mantemos apenas a verificação de autenticação aqui.
 
   return <>{children}</>;
 }
