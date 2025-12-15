@@ -127,7 +127,7 @@ const platformCategories = [
   },
 ];
 
-// User nav items - operational tools only
+// User nav items - operational tools only (proxies only for admin)
 const navItems = [
   { id: "dashboard", name: "Dashboard", icon: Home, path: "/dashboard" },
   { id: "user-preferences", name: "Preferências", icon: UserCog, path: "/user-preferences" },
@@ -137,7 +137,7 @@ const navItems = [
   { id: "accounts-config", name: "Configurar Login", icon: Settings, path: "/accounts-config", highlight: true },
   { id: "cloud-scraping", name: "Google & Microsoft", icon: Globe, path: "/cloud-scraping", highlight: true },
   { id: "virtual-numbers", name: "Números Virtuais", icon: Phone, path: "/virtual-numbers", highlight: true },
-  { id: "proxies", name: "Proxies", icon: Shield, path: "/proxies" },
+  { id: "proxies", name: "Proxies", icon: Shield, path: "/proxies", adminOnly: true },
   { id: "contacts", name: "Contatos", icon: Users, path: "/contacts" },
   { id: "validation", name: "Validação", icon: CheckCircle, path: "/validation" },
   { id: "leads", name: "Leads & Opt-in", icon: UserPlus, path: "/leads" },
@@ -305,7 +305,9 @@ export default function DashboardLayout({ children, title, description }: Dashbo
               Menu
             </h2>
             <div className="space-y-1 max-h-[280px] overflow-y-auto">
-              {navItems.map((item) => {
+              {navItems
+                .filter((item) => !('adminOnly' in item && item.adminOnly) || isAdmin)
+                .map((item) => {
                 const Icon = item.icon;
                 const isActive = location.pathname === item.path;
                 const isHighlighted = 'highlight' in item && item.highlight;

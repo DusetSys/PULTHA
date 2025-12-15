@@ -351,7 +351,7 @@ function AppRoutes() {
       <Route path="/platform/linkedin" element={<ProtectedRoute><LinkedInAccountsPage /></ProtectedRoute>} />
       <Route path="/platform/tumblr" element={<ProtectedRoute><TumblrAccountsPage /></ProtectedRoute>} />
       <Route path="/platform/quora" element={<ProtectedRoute><QuoraAccountsPage /></ProtectedRoute>} />
-      <Route path="/proxies" element={<ProtectedRoute><ProxyManagerPage /></ProtectedRoute>} />
+      <Route path="/proxies" element={<AdminRoute><ProxyManagerPage /></AdminRoute>} />
       <Route path="/monitor" element={<ProtectedRoute><AutomationMonitorPage /></ProtectedRoute>} />
       <Route path="/scraping-central" element={<ProtectedRoute><UnifiedScrapingPage /></ProtectedRoute>} />
       <Route path="/accounts-config" element={<ProtectedRoute><SocialAccountsConfigPage /></ProtectedRoute>} />
