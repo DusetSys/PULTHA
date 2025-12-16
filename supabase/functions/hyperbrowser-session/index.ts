@@ -86,32 +86,24 @@ serve(async (req) => {
     }
 
     const request: HyperbrowserRequest = await req.json();
-    const baseUrl = 'https://app.hyperbrowser.ai/api/v1';
+    // CORRECT BASE URL - NOT /api/v1
+    const baseUrl = 'https://api.hyperbrowser.ai/api';
 
     console.log(`Hyperbrowser action: ${request.action} for user ${user.id}`);
 
     switch (request.action) {
       case 'create_session': {
         const sessionConfig: any = {
-          profile: {
-            persistProfile: true,
-          },
+          useProxy: true,
         };
 
         if (request.proxyCountry) {
-          sessionConfig.proxy = {
-            type: 'hyperbrowser',
-            country: request.proxyCountry,
-          };
-        }
-
-        if (request.userAgent) {
-          sessionConfig.profile.userAgent = request.userAgent;
+          sessionConfig.proxyCountry = request.proxyCountry;
         }
 
         console.log('Creating Hyperbrowser session with config:', JSON.stringify(sessionConfig));
 
-        const createResponse = await fetch(`${baseUrl}/sessions`, {
+        const createResponse = await fetch(`${baseUrl}/session`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -140,6 +132,7 @@ serve(async (req) => {
                 ...createData,
                 hyperbrowser_session_id: createData.id,
                 hyperbrowser_ws_url: createData.wsEndpoint,
+                live_url: createData.liveUrl,
                 status: 'active',
               },
               is_active: true,
@@ -170,8 +163,8 @@ serve(async (req) => {
 
         console.log(`Stopping Hyperbrowser session: ${request.sessionId}`);
 
-        const stopResponse = await fetch(`${baseUrl}/sessions/${request.sessionId}/stop`, {
-          method: 'POST',
+        const stopResponse = await fetch(`${baseUrl}/session/${request.sessionId}/stop`, {
+          method: 'PUT',
           headers: {
             'x-api-key': HYPERBROWSER_API_KEY,
           },
@@ -206,7 +199,7 @@ serve(async (req) => {
           );
         }
 
-        const getResponse = await fetch(`${baseUrl}/sessions/${request.sessionId}`, {
+        const getResponse = await fetch(`${baseUrl}/session/${request.sessionId}`, {
           method: 'GET',
           headers: {
             'x-api-key': HYPERBROWSER_API_KEY,
