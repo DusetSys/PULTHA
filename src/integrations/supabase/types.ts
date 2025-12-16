@@ -163,6 +163,48 @@ export type Database = {
           },
         ]
       }
+      browser_tabs_sync: {
+        Row: {
+          active_tab_id: string | null
+          created_at: string
+          id: string
+          is_maximized: boolean | null
+          last_synced_at: string | null
+          tab_groups: Json
+          tabs: Json
+          updated_at: string
+          user_id: string
+          window_position: Json | null
+          window_size: Json | null
+        }
+        Insert: {
+          active_tab_id?: string | null
+          created_at?: string
+          id?: string
+          is_maximized?: boolean | null
+          last_synced_at?: string | null
+          tab_groups?: Json
+          tabs?: Json
+          updated_at?: string
+          user_id: string
+          window_position?: Json | null
+          window_size?: Json | null
+        }
+        Update: {
+          active_tab_id?: string | null
+          created_at?: string
+          id?: string
+          is_maximized?: boolean | null
+          last_synced_at?: string | null
+          tab_groups?: Json
+          tabs?: Json
+          updated_at?: string
+          user_id?: string
+          window_position?: Json | null
+          window_size?: Json | null
+        }
+        Relationships: []
+      }
       campaign_account_rules: {
         Row: {
           account_id: string
