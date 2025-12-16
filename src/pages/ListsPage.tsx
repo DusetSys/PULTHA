@@ -141,6 +141,8 @@ export default function ListsPage() {
     setMembersLoading(false);
   };
 
+  const MAX_CONTACTS_PER_LIST = 200;
+
   const toggleContactInList = async (contactId: string) => {
     if (!selectedList) return;
 
@@ -159,6 +161,16 @@ export default function ListsPage() {
         fetchData();
       }
     } else {
+      // Check limit before adding
+      if (listMembers.length >= MAX_CONTACTS_PER_LIST) {
+        toast({ 
+          title: "Limite atingido", 
+          description: `Máximo de ${MAX_CONTACTS_PER_LIST} contatos por lista`,
+          variant: "destructive"
+        });
+        return;
+      }
+
       const { error } = await supabase.from("contact_list_members").insert({
         list_id: selectedList.id,
         contact_id: contactId,
@@ -297,9 +309,14 @@ export default function ListsPage() {
                 )}
                 {selectedList.name}
               </h2>
-              <span className="text-sm text-muted-foreground">
-                {listMembers.length} contatos selecionados
-              </span>
+              <div className="flex items-center gap-2">
+                <span className={`text-sm ${listMembers.length >= MAX_CONTACTS_PER_LIST ? "text-destructive font-medium" : "text-muted-foreground"}`}>
+                  {listMembers.length}/{MAX_CONTACTS_PER_LIST} contatos
+                </span>
+                {listMembers.length >= MAX_CONTACTS_PER_LIST && (
+                  <span className="text-xs text-destructive">(limite atingido)</span>
+                )}
+              </div>
             </div>
 
             {membersLoading ? (

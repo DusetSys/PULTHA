@@ -44,6 +44,7 @@ import { validateContactsForCampaign } from "@/lib/phoneValidation";
 import CampaignLogs from "@/components/CampaignLogs";
 import CampaignAudioSelector from "@/components/CampaignAudioSelector";
 import AudioWaveformPlayer from "@/components/AudioWaveformPlayer";
+import CampaignAccountSelector from "@/components/CampaignAccountSelector";
 
 interface Campaign {
   id: string;
@@ -110,6 +111,7 @@ export default function CampaignsPage() {
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [selectedAudio, setSelectedAudio] = useState<{ id: string; name: string; content: string; type: string } | null>(null);
+  const [selectedAccountRules, setSelectedAccountRules] = useState<Array<{ accountId: string; weight: number; maxMessages: number | null }>>([]);
 
   // Template form
   const [templateName, setTemplateName] = useState("");
@@ -462,6 +464,7 @@ export default function CampaignsPage() {
     setMediaType("");
     setMediaFile(null);
     setSelectedAudio(null);
+    setSelectedAccountRules([]);
   };
 
   const handleTemplateSelect = (templateId: string) => {
@@ -551,6 +554,16 @@ export default function CampaignsPage() {
                         ))}
                     </SelectContent>
                   </Select>
+                </div>
+
+                {/* Account Selection for Rotation */}
+                <div className="border-t pt-4">
+                  <CampaignAccountSelector
+                    platform={campaignPlatform}
+                    selectedAccounts={selectedAccountRules}
+                    onAccountsChange={setSelectedAccountRules}
+                    maxContacts={contactLists.find(l => l.id === selectedList)?.contact_count || 0}
+                  />
                 </div>
 
                 <div>
