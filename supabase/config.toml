@@ -75,9 +75,6 @@ verify_jwt = false
 [functions.notify-new-signup]
 verify_jwt = false
 
-[functions.myhub-credentials]
-verify_jwt = true
-
 [functions.elevenlabs-tts]
 verify_jwt = false
 
@@ -87,3 +84,5 @@ verify_jwt = false
 [functions.elevenlabs-stt]
 verify_jwt = false
 
+[functions.browser-session]
+verify_jwt = false

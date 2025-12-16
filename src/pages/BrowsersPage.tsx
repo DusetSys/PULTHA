@@ -19,8 +19,15 @@ import {
   Zap,
   RefreshCw,
   MapPin,
-  Languages
+  Languages,
+  Copy,
+  Terminal,
+  ExternalLink,
+  X,
+  Square
 } from "lucide-react";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
 
 // Browser definitions with icons and colors
 const BROWSERS = [
@@ -80,6 +87,21 @@ interface BrowserSession {
   is_active: boolean;
   last_used_at: string | null;
   created_at: string;
+  proxy_pool?: any;
+}
+
+interface LaunchResult {
+  session: any;
+  proxy: {
+    host: string;
+    port: number;
+    username?: string;
+    password?: string;
+    type: string;
+    proxyString: string;
+  } | null;
+  config: any;
+  launchCommand: string;
 }
 
 export default function BrowsersPage() {
@@ -87,7 +109,10 @@ export default function BrowsersPage() {
   const [sessions, setSessions] = useState<BrowserSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [launching, setLaunching] = useState<string | null>(null);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showLaunchDialog, setShowLaunchDialog] = useState(false);
+  const [launchResult, setLaunchResult] = useState<LaunchResult | null>(null);
   const [selectedBrowser, setSelectedBrowser] = useState<string>("");
   const [selectedCountry, setSelectedCountry] = useState<string>("");
   const [availableProxies, setAvailableProxies] = useState<any[]>([]);
@@ -180,45 +205,31 @@ export default function BrowsersPage() {
       
       if (!browser || !country) return;
 
-      // Find a proxy for this country
-      const countryProxy = availableProxies.find(p => p.country_code === selectedCountry);
-      
-      const fingerprint = generateFingerprint();
-      const userAgent = generateUserAgent(selectedBrowser, country.language);
-
-      const { data, error } = await supabase
-        .from("browser_sessions")
-        .insert({
-          user_id: user?.id,
-          browser_type: selectedBrowser,
-          browser_name: browser.name,
-          proxy_country: selectedCountry,
-          proxy_language: country.language,
-          proxy_id: countryProxy?.id || null,
-          user_agent: userAgent,
-          fingerprint: fingerprint,
-          session_data: {
-            language: country.language,
-            timezone: getTimezoneForCountry(selectedCountry),
-            resolution: "1920x1080",
-            color_depth: 24,
-            platform: "Win32",
-          },
-          is_active: true,
-        })
-        .select()
-        .single();
+      // Call edge function to create session with proxy
+      const { data, error } = await supabase.functions.invoke("browser-session", {
+        body: {
+          action: "create",
+          browserType: selectedBrowser,
+          countryCode: selectedCountry,
+          language: country.language,
+        },
+      });
 
       if (error) throw error;
+      if (!data.success) throw new Error(data.error || "Failed to create session");
 
-      setSessions(prev => [data, ...prev]);
+      setSessions(prev => [data.session, ...prev]);
       setShowCreateDialog(false);
       setSelectedBrowser("");
       setSelectedCountry("");
       
+      const proxyInfo = data.proxy 
+        ? `com proxy ${data.proxy.host}:${data.proxy.port}` 
+        : "sem proxy configurado";
+      
       toast({ 
         title: "Navegador criado!", 
-        description: `${browser.name} configurado para ${country.name}` 
+        description: `${browser.name} configurado para ${country.name} ${proxyInfo}` 
       });
     } catch (error) {
       console.error("Error creating session:", error);
@@ -260,28 +271,72 @@ export default function BrowsersPage() {
   };
 
   const launchBrowser = async (session: BrowserSession) => {
-    // Update last_used_at
-    await supabase
-      .from("browser_sessions")
-      .update({ last_used_at: new Date().toISOString() })
-      .eq("id", session.id);
-
-    const browser = BROWSERS.find(b => b.id === session.browser_type);
-    const country = COUNTRIES.find(c => c.code === session.proxy_country);
-    
-    toast({ 
-      title: "Iniciando navegador...", 
-      description: `${browser?.name} com proxy de ${country?.name}` 
-    });
-
-    // Here you would integrate with actual browser automation
-    // For now we simulate the launch
-    setTimeout(() => {
+    setLaunching(session.id);
+    try {
+      const browser = BROWSERS.find(b => b.id === session.browser_type);
+      const country = COUNTRIES.find(c => c.code === session.proxy_country);
+      
       toast({ 
-        title: "Navegador ativo!", 
-        description: `Sessão ${session.fingerprint?.substring(0, 8)} iniciada com sucesso` 
+        title: "Iniciando navegador...", 
+        description: `${browser?.name} com proxy de ${country?.name}` 
       });
-    }, 2000);
+
+      // Call edge function to launch session
+      const { data, error } = await supabase.functions.invoke("browser-session", {
+        body: {
+          action: "launch",
+          sessionId: session.id,
+        },
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error || "Failed to launch session");
+
+      setLaunchResult(data);
+      setShowLaunchDialog(true);
+      
+      // Update local session state
+      setSessions(prev => prev.map(s => 
+        s.id === session.id ? { ...s, last_used_at: new Date().toISOString() } : s
+      ));
+
+      toast({ 
+        title: "Navegador pronto!", 
+        description: `Sessão ${session.fingerprint?.substring(0, 8)} configurada` 
+      });
+    } catch (error) {
+      console.error("Error launching browser:", error);
+      toast({ title: "Erro", description: "Falha ao iniciar navegador", variant: "destructive" });
+    } finally {
+      setLaunching(null);
+    }
+  };
+
+  const closeBrowserSession = async (sessionId: string) => {
+    try {
+      const { data, error } = await supabase.functions.invoke("browser-session", {
+        body: {
+          action: "close",
+          sessionId: sessionId,
+        },
+      });
+
+      if (error) throw error;
+
+      setSessions(prev => prev.map(s => 
+        s.id === sessionId ? { ...s, is_active: false } : s
+      ));
+      
+      toast({ title: "Sessão encerrada" });
+    } catch (error) {
+      console.error("Error closing session:", error);
+      toast({ title: "Erro", description: "Falha ao encerrar sessão", variant: "destructive" });
+    }
+  };
+
+  const copyToClipboard = (text: string, label: string) => {
+    navigator.clipboard.writeText(text);
+    toast({ title: "Copiado!", description: `${label} copiado para área de transferência` });
   };
 
   const deleteSession = async (sessionId: string) => {
@@ -574,17 +629,25 @@ export default function BrowsersPage() {
                       size="sm" 
                       className="flex-1 gap-1"
                       onClick={() => launchBrowser(session)}
+                      disabled={launching === session.id}
                     >
-                      <Play className="h-3 w-3" />
-                      Abrir
+                      {launching === session.id ? (
+                        <RefreshCw className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Play className="h-3 w-3" />
+                      )}
+                      {launching === session.id ? "Iniciando..." : "Abrir"}
                     </Button>
-                    <Button 
-                      size="sm" 
-                      variant="outline"
-                      className="gap-1"
-                    >
-                      <Settings className="h-3 w-3" />
-                    </Button>
+                    {session.is_active && (
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        className="gap-1"
+                        onClick={() => closeBrowserSession(session.id)}
+                      >
+                        <Square className="h-3 w-3" />
+                      </Button>
+                    )}
                     <Button 
                       size="sm" 
                       variant="outline"
@@ -626,6 +689,193 @@ export default function BrowsersPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Launch Dialog with Session Details */}
+      <Dialog open={showLaunchDialog} onOpenChange={setShowLaunchDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Terminal className="h-5 w-5" />
+              Sessão do Navegador Pronta
+            </DialogTitle>
+            <DialogDescription>
+              Configure seu navegador com as informações abaixo
+            </DialogDescription>
+          </DialogHeader>
+
+          {launchResult && (
+            <ScrollArea className="max-h-[60vh]">
+              <div className="space-y-4 p-1">
+                {/* Session Info */}
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm flex items-center gap-2">
+                      <Monitor className="h-4 w-4" />
+                      Informações da Sessão
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2 text-sm">
+                      <div>
+                        <p className="text-muted-foreground">Navegador</p>
+                        <p className="font-medium">{launchResult.session.browser_name}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Fingerprint</p>
+                        <p className="font-mono text-xs">{launchResult.session.fingerprint}</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Proxy Info */}
+                {launchResult.proxy && (
+                  <Card className="border-green-500/30 bg-green-500/5">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm flex items-center gap-2 text-green-600">
+                        <Shield className="h-4 w-4" />
+                        Proxy Configurado
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <div className="grid grid-cols-2 gap-2 text-sm">
+                        <div>
+                          <p className="text-muted-foreground">Host</p>
+                          <p className="font-mono">{launchResult.proxy.host}</p>
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground">Porta</p>
+                          <p className="font-mono">{launchResult.proxy.port}</p>
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground">Tipo</p>
+                          <p className="font-mono uppercase">{launchResult.proxy.type}</p>
+                        </div>
+                        {launchResult.proxy.username && (
+                          <div>
+                            <p className="text-muted-foreground">Usuário</p>
+                            <p className="font-mono">{launchResult.proxy.username}</p>
+                          </div>
+                        )}
+                      </div>
+                      
+                      <Separator />
+                      
+                      <div>
+                        <Label className="text-xs text-muted-foreground">String de Conexão</Label>
+                        <div className="flex gap-2 mt-1">
+                          <code className="flex-1 p-2 bg-muted rounded text-xs font-mono break-all">
+                            {launchResult.proxy.proxyString}
+                          </code>
+                          <Button 
+                            size="sm" 
+                            variant="outline"
+                            onClick={() => copyToClipboard(launchResult.proxy!.proxyString, "Proxy string")}
+                          >
+                            <Copy className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* User Agent */}
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm flex items-center gap-2">
+                      <Globe className="h-4 w-4" />
+                      User Agent
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex gap-2">
+                      <code className="flex-1 p-2 bg-muted rounded text-xs font-mono break-all">
+                        {launchResult.config.userAgent}
+                      </code>
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        onClick={() => copyToClipboard(launchResult.config.userAgent, "User Agent")}
+                      >
+                        <Copy className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Browser Config */}
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm flex items-center gap-2">
+                      <Settings className="h-4 w-4" />
+                      Configurações do Navegador
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+                      <div>
+                        <p className="text-muted-foreground">Idioma</p>
+                        <p className="font-medium">{launchResult.config.language}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Timezone</p>
+                        <p className="font-medium">{launchResult.config.timezone}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Resolução</p>
+                        <p className="font-medium">{launchResult.config.resolution}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Plataforma</p>
+                        <p className="font-medium">{launchResult.config.platform}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Cores CPU</p>
+                        <p className="font-medium">{launchResult.config.hardware_concurrency}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Memória</p>
+                        <p className="font-medium">{launchResult.config.device_memory} GB</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Launch Command */}
+                <Card className="border-primary/30 bg-primary/5">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm flex items-center gap-2">
+                      <Terminal className="h-4 w-4" />
+                      Comando de Execução
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex gap-2">
+                      <code className="flex-1 p-2 bg-black/80 text-green-400 rounded text-xs font-mono break-all">
+                        {launchResult.launchCommand}
+                      </code>
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        onClick={() => copyToClipboard(launchResult.launchCommand, "Comando")}
+                      >
+                        <Copy className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </ScrollArea>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setShowLaunchDialog(false)}>
+              Fechar
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
