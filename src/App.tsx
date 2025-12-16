@@ -24,12 +24,12 @@ import UnifiedAccountsPage from "./pages/UnifiedAccountsPage";
 import WhatsAppSettingsPage from "./pages/WhatsAppSettingsPage";
 import NumberValidationPage from "./pages/NumberValidationPage";
 import WhatsAppPage from "./pages/WhatsAppPage";
-import FacebookAccountsPage from "./pages/FacebookAccountsPage";
-import InstagramAccountsPage from "./pages/InstagramAccountsPage";
+import FacebookPage from "./pages/FacebookPage";
+import InstagramPage from "./pages/InstagramPage";
 import TelegramAccountsPage from "./pages/TelegramAccountsPage";
 import TwitterAccountsPage from "./pages/TwitterAccountsPage";
 import YouTubeAccountsPage from "./pages/YouTubeAccountsPage";
-import TikTokAccountsPage from "./pages/TikTokAccountsPage";
+import TikTokPage from "./pages/TikTokPage";
 import DiscordAccountsPage from "./pages/DiscordAccountsPage";
 import MessengerAccountsPage from "./pages/MessengerAccountsPage";
 import ThreadsAccountsPage from "./pages/ThreadsAccountsPage";
@@ -91,12 +91,12 @@ function AppRoutes() {
       <Route path="/validation" element={<NumberValidationPage />} />
       <Route path="/whatsapp" element={<WhatsAppPage />} />
       <Route path="/optin/:slug" element={<OptInFormPage />} />
-      <Route path="/platform/facebook" element={<FacebookAccountsPage />} />
-      <Route path="/platform/instagram" element={<InstagramAccountsPage />} />
+      <Route path="/platform/facebook" element={<FacebookPage />} />
+      <Route path="/platform/instagram" element={<InstagramPage />} />
       <Route path="/platform/telegram" element={<TelegramAccountsPage />} />
       <Route path="/platform/twitter" element={<TwitterAccountsPage />} />
       <Route path="/platform/youtube" element={<YouTubeAccountsPage />} />
-      <Route path="/platform/tiktok" element={<TikTokAccountsPage />} />
+      <Route path="/platform/tiktok" element={<TikTokPage />} />
       <Route path="/platform/discord" element={<DiscordAccountsPage />} />
       <Route path="/platform/messenger" element={<MessengerAccountsPage />} />
       <Route path="/platform/threads" element={<ThreadsAccountsPage />} />
