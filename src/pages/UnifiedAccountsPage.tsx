@@ -324,16 +324,24 @@ export default function UnifiedAccountsPage() {
 
   const stopAutomation = async (account: SocialAccount) => {
     try {
-      await supabase.functions.invoke("browser-automation", {
+      // Tenta parar a sessão no edge function (pode falhar se sessão já não existir)
+      const response = await supabase.functions.invoke("browser-automation", {
         body: {
           action: "stop_session",
           sessionId: account.metadata?.automation_session_id,
         },
       });
 
+      // Ignora erro 404 "Sessão não encontrada" - é esperado em edge functions stateless
+      if (response.error && !response.error.message?.includes("404")) {
+        console.warn("Stop automation warning:", response.error);
+      }
+
+      // Sempre atualiza o banco para marcar como parado
       await supabase.from("social_accounts").update({
         metadata: {
           ...account.metadata,
+          automation_session_id: null,
           browser_status: "stopped",
         },
       }).eq("id", account.id);
@@ -341,7 +349,18 @@ export default function UnifiedAccountsPage() {
       toast({ title: "Automação parada" });
       fetchAccounts();
     } catch (error) {
-      toast({ title: "Erro", description: "Falha ao parar automação", variant: "destructive" });
+      console.error("Stop automation error:", error);
+      // Mesmo com erro, tenta atualizar o banco
+      await supabase.from("social_accounts").update({
+        metadata: {
+          ...account.metadata,
+          automation_session_id: null,
+          browser_status: "stopped",
+        },
+      }).eq("id", account.id);
+      
+      toast({ title: "Automação parada" });
+      fetchAccounts();
     }
   };
 
