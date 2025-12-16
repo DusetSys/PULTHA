@@ -176,14 +176,22 @@ serve(async (req) => {
     // Get auth header
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
-      throw new Error("Missing authorization header");
+      console.error("[Browser Session] Missing authorization header");
+      return new Response(
+        JSON.stringify({ success: false, error: "Missing authorization header", code: "NO_AUTH" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     // Verify user
     const token = authHeader.replace("Bearer ", "");
     const { data: { user }, error: authError } = await supabase.auth.getUser(token);
     if (authError || !user) {
-      throw new Error("Unauthorized");
+      console.error("[Browser Session] Auth error:", authError?.message || "No user found");
+      return new Response(
+        JSON.stringify({ success: false, error: "Sessão expirada. Faça login novamente.", code: "SESSION_EXPIRED" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     const request: BrowserSessionRequest = await req.json();
