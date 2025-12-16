@@ -321,5 +321,3 @@ export default function InvalidNumbersDetector({
     </Card>
   );
 }
-
-export { detectInvalidNumber };

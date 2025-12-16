@@ -39,7 +39,9 @@ import {
   X,
   Loader2,
   Music,
+  Rocket,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { validateContactsForCampaign } from "@/lib/phoneValidation";
 import CampaignLogs from "@/components/CampaignLogs";
 import CampaignAudioSelector from "@/components/CampaignAudioSelector";
@@ -85,6 +87,7 @@ interface ContactList {
 export default function CampaignsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [contactLists, setContactLists] = useState<ContactList[]>([]);
@@ -1033,6 +1036,17 @@ export default function CampaignsPage() {
                       <CampaignLogs campaignId={campaign.id} campaignStatus={campaign.status} />
                     </div>
                     <div className="flex gap-2">
+                      {/* Advanced Sender Panel Button */}
+                      {campaign.platform === "whatsapp" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="border-whatsapp/30 text-whatsapp hover:bg-whatsapp/10"
+                          onClick={() => navigate(`/bulk-sender/${campaign.id}`)}
+                        >
+                          <Rocket className="w-4 h-4 mr-1" /> Painel Avançado
+                        </Button>
+                      )}
                       {(campaign.status === "draft" || campaign.status === "scheduled" || campaign.status === "paused") && !sendingCampaignId ? (
                         <Button
                           size="sm"
