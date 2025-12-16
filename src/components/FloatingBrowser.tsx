@@ -128,6 +128,11 @@ export default function FloatingBrowser({
   const [retryCount, setRetryCount] = useState(0);
   const [retryMessage, setRetryMessage] = useState("");
   const [showRetrySettings, setShowRetrySettings] = useState(false);
+  const [speedTestRunning, setSpeedTestRunning] = useState(false);
+  const [speedTestResult, setSpeedTestResult] = useState<{
+    tests: Array<{ name: string; latency: number; success: boolean; status: string; count?: number }>;
+    summary: { totalTime: number; avgLatency: number; status: string; recommendation: string };
+  } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [initialized, setInitialized] = useState(false);
   const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -151,6 +156,44 @@ export default function FloatingBrowser({
   useEffect(() => {
     localStorage.setItem('browser-retry-interval', retryInterval.toString());
   }, [retryInterval]);
+
+  // Speed test function
+  const runSpeedTest = async () => {
+    setSpeedTestRunning(true);
+    setSpeedTestResult(null);
+    
+    try {
+      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: { action: "speed_test" },
+      });
+      
+      if (error) throw error;
+      
+      if (data.success) {
+        setSpeedTestResult({
+          tests: data.tests,
+          summary: data.summary,
+        });
+        
+        toast({
+          title: `Teste concluído: ${data.summary.status}`,
+          description: data.summary.recommendation,
+          variant: data.summary.status === 'error' ? 'destructive' : 'default',
+        });
+      } else {
+        throw new Error(data.error || 'Speed test failed');
+      }
+    } catch (err: any) {
+      console.error('Speed test error:', err);
+      toast({
+        title: "Erro no teste de velocidade",
+        description: err.message,
+        variant: "destructive",
+      });
+    } finally {
+      setSpeedTestRunning(false);
+    }
+  };
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
@@ -1009,41 +1052,114 @@ export default function FloatingBrowser({
         {/* Loading overlay with retry progress */}
         {isLoading && !useDirectMode && !activeTab?.liveUrl && (
           <div className="absolute inset-0 bg-background/80 backdrop-blur-sm flex flex-col items-center justify-center z-10">
-            <Loader2 className="h-12 w-12 animate-spin text-primary mb-4" />
-            <p className="text-lg font-medium">Carregando navegador...</p>
-            <p className="text-sm text-muted-foreground mt-2">
-              {retryMessage || "Conectando ao Hyperbrowser"}
-            </p>
+            {!speedTestResult && !speedTestRunning && (
+              <>
+                <Loader2 className="h-12 w-12 animate-spin text-primary mb-4" />
+                <p className="text-lg font-medium">Carregando navegador...</p>
+                <p className="text-sm text-muted-foreground mt-2">
+                  {retryMessage || "Conectando ao Hyperbrowser"}
+                </p>
+              </>
+            )}
+            
+            {speedTestRunning && (
+              <>
+                <Loader2 className="h-12 w-12 animate-spin text-primary mb-4" />
+                <p className="text-lg font-medium">Testando velocidade...</p>
+                <p className="text-sm text-muted-foreground mt-2">
+                  Verificando conexão com Hyperbrowser
+                </p>
+              </>
+            )}
+            
+            {/* Speed test results */}
+            {speedTestResult && (
+              <div className="bg-card border rounded-lg p-4 w-80 mb-4">
+                <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                  <Globe className="h-4 w-4" />
+                  Resultado do Teste
+                </h4>
+                <div className="space-y-2">
+                  {speedTestResult.tests.map((test, i) => (
+                    <div key={i} className="flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">{test.name}</span>
+                      <div className="flex items-center gap-2">
+                        {test.latency > 0 && (
+                          <span className="font-mono">{test.latency}ms</span>
+                        )}
+                        <div className={`w-2 h-2 rounded-full ${
+                          test.status === 'online' || test.status === 'available' || test.status === 'ready'
+                            ? 'bg-green-500'
+                            : test.status === 'busy'
+                            ? 'bg-yellow-500'
+                            : test.status === 'slow' || test.status === 'warning'
+                            ? 'bg-orange-500'
+                            : 'bg-red-500'
+                        }`} />
+                      </div>
+                    </div>
+                  ))}
+                  <div className="border-t pt-2 mt-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium">Latência média</span>
+                      <span className={`font-mono font-medium ${
+                        speedTestResult.summary.avgLatency < 500 ? 'text-green-600' :
+                        speedTestResult.summary.avgLatency < 1000 ? 'text-yellow-600' :
+                        'text-red-600'
+                      }`}>{speedTestResult.summary.avgLatency}ms</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {speedTestResult.summary.recommendation}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
             
             {/* Retry progress indicator */}
-            <div className="flex items-center gap-2 mt-4">
-              {Array.from({ length: maxRetries }).map((_, i) => (
-                <div
-                  key={i}
-                  className={`w-3 h-3 rounded-full transition-colors ${
-                    i < retryCount
-                      ? "bg-destructive"
-                      : i === retryCount
-                      ? "bg-primary animate-pulse"
-                      : "bg-muted"
-                  }`}
-                />
-              ))}
-            </div>
-            <p className="text-xs text-muted-foreground mt-2">
-              {retryCount < maxRetries 
-                ? `Tentativa ${retryCount + 1} de ${maxRetries}`
-                : "Alternando para modo direto..."}
-            </p>
+            {!speedTestRunning && !speedTestResult && (
+              <>
+                <div className="flex items-center gap-2 mt-4">
+                  {Array.from({ length: maxRetries }).map((_, i) => (
+                    <div
+                      key={i}
+                      className={`w-3 h-3 rounded-full transition-colors ${
+                        i < retryCount
+                          ? "bg-destructive"
+                          : i === retryCount
+                          ? "bg-primary animate-pulse"
+                          : "bg-muted"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground mt-2">
+                  {retryCount < maxRetries 
+                    ? `Tentativa ${retryCount + 1} de ${maxRetries}`
+                    : "Alternando para modo direto..."}
+                </p>
+              </>
+            )}
 
-            {/* Manual retry and fallback buttons */}
+            {/* Action buttons */}
             <div className="flex items-center gap-2 mt-4">
               <Button 
                 variant="secondary" 
+                size="sm"
+                disabled={speedTestRunning}
+                onClick={runSpeedTest}
+              >
+                <Globe className="h-4 w-4 mr-2" />
+                {speedTestRunning ? 'Testando...' : 'Testar velocidade'}
+              </Button>
+              <Button 
+                variant="secondary" 
                 size="sm" 
+                disabled={speedTestRunning}
                 onClick={() => {
                   if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
                   setRetryCount(0);
+                  setSpeedTestResult(null);
                   setRetryMessage("Reiniciando conexão...");
                   toast({ title: "Reconectando", description: "Iniciando nova tentativa de conexão" });
                 }}
@@ -1054,10 +1170,12 @@ export default function FloatingBrowser({
               <Button 
                 variant="outline" 
                 size="sm" 
+                disabled={speedTestRunning}
                 onClick={() => {
                   setUseDirectMode(true);
                   setIsLoading(false);
                   setRetryCount(0);
+                  setSpeedTestResult(null);
                 }}
               >
                 <AlertTriangle className="h-4 w-4 mr-2" />
