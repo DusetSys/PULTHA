@@ -94,6 +94,39 @@ serve(async (req) => {
     switch (request.action) {
       case 'create_session': {
         // Note: useProxy requires paid Hyperbrowser plan
+        // Free plan only allows 1 active session, so we try to stop existing ones first
+        
+        // Try to get and stop any existing sessions
+        try {
+          const listResponse = await fetch(`${baseUrl}/sessions`, {
+            method: 'GET',
+            headers: {
+              'x-api-key': HYPERBROWSER_API_KEY,
+            },
+          });
+          
+          if (listResponse.ok) {
+            const listData = await listResponse.json();
+            const activeSessions = listData?.sessions?.filter((s: any) => s.status === 'active') || [];
+            
+            console.log(`Found ${activeSessions.length} active sessions, stopping them...`);
+            
+            for (const session of activeSessions) {
+              try {
+                await fetch(`${baseUrl}/session/${session.id}/stop`, {
+                  method: 'PUT',
+                  headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+                });
+                console.log(`Stopped session: ${session.id}`);
+              } catch (e) {
+                console.log(`Failed to stop session ${session.id}:`, e);
+              }
+            }
+          }
+        } catch (e) {
+          console.log('Could not list/stop existing sessions:', e);
+        }
+
         const sessionConfig: any = {};
 
         console.log('Creating Hyperbrowser session with config:', JSON.stringify(sessionConfig));
@@ -110,6 +143,13 @@ serve(async (req) => {
         const parsed = await parseApiResponse(createResponse, 'create_session');
         
         if (!parsed.ok) {
+          // If still hitting limit, provide clearer message
+          if (parsed.error?.includes('429') || parsed.error?.includes('Maximum')) {
+            return new Response(
+              JSON.stringify({ error: 'Limite de sessões atingido. Aguarde alguns segundos e tente novamente.' }),
+              { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
           return new Response(
             JSON.stringify({ error: parsed.error }),
             { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
