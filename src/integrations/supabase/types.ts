@@ -89,6 +89,65 @@ export type Database = {
         }
         Relationships: []
       }
+      browser_sessions: {
+        Row: {
+          browser_name: string
+          browser_type: string
+          created_at: string
+          fingerprint: string | null
+          id: string
+          is_active: boolean | null
+          last_used_at: string | null
+          proxy_country: string | null
+          proxy_id: string | null
+          proxy_language: string | null
+          session_data: Json | null
+          updated_at: string
+          user_agent: string | null
+          user_id: string
+        }
+        Insert: {
+          browser_name: string
+          browser_type: string
+          created_at?: string
+          fingerprint?: string | null
+          id?: string
+          is_active?: boolean | null
+          last_used_at?: string | null
+          proxy_country?: string | null
+          proxy_id?: string | null
+          proxy_language?: string | null
+          session_data?: Json | null
+          updated_at?: string
+          user_agent?: string | null
+          user_id: string
+        }
+        Update: {
+          browser_name?: string
+          browser_type?: string
+          created_at?: string
+          fingerprint?: string | null
+          id?: string
+          is_active?: boolean | null
+          last_used_at?: string | null
+          proxy_country?: string | null
+          proxy_id?: string | null
+          proxy_language?: string | null
+          session_data?: Json | null
+          updated_at?: string
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "browser_sessions_proxy_id_fkey"
+            columns: ["proxy_id"]
+            isOneToOne: false
+            referencedRelation: "proxy_pool"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campaign_account_rules: {
         Row: {
           account_id: string

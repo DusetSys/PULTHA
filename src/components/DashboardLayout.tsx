@@ -48,6 +48,7 @@ import {
   Search,
   Bell,
   UserCog,
+  Monitor,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 import NotificationsPopover from "@/components/NotificationsPopover";
@@ -131,6 +132,7 @@ const platformCategories = [
 const navItems = [
   { id: "dashboard", name: "Dashboard", icon: Home, path: "/dashboard" },
   { id: "user-preferences", name: "Preferências", icon: UserCog, path: "/user-preferences" },
+  { id: "browsers", name: "Navegadores", icon: Monitor, path: "/browsers", highlight: true },
   { id: "monitor", name: "Monitor", icon: Activity, path: "/monitor", highlight: true },
   { id: "notifications", name: "Notificações", icon: Bell, path: "/notifications" },
   { id: "accounts", name: "Contas Unificadas", icon: Smartphone, path: "/accounts", highlight: true },

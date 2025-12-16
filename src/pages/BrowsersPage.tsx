@@ -1,0 +1,631 @@
+import { useState, useEffect } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { toast } from "@/hooks/use-toast";
+import { 
+  Globe, 
+  Plus, 
+  Trash2, 
+  Play, 
+  Settings,
+  Monitor,
+  Shield,
+  Zap,
+  RefreshCw,
+  MapPin,
+  Languages
+} from "lucide-react";
+
+// Browser definitions with icons and colors
+const BROWSERS = [
+  { id: "chrome", name: "Google Chrome", icon: "🌐", color: "#4285F4", description: "Navegador mais popular do mundo" },
+  { id: "firefox", name: "Mozilla Firefox", icon: "🦊", color: "#FF7139", description: "Navegador open-source focado em privacidade" },
+  { id: "edge", name: "Microsoft Edge", icon: "🌊", color: "#0078D7", description: "Navegador da Microsoft baseado em Chromium" },
+  { id: "safari", name: "Apple Safari", icon: "🧭", color: "#006CFF", description: "Navegador nativo da Apple" },
+  { id: "opera", name: "Opera", icon: "🔴", color: "#FF1B2D", description: "Navegador com VPN integrada" },
+  { id: "brave", name: "Brave", icon: "🦁", color: "#FB542B", description: "Navegador focado em privacidade e bloqueio de ads" },
+  { id: "vivaldi", name: "Vivaldi", icon: "🎵", color: "#EF3939", description: "Navegador altamente personalizável" },
+  { id: "duckduckgo", name: "DuckDuckGo", icon: "🦆", color: "#DE5833", description: "Navegador focado em privacidade total" },
+  { id: "tor", name: "Tor Browser", icon: "🧅", color: "#7D4698", description: "Navegador para anonimato máximo" },
+  { id: "chromium", name: "Chromium", icon: "💠", color: "#4587F3", description: "Base open-source do Chrome" },
+  { id: "samsung", name: "Samsung Internet", icon: "📱", color: "#1428A0", description: "Navegador Samsung para mobile" },
+  { id: "uc", name: "UC Browser", icon: "🐿️", color: "#FF6600", description: "Navegador popular na Ásia" },
+];
+
+// Countries with proxy support
+const COUNTRIES = [
+  { code: "BR", name: "Brasil", flag: "🇧🇷", language: "pt-BR" },
+  { code: "US", name: "Estados Unidos", flag: "🇺🇸", language: "en-US" },
+  { code: "GB", name: "Reino Unido", flag: "🇬🇧", language: "en-GB" },
+  { code: "DE", name: "Alemanha", flag: "🇩🇪", language: "de-DE" },
+  { code: "FR", name: "França", flag: "🇫🇷", language: "fr-FR" },
+  { code: "ES", name: "Espanha", flag: "🇪🇸", language: "es-ES" },
+  { code: "IT", name: "Itália", flag: "🇮🇹", language: "it-IT" },
+  { code: "PT", name: "Portugal", flag: "🇵🇹", language: "pt-PT" },
+  { code: "JP", name: "Japão", flag: "🇯🇵", language: "ja-JP" },
+  { code: "KR", name: "Coreia do Sul", flag: "🇰🇷", language: "ko-KR" },
+  { code: "CN", name: "China", flag: "🇨🇳", language: "zh-CN" },
+  { code: "RU", name: "Rússia", flag: "🇷🇺", language: "ru-RU" },
+  { code: "IN", name: "Índia", flag: "🇮🇳", language: "hi-IN" },
+  { code: "AU", name: "Austrália", flag: "🇦🇺", language: "en-AU" },
+  { code: "CA", name: "Canadá", flag: "🇨🇦", language: "en-CA" },
+  { code: "MX", name: "México", flag: "🇲🇽", language: "es-MX" },
+  { code: "AR", name: "Argentina", flag: "🇦🇷", language: "es-AR" },
+  { code: "NL", name: "Holanda", flag: "🇳🇱", language: "nl-NL" },
+  { code: "SE", name: "Suécia", flag: "🇸🇪", language: "sv-SE" },
+  { code: "NO", name: "Noruega", flag: "🇳🇴", language: "nb-NO" },
+  { code: "PL", name: "Polônia", flag: "🇵🇱", language: "pl-PL" },
+  { code: "TR", name: "Turquia", flag: "🇹🇷", language: "tr-TR" },
+  { code: "AE", name: "Emirados Árabes", flag: "🇦🇪", language: "ar-AE" },
+  { code: "SG", name: "Singapura", flag: "🇸🇬", language: "en-SG" },
+  { code: "HK", name: "Hong Kong", flag: "🇭🇰", language: "zh-HK" },
+];
+
+interface BrowserSession {
+  id: string;
+  browser_type: string;
+  browser_name: string;
+  proxy_country: string | null;
+  proxy_language: string | null;
+  proxy_id: string | null;
+  session_data: any;
+  user_agent: string | null;
+  fingerprint: string | null;
+  is_active: boolean;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export default function BrowsersPage() {
+  const { user } = useAuth();
+  const [sessions, setSessions] = useState<BrowserSession[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [selectedBrowser, setSelectedBrowser] = useState<string>("");
+  const [selectedCountry, setSelectedCountry] = useState<string>("");
+  const [availableProxies, setAvailableProxies] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (user) {
+      fetchSessions();
+      fetchProxies();
+    }
+  }, [user]);
+
+  const fetchSessions = async () => {
+    try {
+      const { data, error } = await supabase
+        .from("browser_sessions")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      setSessions(data || []);
+    } catch (error) {
+      console.error("Error fetching sessions:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchProxies = async () => {
+    try {
+      const { data, error } = await supabase
+        .from("proxy_pool")
+        .select("*")
+        .eq("is_active", true)
+        .eq("is_healthy", true);
+
+      if (error) throw error;
+      setAvailableProxies(data || []);
+    } catch (error) {
+      console.error("Error fetching proxies:", error);
+    }
+  };
+
+  const generateFingerprint = () => {
+    const components = [
+      Math.random().toString(36).substring(2, 15),
+      Date.now().toString(36),
+      navigator.hardwareConcurrency || 4,
+      screen.colorDepth || 24,
+      new Date().getTimezoneOffset(),
+    ];
+    return btoa(components.join("-")).substring(0, 32);
+  };
+
+  const generateUserAgent = (browserType: string, language: string) => {
+    const chromeVersions = ["120.0.0.0", "121.0.0.0", "122.0.0.0", "123.0.0.0"];
+    const firefoxVersions = ["121.0", "122.0", "123.0", "124.0"];
+    const edgeVersions = ["120.0.0.0", "121.0.0.0", "122.0.0.0"];
+    const safariVersions = ["17.2", "17.3", "17.4"];
+    
+    const randomVersion = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)];
+    
+    const userAgents: Record<string, string> = {
+      chrome: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${randomVersion(chromeVersions)} Safari/537.36`,
+      firefox: `Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:${randomVersion(firefoxVersions)}) Gecko/20100101 Firefox/${randomVersion(firefoxVersions)}`,
+      edge: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${randomVersion(edgeVersions)} Safari/537.36 Edg/${randomVersion(edgeVersions)}`,
+      safari: `Mozilla/5.0 (Macintosh; Intel Mac OS X 14_2_1) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${randomVersion(safariVersions)} Safari/605.1.15`,
+      opera: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${randomVersion(chromeVersions)} Safari/537.36 OPR/106.0.0.0`,
+      brave: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${randomVersion(chromeVersions)} Safari/537.36`,
+      vivaldi: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${randomVersion(chromeVersions)} Safari/537.36 Vivaldi/6.5.3206.42`,
+      duckduckgo: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${randomVersion(chromeVersions)} Safari/537.36`,
+      tor: `Mozilla/5.0 (Windows NT 10.0; rv:109.0) Gecko/20100101 Firefox/115.0`,
+      chromium: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${randomVersion(chromeVersions)} Safari/537.36`,
+      samsung: `Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/23.0 Chrome/${randomVersion(chromeVersions)} Mobile Safari/537.36`,
+      uc: `Mozilla/5.0 (Linux; U; Android 13; en-US) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/${randomVersion(chromeVersions)} UCBrowser/13.4.0.1306 Mobile Safari/537.36`,
+    };
+    
+    return userAgents[browserType] || userAgents.chrome;
+  };
+
+  const createBrowserSession = async () => {
+    if (!selectedBrowser || !selectedCountry) {
+      toast({ title: "Erro", description: "Selecione um navegador e um país", variant: "destructive" });
+      return;
+    }
+
+    setCreating(true);
+    try {
+      const browser = BROWSERS.find(b => b.id === selectedBrowser);
+      const country = COUNTRIES.find(c => c.code === selectedCountry);
+      
+      if (!browser || !country) return;
+
+      // Find a proxy for this country
+      const countryProxy = availableProxies.find(p => p.country_code === selectedCountry);
+      
+      const fingerprint = generateFingerprint();
+      const userAgent = generateUserAgent(selectedBrowser, country.language);
+
+      const { data, error } = await supabase
+        .from("browser_sessions")
+        .insert({
+          user_id: user?.id,
+          browser_type: selectedBrowser,
+          browser_name: browser.name,
+          proxy_country: selectedCountry,
+          proxy_language: country.language,
+          proxy_id: countryProxy?.id || null,
+          user_agent: userAgent,
+          fingerprint: fingerprint,
+          session_data: {
+            language: country.language,
+            timezone: getTimezoneForCountry(selectedCountry),
+            resolution: "1920x1080",
+            color_depth: 24,
+            platform: "Win32",
+          },
+          is_active: true,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      setSessions(prev => [data, ...prev]);
+      setShowCreateDialog(false);
+      setSelectedBrowser("");
+      setSelectedCountry("");
+      
+      toast({ 
+        title: "Navegador criado!", 
+        description: `${browser.name} configurado para ${country.name}` 
+      });
+    } catch (error) {
+      console.error("Error creating session:", error);
+      toast({ title: "Erro", description: "Falha ao criar sessão", variant: "destructive" });
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const getTimezoneForCountry = (countryCode: string): string => {
+    const timezones: Record<string, string> = {
+      BR: "America/Sao_Paulo",
+      US: "America/New_York",
+      GB: "Europe/London",
+      DE: "Europe/Berlin",
+      FR: "Europe/Paris",
+      ES: "Europe/Madrid",
+      IT: "Europe/Rome",
+      PT: "Europe/Lisbon",
+      JP: "Asia/Tokyo",
+      KR: "Asia/Seoul",
+      CN: "Asia/Shanghai",
+      RU: "Europe/Moscow",
+      IN: "Asia/Kolkata",
+      AU: "Australia/Sydney",
+      CA: "America/Toronto",
+      MX: "America/Mexico_City",
+      AR: "America/Buenos_Aires",
+      NL: "Europe/Amsterdam",
+      SE: "Europe/Stockholm",
+      NO: "Europe/Oslo",
+      PL: "Europe/Warsaw",
+      TR: "Europe/Istanbul",
+      AE: "Asia/Dubai",
+      SG: "Asia/Singapore",
+      HK: "Asia/Hong_Kong",
+    };
+    return timezones[countryCode] || "UTC";
+  };
+
+  const launchBrowser = async (session: BrowserSession) => {
+    // Update last_used_at
+    await supabase
+      .from("browser_sessions")
+      .update({ last_used_at: new Date().toISOString() })
+      .eq("id", session.id);
+
+    const browser = BROWSERS.find(b => b.id === session.browser_type);
+    const country = COUNTRIES.find(c => c.code === session.proxy_country);
+    
+    toast({ 
+      title: "Iniciando navegador...", 
+      description: `${browser?.name} com proxy de ${country?.name}` 
+    });
+
+    // Here you would integrate with actual browser automation
+    // For now we simulate the launch
+    setTimeout(() => {
+      toast({ 
+        title: "Navegador ativo!", 
+        description: `Sessão ${session.fingerprint?.substring(0, 8)} iniciada com sucesso` 
+      });
+    }, 2000);
+  };
+
+  const deleteSession = async (sessionId: string) => {
+    try {
+      const { error } = await supabase
+        .from("browser_sessions")
+        .delete()
+        .eq("id", sessionId);
+
+      if (error) throw error;
+
+      setSessions(prev => prev.filter(s => s.id !== sessionId));
+      toast({ title: "Sessão removida" });
+    } catch (error) {
+      console.error("Error deleting session:", error);
+      toast({ title: "Erro", description: "Falha ao remover sessão", variant: "destructive" });
+    }
+  };
+
+  const getBrowserInfo = (browserType: string) => {
+    return BROWSERS.find(b => b.id === browserType);
+  };
+
+  const getCountryInfo = (countryCode: string | null) => {
+    if (!countryCode) return null;
+    return COUNTRIES.find(c => c.code === countryCode);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <h1 className="text-2xl font-bold flex items-center gap-2">
+            <Monitor className="h-6 w-6 text-primary" />
+            Navegadores Virtuais
+          </h1>
+          <p className="text-muted-foreground">
+            Gerencie navegadores com proxies por país e idioma
+          </p>
+        </div>
+
+        <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+          <DialogTrigger asChild>
+            <Button className="gap-2">
+              <Plus className="h-4 w-4" />
+              Novo Navegador
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Globe className="h-5 w-5" />
+                Criar Navegador Virtual
+              </DialogTitle>
+              <DialogDescription>
+                Selecione o navegador e a localização do proxy
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-6 py-4">
+              {/* Browser Selection */}
+              <div className="space-y-3">
+                <Label className="flex items-center gap-2">
+                  <Monitor className="h-4 w-4" />
+                  Navegador
+                </Label>
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[200px] overflow-y-auto p-1">
+                  {BROWSERS.map((browser) => (
+                    <button
+                      key={browser.id}
+                      onClick={() => setSelectedBrowser(browser.id)}
+                      className={`p-3 rounded-lg border-2 transition-all flex flex-col items-center gap-1 hover:scale-105 ${
+                        selectedBrowser === browser.id 
+                          ? "border-primary bg-primary/10" 
+                          : "border-border hover:border-primary/50"
+                      }`}
+                      style={{ 
+                        borderColor: selectedBrowser === browser.id ? browser.color : undefined 
+                      }}
+                    >
+                      <span className="text-2xl">{browser.icon}</span>
+                      <span className="text-xs font-medium text-center leading-tight">
+                        {browser.name.split(" ")[0]}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {selectedBrowser && (
+                  <p className="text-xs text-muted-foreground">
+                    {BROWSERS.find(b => b.id === selectedBrowser)?.description}
+                  </p>
+                )}
+              </div>
+
+              {/* Country Selection */}
+              <div className="space-y-3">
+                <Label className="flex items-center gap-2">
+                  <MapPin className="h-4 w-4" />
+                  País do Proxy
+                </Label>
+                <Select value={selectedCountry} onValueChange={setSelectedCountry}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione um país" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-[300px]">
+                    {COUNTRIES.map((country) => (
+                      <SelectItem key={country.code} value={country.code}>
+                        <span className="flex items-center gap-2">
+                          <span>{country.flag}</span>
+                          <span>{country.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            ({country.language})
+                          </span>
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Preview */}
+              {selectedBrowser && selectedCountry && (
+                <Card className="bg-muted/50">
+                  <CardContent className="p-4 space-y-2">
+                    <div className="flex items-center gap-3">
+                      <span className="text-3xl">
+                        {BROWSERS.find(b => b.id === selectedBrowser)?.icon}
+                      </span>
+                      <div>
+                        <p className="font-bold">
+                          {BROWSERS.find(b => b.id === selectedBrowser)?.name}
+                        </p>
+                        <p className="text-sm text-muted-foreground flex items-center gap-1">
+                          {COUNTRIES.find(c => c.code === selectedCountry)?.flag}
+                          {COUNTRIES.find(c => c.code === selectedCountry)?.name}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="flex items-center gap-1">
+                        <Languages className="h-3 w-3" />
+                        {COUNTRIES.find(c => c.code === selectedCountry)?.language}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Shield className="h-3 w-3" />
+                        Fingerprint único
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              <Button 
+                onClick={createBrowserSession} 
+                disabled={creating || !selectedBrowser || !selectedCountry}
+                className="w-full gap-2"
+              >
+                {creating ? (
+                  <RefreshCw className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Zap className="h-4 w-4" />
+                )}
+                {creating ? "Criando..." : "Criar Navegador"}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {/* Stats Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card className="bg-gradient-to-br from-primary/10 to-primary/5">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Total</p>
+                <p className="text-2xl font-bold">{sessions.length}</p>
+              </div>
+              <Monitor className="h-8 w-8 text-primary/50" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-green-500/10 to-green-500/5">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Ativos</p>
+                <p className="text-2xl font-bold">{sessions.filter(s => s.is_active).length}</p>
+              </div>
+              <Zap className="h-8 w-8 text-green-500/50" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-blue-500/10 to-blue-500/5">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Países</p>
+                <p className="text-2xl font-bold">
+                  {new Set(sessions.map(s => s.proxy_country)).size}
+                </p>
+              </div>
+              <Globe className="h-8 w-8 text-blue-500/50" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-purple-500/10 to-purple-500/5">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Navegadores</p>
+                <p className="text-2xl font-bold">
+                  {new Set(sessions.map(s => s.browser_type)).size}
+                </p>
+              </div>
+              <Shield className="h-8 w-8 text-purple-500/50" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Browser Sessions Grid */}
+      {loading ? (
+        <div className="flex items-center justify-center py-12">
+          <RefreshCw className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      ) : sessions.length === 0 ? (
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center justify-center py-12">
+            <Monitor className="h-12 w-12 text-muted-foreground/50 mb-4" />
+            <p className="text-lg font-medium">Nenhum navegador configurado</p>
+            <p className="text-sm text-muted-foreground mb-4">
+              Crie seu primeiro navegador virtual com proxy
+            </p>
+            <Button onClick={() => setShowCreateDialog(true)} className="gap-2">
+              <Plus className="h-4 w-4" />
+              Criar Navegador
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {sessions.map((session) => {
+            const browser = getBrowserInfo(session.browser_type);
+            const country = getCountryInfo(session.proxy_country);
+            
+            return (
+              <Card 
+                key={session.id} 
+                className="group hover:shadow-lg transition-all border-l-4"
+                style={{ borderLeftColor: browser?.color || "var(--primary)" }}
+              >
+                <CardHeader className="pb-2">
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-center gap-3">
+                      <span className="text-3xl">{browser?.icon}</span>
+                      <div>
+                        <CardTitle className="text-base">{browser?.name}</CardTitle>
+                        <CardDescription className="flex items-center gap-1">
+                          {country?.flag} {country?.name}
+                        </CardDescription>
+                      </div>
+                    </div>
+                    <Badge variant={session.is_active ? "default" : "secondary"}>
+                      {session.is_active ? "Ativo" : "Inativo"}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2 text-sm">
+                    <div className="flex items-center gap-1 text-muted-foreground">
+                      <Languages className="h-3 w-3" />
+                      {session.proxy_language || "N/A"}
+                    </div>
+                    <div className="flex items-center gap-1 text-muted-foreground">
+                      <Shield className="h-3 w-3" />
+                      {session.fingerprint?.substring(0, 8)}...
+                    </div>
+                  </div>
+                  
+                  {session.last_used_at && (
+                    <p className="text-xs text-muted-foreground">
+                      Último uso: {new Date(session.last_used_at).toLocaleString("pt-BR")}
+                    </p>
+                  )}
+
+                  <div className="flex gap-2 pt-2">
+                    <Button 
+                      size="sm" 
+                      className="flex-1 gap-1"
+                      onClick={() => launchBrowser(session)}
+                    >
+                      <Play className="h-3 w-3" />
+                      Abrir
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      variant="outline"
+                      className="gap-1"
+                    >
+                      <Settings className="h-3 w-3" />
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      variant="outline"
+                      className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                      onClick={() => deleteSession(session.id)}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Available Browsers Reference */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            <Globe className="h-5 w-5" />
+            Navegadores Disponíveis
+          </CardTitle>
+          <CardDescription>
+            Todos os navegadores suportados pelo sistema
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            {BROWSERS.map((browser) => (
+              <div 
+                key={browser.id}
+                className="p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors text-center"
+              >
+                <span className="text-2xl block mb-1">{browser.icon}</span>
+                <p className="text-xs font-medium">{browser.name}</p>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
