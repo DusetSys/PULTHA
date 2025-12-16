@@ -68,7 +68,7 @@ import BadaroAISettingsPage from "./pages/BadaroAISettingsPage";
 import VirtualNumbersPage from "./pages/VirtualNumbersPage";
 import UserPreferencesPage from "./pages/UserPreferencesPage";
 import InstallPage from "./pages/InstallPage";
-import BrowsersPage from "./pages/BrowsersPage";
+
 import AdminBrowserPricingPage from "./pages/AdminBrowserPricingPage";
 import NotFound from "./pages/NotFound";
 
@@ -366,7 +366,7 @@ function AppRoutes() {
       <Route path="/badaro-settings" element={<ProtectedRoute><BadaroAISettingsPage /></ProtectedRoute>} />
       <Route path="/virtual-numbers" element={<ProtectedRoute><VirtualNumbersPage /></ProtectedRoute>} />
       <Route path="/user-preferences" element={<ProtectedRoute><UserPreferencesPage /></ProtectedRoute>} />
-      <Route path="/browsers" element={<ProtectedRoute><BrowsersPage /></ProtectedRoute>} />
+      
       <Route path="/admin/browser-pricing" element={<AdminRoute><AdminBrowserPricingPage /></AdminRoute>} />
       <Route path="*" element={<NotFound />} />
     </Routes>
