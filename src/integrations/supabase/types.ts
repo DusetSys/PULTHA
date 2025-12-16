@@ -2108,6 +2108,14 @@ export type Database = {
         }
         Returns: boolean
       }
+      lookup_user_by_code: {
+        Args: { p_code: string }
+        Returns: {
+          is_approved: boolean
+          is_blocked: boolean
+          user_id: string
+        }[]
+      }
       reject_user: {
         Args: { p_admin_id: string; p_reason: string; p_user_id: string }
         Returns: undefined
