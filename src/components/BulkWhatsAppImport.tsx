@@ -122,12 +122,20 @@ export default function BulkWhatsAppImport() {
     setAccounts(data || []);
   };
 
-  // Parse input text into numbers
+  // Parse input text into numbers (max 1000)
+  const MAX_LINES = 1000;
+  
   const parseInput = () => {
-    const lines = inputText
+    let lines = inputText
       .split(/[\n\r]+/)
       .map(line => line.trim())
       .filter(line => line.length > 0);
+    
+    // Limit to 1000 lines
+    const wasLimited = lines.length > MAX_LINES;
+    if (wasLimited) {
+      lines = lines.slice(0, MAX_LINES);
+    }
     
     const parsed: ParsedNumber[] = lines.map(line => {
       // Clean the number
@@ -147,8 +155,11 @@ export default function BulkWhatsAppImport() {
     updateStats(parsed);
     
     toast({
-      title: "Números processados",
-      description: `${parsed.length} números encontrados, ${parsed.filter(p => p.valid).length} válidos`,
+      title: wasLimited ? "Limite atingido" : "Números processados",
+      description: wasLimited 
+        ? `Máximo de ${MAX_LINES} números. ${parsed.filter(p => p.valid).length} válidos`
+        : `${parsed.length} números encontrados, ${parsed.filter(p => p.valid).length} válidos`,
+      variant: wasLimited ? "destructive" : "default",
     });
   };
 
