@@ -20,6 +20,17 @@ serve(async (req) => {
       );
     }
 
+    // Validate URL format
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      return new Response(
+        JSON.stringify({ error: 'Invalid URL format' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     console.log('Fetching URL:', url);
 
     const response = await fetch(url, {
@@ -33,16 +44,76 @@ serve(async (req) => {
     const contentType = response.headers.get('content-type') || 'text/html';
     let content = await response.text();
 
+    const baseUrl = parsedUrl;
+    
     // Rewrite relative URLs to absolute
-    const baseUrl = new URL(url);
     content = content
       .replace(/href="\/(?!\/)/g, `href="${baseUrl.origin}/`)
       .replace(/src="\/(?!\/)/g, `src="${baseUrl.origin}/`)
       .replace(/action="\/(?!\/)/g, `action="${baseUrl.origin}/`);
 
-    // Inject base tag for relative URLs
+    // Inject script to handle link clicks and send them to parent
+    const linkInterceptScript = `
+<script>
+(function() {
+  // Handle all link clicks
+  document.addEventListener('click', function(e) {
+    var target = e.target;
+    while (target && target.tagName !== 'A') {
+      target = target.parentElement;
+    }
+    if (target && target.tagName === 'A') {
+      var href = target.getAttribute('href');
+      if (href && !href.startsWith('javascript:') && !href.startsWith('#')) {
+        e.preventDefault();
+        e.stopPropagation();
+        
+        var absoluteUrl;
+        try {
+          // Resolve relative URLs against current base
+          absoluteUrl = new URL(href, '${baseUrl.href}').href;
+        } catch(err) {
+          absoluteUrl = href;
+        }
+        
+        // Send message to parent window
+        window.parent.postMessage({ type: 'navigate', url: absoluteUrl }, '*');
+      }
+    }
+  }, true);
+  
+  // Handle form submissions
+  document.addEventListener('submit', function(e) {
+    var form = e.target;
+    if (form.tagName === 'FORM') {
+      var action = form.getAttribute('action') || window.location.href;
+      var absoluteUrl;
+      try {
+        absoluteUrl = new URL(action, '${baseUrl.href}').href;
+      } catch(err) {
+        absoluteUrl = action;
+      }
+      
+      if (form.method.toLowerCase() === 'get') {
+        e.preventDefault();
+        var formData = new FormData(form);
+        var params = new URLSearchParams(formData);
+        var finalUrl = absoluteUrl + (absoluteUrl.includes('?') ? '&' : '?') + params.toString();
+        window.parent.postMessage({ type: 'navigate', url: finalUrl }, '*');
+      }
+    }
+  }, true);
+})();
+</script>
+`;
+
+    // Inject base tag and script
     if (content.includes('<head>')) {
-      content = content.replace('<head>', `<head><base href="${baseUrl.origin}/" target="_self">`);
+      content = content.replace('<head>', `<head><base href="${baseUrl.origin}/" target="_self">${linkInterceptScript}`);
+    } else if (content.includes('<html>')) {
+      content = content.replace('<html>', `<html><head><base href="${baseUrl.origin}/" target="_self">${linkInterceptScript}</head>`);
+    } else {
+      content = `<head><base href="${baseUrl.origin}/" target="_self">${linkInterceptScript}</head>` + content;
     }
 
     console.log('Successfully fetched and processed URL');
