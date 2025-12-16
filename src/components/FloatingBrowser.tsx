@@ -28,7 +28,7 @@ interface FloatingBrowserProps {
 const FloatingBrowser = ({
   isOpen,
   onClose,
-  initialUrl = "https://www.wikipedia.org",
+  initialUrl = "https://www.pilym.com",
 }: FloatingBrowserProps) => {
   const [isMinimized, setIsMinimized] = useState(false);
   const [isMaximized, setIsMaximized] = useState(true);
@@ -57,9 +57,9 @@ const FloatingBrowser = ({
   const handleRefresh = () => setKey(prev => prev + 1);
 
   const handleHome = () => {
-    const homeUrl = "https://www.wikipedia.org";
+    const homeUrl = "https://www.pilym.com";
     setTabs(prev => prev.map(t => 
-      t.id === activeTabId ? { ...t, url: homeUrl, title: "Wikipedia" } : t
+      t.id === activeTabId ? { ...t, url: homeUrl, title: "PILYM" } : t
     ));
     setUrl(homeUrl);
     setKey(prev => prev + 1);
@@ -68,7 +68,7 @@ const FloatingBrowser = ({
   const addNewTab = () => {
     const newTab: BrowserTab = {
       id: Date.now().toString(),
-      url: "https://www.wikipedia.org",
+      url: "https://www.pilym.com",
       title: "Nova aba",
     };
     setTabs(prev => [...prev, newTab]);
