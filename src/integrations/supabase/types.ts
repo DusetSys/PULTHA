@@ -96,12 +96,17 @@ export type Database = {
           created_at: string
           fingerprint: string | null
           id: string
+          installed_at: string | null
           is_active: boolean | null
+          is_installed: boolean | null
+          last_billed_at: string | null
           last_used_at: string | null
+          next_billing_at: string | null
           proxy_country: string | null
           proxy_id: string | null
           proxy_language: string | null
           session_data: Json | null
+          total_cost: number | null
           updated_at: string
           user_agent: string | null
           user_id: string
@@ -112,12 +117,17 @@ export type Database = {
           created_at?: string
           fingerprint?: string | null
           id?: string
+          installed_at?: string | null
           is_active?: boolean | null
+          is_installed?: boolean | null
+          last_billed_at?: string | null
           last_used_at?: string | null
+          next_billing_at?: string | null
           proxy_country?: string | null
           proxy_id?: string | null
           proxy_language?: string | null
           session_data?: Json | null
+          total_cost?: number | null
           updated_at?: string
           user_agent?: string | null
           user_id: string
@@ -128,12 +138,17 @@ export type Database = {
           created_at?: string
           fingerprint?: string | null
           id?: string
+          installed_at?: string | null
           is_active?: boolean | null
+          is_installed?: boolean | null
+          last_billed_at?: string | null
           last_used_at?: string | null
+          next_billing_at?: string | null
           proxy_country?: string | null
           proxy_id?: string | null
           proxy_language?: string | null
           session_data?: Json | null
+          total_cost?: number | null
           updated_at?: string
           user_agent?: string | null
           user_id?: string
@@ -1119,6 +1134,7 @@ export type Database = {
           id: string
           is_active: boolean | null
           platform: string
+          price_per_environment: number | null
           price_per_message: number
           price_per_validation: number
           updated_at: string
@@ -1129,6 +1145,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           platform: string
+          price_per_environment?: number | null
           price_per_message?: number
           price_per_validation?: number
           updated_at?: string
@@ -1139,6 +1156,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           platform?: string
+          price_per_environment?: number | null
           price_per_message?: number
           price_per_validation?: number
           updated_at?: string

@@ -92,6 +92,11 @@ interface BrowserSession {
   user_agent: string | null;
   fingerprint: string | null;
   is_active: boolean;
+  is_installed: boolean;
+  installed_at: string | null;
+  last_billed_at: string | null;
+  next_billing_at: string | null;
+  total_cost: number;
   last_used_at: string | null;
   created_at: string;
   proxy_pool?: any;
@@ -128,6 +133,7 @@ export default function BrowsersPage() {
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [launching, setLaunching] = useState<string | null>(null);
+  const [installing, setInstalling] = useState<string | null>(null);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showLaunchDialog, setShowLaunchDialog] = useState(false);
   const [showSaveProfileDialog, setShowSaveProfileDialog] = useState(false);
@@ -138,12 +144,14 @@ export default function BrowsersPage() {
   const [sessionToSave, setSessionToSave] = useState<BrowserSession | null>(null);
   const [availableProxies, setAvailableProxies] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState("sessions");
+  const [pricePerDay, setPricePerDay] = useState<number>(0.50);
 
   useEffect(() => {
     if (user) {
       fetchSessions();
       fetchProxies();
       loadProfiles();
+      fetchPricing();
     }
   }, [user]);
 
@@ -173,6 +181,83 @@ export default function BrowsersPage() {
   const saveProfilesToStorage = (newProfiles: BrowserProfile[]) => {
     localStorage.setItem(`browser_profiles_${user?.id}`, JSON.stringify(newProfiles));
     setProfiles(newProfiles);
+  };
+
+  const fetchPricing = async () => {
+    try {
+      const { data, error } = await supabase.functions.invoke("browser-session", {
+        body: { action: "get_pricing" },
+      });
+      if (data?.success) {
+        setPricePerDay(data.pricePerDay);
+      }
+    } catch (error) {
+      console.error("Error fetching pricing:", error);
+    }
+  };
+
+  const installBrowser = async (sessionId: string) => {
+    setInstalling(sessionId);
+    try {
+      const { data, error } = await supabase.functions.invoke("browser-session", {
+        body: { action: "install", sessionId },
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error);
+
+      // Update local state
+      setSessions(prev => prev.map(s => 
+        s.id === sessionId ? { 
+          ...s, 
+          is_installed: true, 
+          installed_at: new Date().toISOString(),
+          next_billing_at: data.nextBillingAt,
+        } : s
+      ));
+
+      toast({ 
+        title: "Navegador instalado!", 
+        description: `Cobrado R$ ${data.charged.toFixed(2)}. Próxima cobrança em 24h.` 
+      });
+    } catch (error: any) {
+      toast({ 
+        title: "Erro ao instalar", 
+        description: error.message || "Falha ao instalar navegador", 
+        variant: "destructive" 
+      });
+    } finally {
+      setInstalling(null);
+    }
+  };
+
+  const uninstallBrowser = async (sessionId: string) => {
+    if (!confirm("Tem certeza que deseja desinstalar este navegador? Esta ação é irreversível.")) {
+      return;
+    }
+    
+    setInstalling(sessionId);
+    try {
+      const { data, error } = await supabase.functions.invoke("browser-session", {
+        body: { action: "uninstall", sessionId },
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error);
+
+      // Remove from local state
+      setSessions(prev => prev.filter(s => s.id !== sessionId));
+
+      toast({ title: "Navegador desinstalado" });
+    } catch (error: any) {
+      toast({ 
+        title: "Erro ao desinstalar", 
+        description: error.message || "Falha ao desinstalar navegador", 
+        variant: "destructive" 
+      });
+    } finally {
+      setInstalling(null);
+    }
   };
 
   const fetchProxies = async () => {
@@ -758,7 +843,7 @@ export default function BrowsersPage() {
                 return (
                   <Card 
                     key={session.id} 
-                    className="group hover:shadow-lg transition-all border-l-4"
+                    className={`group hover:shadow-lg transition-all border-l-4 ${session.is_installed ? 'ring-2 ring-green-500/30' : ''}`}
                     style={{ borderLeftColor: browser?.color || "var(--primary)" }}
                   >
                     <CardHeader className="pb-2">
@@ -772,9 +857,13 @@ export default function BrowsersPage() {
                             </CardDescription>
                           </div>
                         </div>
-                        <Badge variant={session.is_active ? "default" : "secondary"}>
-                          {session.is_active ? "Ativo" : "Inativo"}
-                        </Badge>
+                        <div className="flex flex-col gap-1 items-end">
+                          {session.is_installed ? (
+                            <Badge variant="default" className="bg-green-600">Instalado</Badge>
+                          ) : (
+                            <Badge variant="outline">Não instalado</Badge>
+                          )}
+                        </div>
                       </div>
                     </CardHeader>
                     <CardContent className="space-y-3">
@@ -789,52 +878,90 @@ export default function BrowsersPage() {
                         </div>
                       </div>
                       
-                      {session.last_used_at && (
-                        <p className="text-xs text-muted-foreground">
-                          Último uso: {new Date(session.last_used_at).toLocaleString("pt-BR")}
-                        </p>
+                      {session.is_installed && session.next_billing_at && (
+                        <div className="p-2 bg-green-500/10 rounded-md text-xs">
+                          <p className="text-green-600 font-medium">
+                            Próx. cobrança: {new Date(session.next_billing_at).toLocaleString("pt-BR")}
+                          </p>
+                          {session.total_cost > 0 && (
+                            <p className="text-muted-foreground">
+                              Total gasto: R$ {session.total_cost.toFixed(2)}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {!session.is_installed && (
+                        <div className="p-2 bg-muted rounded-md text-xs text-center">
+                          <p className="text-muted-foreground">
+                            Custo: <span className="font-bold text-primary">R$ {pricePerDay.toFixed(2)}/dia</span>
+                          </p>
+                        </div>
                       )}
 
                       <div className="flex gap-2 pt-2">
-                        <Button 
-                          size="sm" 
-                          className="flex-1 gap-1"
-                          onClick={() => launchBrowser(session)}
-                          disabled={launching === session.id}
-                        >
-                          {launching === session.id ? (
-                            <RefreshCw className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <Play className="h-3 w-3" />
-                          )}
-                          {launching === session.id ? "Iniciando..." : "Abrir"}
-                        </Button>
-                        <Button 
-                          size="sm" 
-                          variant="outline"
-                          onClick={() => saveAsProfile(session)}
-                          title="Salvar como perfil"
-                        >
-                          <Save className="h-3 w-3" />
-                        </Button>
-                        {session.is_active && (
-                          <Button 
-                            size="sm" 
-                            variant="outline"
-                            className="gap-1"
-                            onClick={() => closeBrowserSession(session.id)}
-                          >
-                            <Square className="h-3 w-3" />
-                          </Button>
+                        {session.is_installed ? (
+                          <>
+                            <Button 
+                              size="sm" 
+                              className="flex-1 gap-1"
+                              onClick={() => launchBrowser(session)}
+                              disabled={launching === session.id}
+                            >
+                              {launching === session.id ? (
+                                <RefreshCw className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Play className="h-3 w-3" />
+                              )}
+                              Abrir
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              variant="outline"
+                              onClick={() => saveAsProfile(session)}
+                              title="Salvar como perfil"
+                            >
+                              <Save className="h-3 w-3" />
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              variant="outline"
+                              className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                              onClick={() => uninstallBrowser(session.id)}
+                              disabled={installing === session.id}
+                            >
+                              {installing === session.id ? (
+                                <RefreshCw className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3 w-3" />
+                              )}
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <Button 
+                              size="sm" 
+                              className="flex-1 gap-1 bg-green-600 hover:bg-green-700"
+                              onClick={() => installBrowser(session.id)}
+                              disabled={installing === session.id}
+                            >
+                              {installing === session.id ? (
+                                <RefreshCw className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Zap className="h-3 w-3" />
+                              )}
+                              Instalar
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              variant="outline"
+                              className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                              onClick={() => deleteSession(session.id)}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          </>
                         )}
-                        <Button 
-                          size="sm" 
-                          variant="outline"
-                          className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                          onClick={() => deleteSession(session.id)}
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </Button>
                       </div>
                     </CardContent>
                   </Card>

@@ -7,7 +7,7 @@ const corsHeaders = {
 };
 
 interface BrowserSessionRequest {
-  action: "create" | "launch" | "close" | "status" | "list";
+  action: "create" | "launch" | "close" | "status" | "list" | "install" | "uninstall" | "get_pricing";
   sessionId?: string;
   browserType?: string;
   countryCode?: string;
@@ -409,6 +409,149 @@ serve(async (req) => {
           success: true,
           sessions: sessions || [],
           total: sessions?.length || 0,
+        };
+        break;
+      }
+
+      case "install": {
+        if (!request.sessionId) {
+          throw new Error("Missing sessionId");
+        }
+
+        // Get pricing
+        const { data: pricing } = await supabase
+          .from("pricing_configs")
+          .select("price_per_environment")
+          .eq("platform", "browser_environment")
+          .eq("is_active", true)
+          .single();
+
+        const pricePerDay = pricing?.price_per_environment || 0.50;
+
+        // Get user credits
+        const { data: userCredits } = await supabase
+          .from("user_credits")
+          .select("balance")
+          .eq("user_id", user.id)
+          .single();
+
+        const currentBalance = userCredits?.balance || 0;
+
+        if (currentBalance < pricePerDay) {
+          throw new Error(`Saldo insuficiente. Necessário: R$ ${pricePerDay.toFixed(2)}, Disponível: R$ ${currentBalance.toFixed(2)}`);
+        }
+
+        // Get session
+        const { data: session, error: sessionError } = await supabase
+          .from("browser_sessions")
+          .select("*")
+          .eq("id", request.sessionId)
+          .eq("user_id", user.id)
+          .single();
+
+        if (sessionError || !session) {
+          throw new Error("Session not found");
+        }
+
+        if (session.is_installed) {
+          throw new Error("Browser já está instalado");
+        }
+
+        const now = new Date();
+        const nextBilling = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+        // Deduct credits
+        const newBalance = currentBalance - pricePerDay;
+        await supabase
+          .from("user_credits")
+          .update({ balance: newBalance, updated_at: now.toISOString() })
+          .eq("user_id", user.id);
+
+        // Record transaction
+        await supabase
+          .from("credit_transactions")
+          .insert({
+            user_id: user.id,
+            amount: -pricePerDay,
+            balance_after: newBalance,
+            type: "debit",
+            description: `Instalação de navegador: ${session.browser_name} (${session.proxy_country})`,
+            reference_type: "browser_session",
+            reference_id: session.id,
+          });
+
+        // Update session as installed
+        await supabase
+          .from("browser_sessions")
+          .update({
+            is_installed: true,
+            installed_at: now.toISOString(),
+            last_billed_at: now.toISOString(),
+            next_billing_at: nextBilling.toISOString(),
+            total_cost: pricePerDay,
+          })
+          .eq("id", request.sessionId);
+
+        console.log(`[Browser Session] Installed ${request.sessionId}, charged R$ ${pricePerDay}`);
+
+        result = {
+          success: true,
+          message: "Navegador instalado com sucesso",
+          charged: pricePerDay,
+          newBalance: newBalance,
+          nextBillingAt: nextBilling.toISOString(),
+        };
+        break;
+      }
+
+      case "uninstall": {
+        if (!request.sessionId) {
+          throw new Error("Missing sessionId");
+        }
+
+        const { data: session } = await supabase
+          .from("browser_sessions")
+          .select("*, proxy_pool(assigned_accounts)")
+          .eq("id", request.sessionId)
+          .eq("user_id", user.id)
+          .single();
+
+        if (!session) {
+          throw new Error("Session not found");
+        }
+
+        if (session.proxy_id && session.proxy_pool) {
+          await supabase
+            .from("proxy_pool")
+            .update({ assigned_accounts: Math.max(0, (session.proxy_pool.assigned_accounts || 1) - 1) })
+            .eq("id", session.proxy_id);
+        }
+
+        await supabase
+          .from("browser_sessions")
+          .delete()
+          .eq("id", request.sessionId);
+
+        console.log(`[Browser Session] Uninstalled session ${request.sessionId}`);
+
+        result = {
+          success: true,
+          message: "Navegador desinstalado com sucesso",
+        };
+        break;
+      }
+
+      case "get_pricing": {
+        const { data: pricing } = await supabase
+          .from("pricing_configs")
+          .select("price_per_environment")
+          .eq("platform", "browser_environment")
+          .eq("is_active", true)
+          .single();
+
+        result = {
+          success: true,
+          pricePerDay: pricing?.price_per_environment || 0.50,
         };
         break;
       }
