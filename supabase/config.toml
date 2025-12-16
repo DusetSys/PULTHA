@@ -86,3 +86,6 @@ verify_jwt = false
 
 [functions.browser-session]
 verify_jwt = false
+
+[functions.browser-billing]
+verify_jwt = false
