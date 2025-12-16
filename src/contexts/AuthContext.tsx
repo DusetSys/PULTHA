@@ -173,17 +173,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = async (userCode: string, password: string): Promise<{ error: Error | null }> => {
     try {
-      // Look up the email from profiles using user_code
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("email, is_approved")
-        .eq("user_code", userCode)
-        .maybeSingle();
+      // Use secure RPC function to look up user by code
+      const { data: profiles, error: lookupError } = await supabase
+        .rpc('lookup_user_by_code', { p_code: userCode });
 
-      if (profileError) throw profileError;
+      if (lookupError) throw lookupError;
+      
+      const profile = profiles?.[0];
       
       if (!profile || !profile.email) {
         throw new Error("ID não encontrado");
+      }
+
+      if (profile.is_blocked) {
+        throw new Error("Conta bloqueada. Entre em contato com o suporte.");
       }
 
       const { error } = await supabase.auth.signInWithPassword({

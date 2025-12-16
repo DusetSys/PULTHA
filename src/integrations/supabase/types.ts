@@ -2111,6 +2111,7 @@ export type Database = {
       lookup_user_by_code: {
         Args: { p_code: string }
         Returns: {
+          email: string
           is_approved: boolean
           is_blocked: boolean
           user_id: string
