@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { supabase } from "@/integrations/supabase/client";
 import {
   Monitor,
   X,
@@ -11,12 +12,15 @@ import {
   Home,
   Globe,
   Plus,
+  Loader2,
 } from "lucide-react";
 
 interface BrowserTab {
   id: string;
   url: string;
   title: string;
+  content: string;
+  loading: boolean;
 }
 
 interface FloatingBrowserProps {
@@ -33,13 +37,40 @@ const FloatingBrowser = ({
   const [isMinimized, setIsMinimized] = useState(false);
   const [isMaximized, setIsMaximized] = useState(true);
   const [tabs, setTabs] = useState<BrowserTab[]>([
-    { id: "1", url: initialUrl, title: "Nova aba" }
+    { id: "1", url: initialUrl, title: "Nova aba", content: "", loading: false }
   ]);
   const [activeTabId, setActiveTabId] = useState("1");
   const [url, setUrl] = useState(initialUrl);
-  const [key, setKey] = useState(0);
 
   const activeTab = tabs.find(t => t.id === activeTabId);
+
+  const loadUrl = async (targetUrl: string, tabId: string) => {
+    setTabs(prev => prev.map(t => 
+      t.id === tabId ? { ...t, loading: true, url: targetUrl } : t
+    ));
+
+    try {
+      const { data, error } = await supabase.functions.invoke('web-proxy', {
+        body: { url: targetUrl }
+      });
+
+      if (error) throw error;
+
+      const hostname = new URL(targetUrl).hostname;
+      setTabs(prev => prev.map(t => 
+        t.id === tabId ? { ...t, content: data, title: hostname, loading: false } : t
+      ));
+    } catch (error) {
+      console.error('Error loading URL:', error);
+      setTabs(prev => prev.map(t => 
+        t.id === tabId ? { 
+          ...t, 
+          content: `<div style="padding:40px;text-align:center;font-family:sans-serif;"><h2>Erro ao carregar</h2><p>${targetUrl}</p></div>`, 
+          loading: false 
+        } : t
+      ));
+    }
+  };
 
   const handleNavigate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,22 +78,20 @@ const FloatingBrowser = ({
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
       finalUrl = "https://" + url;
     }
-    setTabs(prev => prev.map(t => 
-      t.id === activeTabId ? { ...t, url: finalUrl, title: new URL(finalUrl).hostname } : t
-    ));
     setUrl(finalUrl);
-    setKey(prev => prev + 1);
+    loadUrl(finalUrl, activeTabId);
   };
 
-  const handleRefresh = () => setKey(prev => prev + 1);
+  const handleRefresh = () => {
+    if (activeTab?.url) {
+      loadUrl(activeTab.url, activeTabId);
+    }
+  };
 
   const handleHome = () => {
     const homeUrl = "https://www.pilym.com";
-    setTabs(prev => prev.map(t => 
-      t.id === activeTabId ? { ...t, url: homeUrl, title: "PILYM" } : t
-    ));
     setUrl(homeUrl);
-    setKey(prev => prev + 1);
+    loadUrl(homeUrl, activeTabId);
   };
 
   const addNewTab = () => {
@@ -70,11 +99,12 @@ const FloatingBrowser = ({
       id: Date.now().toString(),
       url: "https://www.pilym.com",
       title: "Nova aba",
+      content: "",
+      loading: false,
     };
     setTabs(prev => [...prev, newTab]);
     setActiveTabId(newTab.id);
     setUrl(newTab.url);
-    setKey(prev => prev + 1);
   };
 
   const closeTab = (tabId: string, e: React.MouseEvent) => {
@@ -89,7 +119,6 @@ const FloatingBrowser = ({
       const newActiveTab = newTabs[newTabs.length - 1];
       setActiveTabId(newActiveTab.id);
       setUrl(newActiveTab.url);
-      setKey(prev => prev + 1);
     }
   };
 
@@ -98,7 +127,6 @@ const FloatingBrowser = ({
     const tab = tabs.find(t => t.id === tabId);
     if (tab) {
       setUrl(tab.url);
-      setKey(prev => prev + 1);
     }
   };
 
@@ -146,7 +174,11 @@ const FloatingBrowser = ({
             }`}
             onClick={() => selectTab(tab.id)}
           >
-            <Globe className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
+            {tab.loading ? (
+              <Loader2 className="h-3 w-3 flex-shrink-0 animate-spin" />
+            ) : (
+              <Globe className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
+            )}
             <span className="truncate flex-1">{tab.title}</span>
             <button
               className="h-4 w-4 opacity-0 group-hover:opacity-100 flex-shrink-0 hover:text-destructive"
@@ -163,8 +195,8 @@ const FloatingBrowser = ({
 
       {/* Navigation bar */}
       <div className="flex items-center gap-2 px-2 py-1.5 border-b bg-background">
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleRefresh}>
-          <RefreshCw className="h-3 w-3" />
+        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleRefresh} disabled={activeTab?.loading}>
+          <RefreshCw className={`h-3 w-3 ${activeTab?.loading ? 'animate-spin' : ''}`} />
         </Button>
         <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleHome}>
           <Home className="h-3 w-3" />
@@ -180,14 +212,24 @@ const FloatingBrowser = ({
       </div>
 
       {/* Content */}
-      <div className="flex-1 bg-white">
-        <iframe
-          key={key}
-          src={activeTab?.url || url}
-          className="w-full h-full border-0"
-          sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-downloads"
-          title="Browser"
-        />
+      <div className="flex-1 bg-white overflow-auto">
+        {activeTab?.loading ? (
+          <div className="flex items-center justify-center h-full">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          </div>
+        ) : activeTab?.content ? (
+          <iframe
+            srcDoc={activeTab.content}
+            className="w-full h-full border-0"
+            sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
+            title="Browser"
+          />
+        ) : (
+          <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
+            <Globe className="h-12 w-12 mb-4" />
+            <p>Digite uma URL e pressione Enter</p>
+          </div>
+        )}
       </div>
     </div>
   );
