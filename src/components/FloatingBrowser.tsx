@@ -1,26 +1,18 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { supabase } from "@/integrations/supabase/client";
 import {
-  Monitor,
-  X,
-  Minus,
-  Maximize2,
-  Square,
-  RefreshCw,
-  Home,
   Globe,
+  X,
   Plus,
-  Loader2,
+  ExternalLink,
+  Trash2,
 } from "lucide-react";
 
-interface BrowserTab {
+interface QuickLink {
   id: string;
+  name: string;
   url: string;
-  title: string;
-  content: string;
-  loading: boolean;
 }
 
 interface FloatingBrowserProps {
@@ -29,233 +21,159 @@ interface FloatingBrowserProps {
   initialUrl?: string;
 }
 
+const defaultLinks: QuickLink[] = [
+  { id: "1", name: "Google", url: "https://www.google.com" },
+  { id: "2", name: "WhatsApp Web", url: "https://web.whatsapp.com" },
+  { id: "3", name: "Instagram", url: "https://www.instagram.com" },
+  { id: "4", name: "Facebook", url: "https://www.facebook.com" },
+  { id: "5", name: "YouTube", url: "https://www.youtube.com" },
+];
+
 const FloatingBrowser = ({
   isOpen,
   onClose,
-  initialUrl = "https://www.pilym.com",
 }: FloatingBrowserProps) => {
-  const [isMinimized, setIsMinimized] = useState(false);
-  const [isMaximized, setIsMaximized] = useState(true);
-  const [tabs, setTabs] = useState<BrowserTab[]>([
-    { id: "1", url: initialUrl, title: "Nova aba", content: "", loading: false }
-  ]);
-  const [activeTabId, setActiveTabId] = useState("1");
-  const [url, setUrl] = useState(initialUrl);
+  const [links, setLinks] = useState<QuickLink[]>(defaultLinks);
+  const [newUrl, setNewUrl] = useState("");
+  const [newName, setNewName] = useState("");
 
-  const activeTab = tabs.find(t => t.id === activeTabId);
-
-  // Listen for navigation messages from iframe
-  useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      if (event.data?.type === 'navigate' && event.data?.url) {
-        const newUrl = event.data.url;
-        setUrl(newUrl);
-        loadUrl(newUrl, activeTabId);
-      }
-    };
-    window.addEventListener('message', handleMessage);
-    return () => window.removeEventListener('message', handleMessage);
-  }, [activeTabId]);
-
-  const loadUrl = async (targetUrl: string, tabId: string) => {
-    // Validate URL before sending
-    try {
-      new URL(targetUrl);
-    } catch {
-      console.error('Invalid URL:', targetUrl);
-      return;
-    }
-
-    setTabs(prev => prev.map(t => 
-      t.id === tabId ? { ...t, loading: true, url: targetUrl } : t
-    ));
-
-    try {
-      const { data, error } = await supabase.functions.invoke('web-proxy', {
-        body: { url: targetUrl }
-      });
-
-      if (error) throw error;
-
-      const hostname = new URL(targetUrl).hostname;
-      setTabs(prev => prev.map(t => 
-        t.id === tabId ? { ...t, content: data, title: hostname, loading: false } : t
-      ));
-    } catch (error) {
-      console.error('Error loading URL:', error);
-      setTabs(prev => prev.map(t => 
-        t.id === tabId ? { 
-          ...t, 
-          content: `<div style="padding:40px;text-align:center;font-family:sans-serif;"><h2>Erro ao carregar</h2><p>${targetUrl}</p></div>`, 
-          loading: false 
-        } : t
-      ));
-    }
+  const openLink = (url: string) => {
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
-  const handleNavigate = (e: React.FormEvent) => {
+  const addLink = (e: React.FormEvent) => {
     e.preventDefault();
-    let finalUrl = url;
-    if (!url.startsWith("http://") && !url.startsWith("https://")) {
-      finalUrl = "https://" + url;
+    if (!newUrl) return;
+
+    let finalUrl = newUrl;
+    if (!newUrl.startsWith("http://") && !newUrl.startsWith("https://")) {
+      finalUrl = "https://" + newUrl;
     }
-    setUrl(finalUrl);
-    loadUrl(finalUrl, activeTabId);
-  };
 
-  const handleRefresh = () => {
-    if (activeTab?.url) {
-      loadUrl(activeTab.url, activeTabId);
-    }
-  };
-
-  const handleHome = () => {
-    const homeUrl = "https://www.pilym.com";
-    setUrl(homeUrl);
-    loadUrl(homeUrl, activeTabId);
-  };
-
-  const addNewTab = () => {
-    const newTab: BrowserTab = {
+    const name = newName || new URL(finalUrl).hostname;
+    
+    setLinks(prev => [...prev, {
       id: Date.now().toString(),
-      url: "https://www.pilym.com",
-      title: "Nova aba",
-      content: "",
-      loading: false,
-    };
-    setTabs(prev => [...prev, newTab]);
-    setActiveTabId(newTab.id);
-    setUrl(newTab.url);
+      name,
+      url: finalUrl
+    }]);
+    
+    setNewUrl("");
+    setNewName("");
   };
 
-  const closeTab = (tabId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (tabs.length === 1) {
-      onClose();
-      return;
-    }
-    const newTabs = tabs.filter(t => t.id !== tabId);
-    setTabs(newTabs);
-    if (activeTabId === tabId) {
-      const newActiveTab = newTabs[newTabs.length - 1];
-      setActiveTabId(newActiveTab.id);
-      setUrl(newActiveTab.url);
-    }
+  const removeLink = (id: string) => {
+    setLinks(prev => prev.filter(l => l.id !== id));
   };
 
-  const selectTab = (tabId: string) => {
-    setActiveTabId(tabId);
-    const tab = tabs.find(t => t.id === tabId);
-    if (tab) {
-      setUrl(tab.url);
+  const openUrl = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newUrl) return;
+
+    let finalUrl = newUrl;
+    if (!newUrl.startsWith("http://") && !newUrl.startsWith("https://")) {
+      finalUrl = "https://" + newUrl;
     }
+
+    window.open(finalUrl, "_blank", "noopener,noreferrer");
+    setNewUrl("");
   };
 
   if (!isOpen) return null;
 
-  if (isMinimized) {
-    return (
-      <div
-        className="fixed bottom-4 left-4 bg-background border rounded-lg shadow-lg p-3 flex items-center gap-2 z-50 cursor-pointer hover:bg-accent"
-        onClick={() => setIsMinimized(false)}
-      >
-        <Monitor className="h-4 w-4" />
-        <span className="text-sm font-medium">{tabs.length}</span>
-      </div>
-    );
-  }
-
   return (
-    <div className={`fixed bg-background border rounded-lg shadow-2xl flex flex-col z-50 ${isMaximized ? "inset-4" : "top-10 left-10 w-[900px] h-[600px]"}`}>
-      {/* Title bar */}
-      <div className="flex items-center justify-between px-3 py-2 bg-muted/50 border-b">
+    <div className="fixed inset-4 bg-background border rounded-lg shadow-2xl flex flex-col z-50">
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-3 bg-muted/50 border-b">
         <div className="flex items-center gap-2">
-          <Button 
-            variant="outline" 
-            size="sm" 
-            onClick={onClose}
-            className="gap-2"
-          >
-            <X className="h-4 w-4" />
-            Voltar ao Sistema
-          </Button>
+          <Globe className="h-5 w-5 text-primary" />
+          <h2 className="font-semibold">Navegador Rápido</h2>
         </div>
-        <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setIsMinimized(true)}>
-            <Minus className="h-4 w-4" />
-          </Button>
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setIsMaximized(!isMaximized)}>
-            {isMaximized ? <Square className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-          </Button>
-        </div>
-      </div>
-
-      {/* Tabs bar */}
-      <div className="flex items-center bg-muted/30 border-b px-1 py-1 gap-1 overflow-x-auto">
-        {tabs.map((tab) => (
-          <div
-            key={tab.id}
-            className={`flex items-center gap-1 px-2 py-1 rounded text-xs cursor-pointer max-w-[150px] min-w-[80px] group ${
-              activeTabId === tab.id ? "bg-background border" : "hover:bg-muted/50"
-            }`}
-            onClick={() => selectTab(tab.id)}
-          >
-            {tab.loading ? (
-              <Loader2 className="h-3 w-3 flex-shrink-0 animate-spin" />
-            ) : (
-              <Globe className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
-            )}
-            <span className="truncate flex-1">{tab.title}</span>
-            <button
-              className="h-4 w-4 opacity-0 group-hover:opacity-100 flex-shrink-0 hover:text-destructive"
-              onClick={(e) => closeTab(tab.id, e)}
-            >
-              <X className="h-2 w-2" />
-            </button>
-          </div>
-        ))}
-        <Button variant="ghost" size="icon" className="h-6 w-6 flex-shrink-0" onClick={addNewTab}>
-          <Plus className="h-3 w-3" />
+        <Button 
+          variant="outline" 
+          size="sm" 
+          onClick={onClose}
+          className="gap-2"
+        >
+          <X className="h-4 w-4" />
+          Voltar ao Sistema
         </Button>
       </div>
 
-      {/* Navigation bar */}
-      <div className="flex items-center gap-2 px-2 py-1.5 border-b bg-background">
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleRefresh} disabled={activeTab?.loading}>
-          <RefreshCw className={`h-3 w-3 ${activeTab?.loading ? 'animate-spin' : ''}`} />
-        </Button>
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleHome}>
-          <Home className="h-3 w-3" />
-        </Button>
-        <form onSubmit={handleNavigate} className="flex-1">
+      {/* URL Input */}
+      <div className="p-4 border-b">
+        <form onSubmit={openUrl} className="flex gap-2">
           <Input
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            className="h-7 text-xs"
-            placeholder="URL..."
+            value={newUrl}
+            onChange={(e) => setNewUrl(e.target.value)}
+            placeholder="Digite uma URL e pressione Enter para abrir..."
+            className="flex-1"
           />
+          <Button type="submit" disabled={!newUrl}>
+            <ExternalLink className="h-4 w-4 mr-2" />
+            Abrir
+          </Button>
         </form>
       </div>
 
-      {/* Content */}
-      <div className="flex-1 bg-white overflow-auto">
-        {activeTab?.loading ? (
-          <div className="flex items-center justify-center h-full">
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-          </div>
-        ) : activeTab?.content ? (
-          <iframe
-            srcDoc={activeTab.content}
-            className="w-full h-full border-0"
-            sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
-            title="Browser"
-          />
-        ) : (
-          <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
-            <Globe className="h-12 w-12 mb-4" />
-            <p>Digite uma URL e pressione Enter</p>
-          </div>
-        )}
+      {/* Quick Links */}
+      <div className="flex-1 overflow-auto p-4">
+        <h3 className="text-sm font-medium text-muted-foreground mb-3">Links Rápidos</h3>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+          {links.map((link) => (
+            <div
+              key={link.id}
+              className="group relative bg-card border rounded-lg p-4 hover:bg-accent/50 transition-colors"
+            >
+              <button
+                onClick={() => openLink(link.url)}
+                className="w-full text-center"
+              >
+                <div className="w-12 h-12 mx-auto mb-2 bg-primary/10 rounded-full flex items-center justify-center">
+                  <Globe className="h-6 w-6 text-primary" />
+                </div>
+                <p className="text-sm font-medium truncate">{link.name}</p>
+                <p className="text-xs text-muted-foreground truncate">{new URL(link.url).hostname}</p>
+              </button>
+              <button
+                onClick={() => removeLink(link.id)}
+                className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-destructive/20 rounded"
+              >
+                <Trash2 className="h-3 w-3 text-destructive" />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Add New Link */}
+        <div className="mt-6 p-4 border rounded-lg bg-muted/30">
+          <h3 className="text-sm font-medium mb-3">Adicionar Link Rápido</h3>
+          <form onSubmit={addLink} className="flex flex-col sm:flex-row gap-2">
+            <Input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Nome (opcional)"
+              className="sm:w-40"
+            />
+            <Input
+              value={newUrl}
+              onChange={(e) => setNewUrl(e.target.value)}
+              placeholder="URL do site"
+              className="flex-1"
+            />
+            <Button type="submit" variant="secondary" disabled={!newUrl}>
+              <Plus className="h-4 w-4 mr-2" />
+              Adicionar
+            </Button>
+          </form>
+        </div>
+      </div>
+
+      {/* Footer Info */}
+      <div className="px-4 py-2 border-t bg-muted/30 text-center">
+        <p className="text-xs text-muted-foreground">
+          Os sites abrem em uma nova aba do navegador
+        </p>
       </div>
     </div>
   );
