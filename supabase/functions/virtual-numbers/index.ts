@@ -122,23 +122,46 @@ async function handleFiveSim(
   switch (action) {
     case 'get_balance':
       response = await fetch(`${baseUrl}/user/profile`, { headers });
-      const text = await response.text();
-      console.log('5SIM get_balance response:', text);
+      const balanceText = await response.text();
+      console.log('5SIM get_balance response:', balanceText);
+      
+      if (!balanceText || balanceText.trim() === '') {
+        console.log('5SIM returned empty response - API key may be invalid');
+        return jsonResponse({ balance: 0, currency: 'RUB', rating: 0, error: 'API key inválida ou resposta vazia' });
+      }
+      
       try {
-        data = JSON.parse(text);
+        data = JSON.parse(balanceText);
       } catch {
-        throw new Error(`5SIM API error: ${text}`);
+        console.log('5SIM JSON parse error:', balanceText);
+        return jsonResponse({ balance: 0, currency: 'RUB', rating: 0, error: `Erro ao processar resposta: ${balanceText.substring(0, 100)}` });
       }
       return jsonResponse({ balance: data.balance || 0, currency: 'RUB', rating: data.rating });
 
     case 'get_countries':
       response = await fetch(`${baseUrl}/guest/countries`, { headers });
-      data = await response.json();
+      const countriesText = await response.text();
+      if (!countriesText || countriesText.trim() === '') {
+        return jsonResponse({});
+      }
+      try {
+        data = JSON.parse(countriesText);
+      } catch {
+        return jsonResponse({});
+      }
       return jsonResponse(data);
 
     case 'get_products':
       response = await fetch(`${baseUrl}/guest/products/${params.country}/${params.operator || 'any'}`, { headers });
-      data = await response.json();
+      const productsText = await response.text();
+      if (!productsText || productsText.trim() === '') {
+        return jsonResponse({});
+      }
+      try {
+        data = JSON.parse(productsText);
+      } catch {
+        return jsonResponse({});
+      }
       return jsonResponse(data);
 
     case 'buy_number':
@@ -231,7 +254,15 @@ async function handleFiveSim(
 
     case 'get_orders':
       response = await fetch(`${baseUrl}/user/orders?category=activation`, { headers });
-      data = await response.json();
+      const ordersText = await response.text();
+      if (!ordersText || ordersText.trim() === '') {
+        return jsonResponse({ data: [] });
+      }
+      try {
+        data = JSON.parse(ordersText);
+      } catch {
+        return jsonResponse({ data: [] });
+      }
       return jsonResponse(data);
 
     default:
@@ -253,18 +284,37 @@ async function handleSmsActivate(
     case 'get_balance':
       const balanceResp = await fetch(`${baseUrl}?api_key=${apiKey}&action=getBalance`);
       const balanceText = await balanceResp.text();
-      const balance = parseFloat(balanceText.replace('ACCESS_BALANCE:', ''));
-      return jsonResponse({ balance, currency: 'RUB' });
+      if (!balanceText || balanceText.trim() === '') {
+        return jsonResponse({ balance: 0, currency: 'RUB', error: 'Resposta vazia' });
+      }
+      const balance = parseFloat(balanceText.replace('ACCESS_BALANCE:', '') || '0');
+      return jsonResponse({ balance: isNaN(balance) ? 0 : balance, currency: 'RUB' });
 
     case 'get_countries':
       const countriesResp = await fetch(`${baseUrl}?api_key=${apiKey}&action=getCountries`);
-      const countriesData = await countriesResp.json();
-      return jsonResponse(countriesData);
+      const countriesText = await countriesResp.text();
+      if (!countriesText || countriesText.trim() === '') {
+        return jsonResponse({});
+      }
+      try {
+        const countriesData = JSON.parse(countriesText);
+        return jsonResponse(countriesData);
+      } catch {
+        return jsonResponse({});
+      }
 
     case 'get_products':
       const productsResp = await fetch(`${baseUrl}?api_key=${apiKey}&action=getServices&country=${params.country || '0'}`);
-      const productsData = await productsResp.json();
-      return jsonResponse(productsData);
+      const productsText = await productsResp.text();
+      if (!productsText || productsText.trim() === '') {
+        return jsonResponse({});
+      }
+      try {
+        const productsData = JSON.parse(productsText);
+        return jsonResponse(productsData);
+      } catch {
+        return jsonResponse({});
+      }
 
     case 'buy_number':
       const buyResp = await fetch(`${baseUrl}?api_key=${apiKey}&action=getNumber&service=${params.product}&country=${params.country || '0'}`);
