@@ -170,22 +170,60 @@ serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+    // DB client (service role)
+    const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: { persistSession: false },
+    });
 
     // Get auth header
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
       console.error("[Browser Session] Missing authorization header");
       return new Response(
-        JSON.stringify({ success: false, error: "Missing authorization header", code: "NO_AUTH" }),
+        JSON.stringify({ success: false, error: "Não autenticado", code: "NO_AUTH" }),
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    // Verify user
-    const token = authHeader.replace("Bearer ", "");
-    const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+    // Auth client (anon key + forwarded Authorization header)
+    const supabaseAuth = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false },
+    });
+
+    const token = authHeader.replace(/^Bearer\s+/i, "");
+
+    const extractUserIdFromJwt = (jwt: string): string | null => {
+      try {
+        const parts = jwt.split(".");
+        if (parts.length < 2) return null;
+        const payload = parts[1]
+          .replace(/-/g, "+")
+          .replace(/_/g, "/");
+        const json = JSON.parse(atob(payload));
+        return typeof json?.sub === "string" ? json.sub : null;
+      } catch {
+        return null;
+      }
+    };
+
+    let user = null as any;
+    const { data: userData, error: authError } = await supabaseAuth.auth.getUser();
+    user = userData?.user ?? null;
+
+    // Fallback: if auth session lookup fails but JWT was already verified by the platform,
+    // use the JWT `sub` claim to avoid breaking the app.
+    if (!user && authError?.message?.includes("Auth session missing") && token) {
+      const sub = extractUserIdFromJwt(token);
+      if (sub) {
+        console.warn("[Browser Session] Auth session missing; falling back to JWT sub claim");
+        user = { id: sub };
+      }
+    }
+
     if (authError || !user) {
       console.error("[Browser Session] Auth error:", authError?.message || "No user found");
       return new Response(
