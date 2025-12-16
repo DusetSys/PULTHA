@@ -151,6 +151,8 @@ export default function UnifiedAccountsPage() {
   const [showWhatsAppDialog, setShowWhatsAppDialog] = useState(false);
   const [whatsAppAccount, setWhatsAppAccount] = useState<SocialAccount | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<"waiting" | "scanning" | "connected">("waiting");
+  const [qrCountdown, setQrCountdown] = useState(60);
+  const [isPolling, setIsPolling] = useState(false);
 
   const [newAccount, setNewAccount] = useState({
     platform: "whatsapp",
@@ -207,6 +209,69 @@ export default function UnifiedAccountsPage() {
       supabase.removeChannel(channel);
     };
   }, [user]);
+
+  // Polling para verificar conexão do WhatsApp
+  useEffect(() => {
+    if (!showWhatsAppDialog || !whatsAppAccount || connectionStatus === "connected") {
+      setIsPolling(false);
+      return;
+    }
+
+    setIsPolling(true);
+    const pollInterval = setInterval(async () => {
+      console.log('[WhatsApp Polling] Checking connection status...');
+      
+      const { data } = await supabase
+        .from("social_accounts")
+        .select("is_verified, metadata")
+        .eq("id", whatsAppAccount.id)
+        .single();
+      
+      if (data) {
+        const metadata = data.metadata as SocialAccount["metadata"];
+        const isConnected = data.is_verified && metadata?.browser_status === "connected";
+        const connectedAt = metadata?.connected_at;
+        
+        // Check if connection was made recently (within last 2 minutes)
+        if (isConnected && connectedAt) {
+          const connectionTime = new Date(connectedAt).getTime();
+          const now = Date.now();
+          const twoMinutesAgo = now - (2 * 60 * 1000);
+          
+          if (connectionTime > twoMinutesAgo) {
+            console.log('[WhatsApp Polling] Connection detected!');
+            setConnectionStatus("connected");
+            toast({ title: "WhatsApp conectado!", description: "Conexão detectada automaticamente" });
+            fetchAccounts();
+            setIsPolling(false);
+          }
+        }
+      }
+    }, 3000); // Poll every 3 seconds
+
+    return () => {
+      clearInterval(pollInterval);
+      setIsPolling(false);
+    };
+  }, [showWhatsAppDialog, whatsAppAccount, connectionStatus]);
+
+  // Countdown timer para QR Code
+  useEffect(() => {
+    if (!showWhatsAppDialog || connectionStatus !== "scanning") {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      setQrCountdown(prev => {
+        if (prev <= 1) {
+          return 60; // Reset countdown
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [showWhatsAppDialog, connectionStatus]);
 
   const fetchAccounts = async (isRefresh = false) => {
     if (isRefresh) {
@@ -431,6 +496,7 @@ export default function UnifiedAccountsPage() {
   const openWhatsAppWeb = (account: SocialAccount) => {
     setWhatsAppAccount(account);
     setConnectionStatus("waiting");
+    setQrCountdown(60);
     setShowWhatsAppDialog(true);
     window.open("https://web.whatsapp.com", "_blank");
     
@@ -1075,13 +1141,28 @@ export default function UnifiedAccountsPage() {
               
               {connectionStatus === "scanning" && (
                 <>
-                  <div className="w-20 h-20 rounded-full bg-whatsapp/20 flex items-center justify-center mb-4 animate-pulse">
+                  <div className="w-20 h-20 rounded-full bg-whatsapp/20 flex items-center justify-center mb-4 animate-pulse relative">
                     <QrCode className="w-10 h-10 text-whatsapp" />
+                    {/* Countdown badge */}
+                    <div className="absolute -top-1 -right-1 w-7 h-7 rounded-full bg-whatsapp text-white text-xs font-bold flex items-center justify-center">
+                      {qrCountdown}
+                    </div>
                   </div>
                   <p className="text-lg font-bold">Escaneie o QR Code</p>
                   <p className="text-muted-foreground text-sm text-center">
                     Abra o WhatsApp no seu celular e escaneie o código QR na outra aba
                   </p>
+                  
+                  {/* Polling indicator */}
+                  {isPolling && (
+                    <div className="flex items-center gap-2 mt-3 text-xs text-muted-foreground">
+                      <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-whatsapp opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-whatsapp"></span>
+                      </span>
+                      Verificando conexão automaticamente...
+                    </div>
+                  )}
                 </>
               )}
               
