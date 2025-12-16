@@ -1,10 +1,7 @@
 import { ReactNode, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/hooks/use-toast";
 import {
-  LogOut,
   Zap,
   ArrowLeft,
   MessageCircle,
@@ -22,8 +19,6 @@ interface DashboardLayoutProps {
 }
 
 export default function DashboardLayout({ children, title, description }: DashboardLayoutProps) {
-  const { userCode, signOut } = useAuth();
-  const { toast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [isChatOpen, setIsChatOpen] = useState(false);
@@ -31,12 +26,6 @@ export default function DashboardLayout({ children, title, description }: Dashbo
   usePushNotifications();
 
   const isDashboard = location.pathname === "/dashboard";
-
-  const handleLogout = async () => {
-    await signOut();
-    navigate("/auth");
-    toast({ title: "Logout realizado", description: "Até logo!" });
-  };
 
   const handleBack = () => {
     navigate("/dashboard");
@@ -78,7 +67,7 @@ export default function DashboardLayout({ children, title, description }: Dashbo
             )}
           </div>
 
-          {/* Right side - Chat button, notifications, logout */}
+          {/* Right side - Chat button, notifications */}
           <div className="flex items-center gap-3">
             <Button
               variant="outline"
@@ -88,19 +77,7 @@ export default function DashboardLayout({ children, title, description }: Dashbo
               <MessageCircle className="w-4 h-4 text-primary" />
               <span className="hidden sm:inline font-semibold text-primary">Badaro IA</span>
             </Button>
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-muted/50">
-              <span className="text-xs text-muted-foreground">ID:</span>
-              <span className="text-sm font-display font-bold text-primary tracking-wider">{userCode}</span>
-            </div>
             <NotificationsPopover />
-            <Button
-              variant="destructive"
-              onClick={handleLogout}
-              className="gap-2"
-            >
-              <LogOut className="w-4 h-4" />
-              <span className="hidden sm:inline">Sair</span>
-            </Button>
           </div>
         </div>
       </header>

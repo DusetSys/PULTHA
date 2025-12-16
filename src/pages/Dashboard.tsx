@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { 
@@ -10,7 +9,6 @@ import {
   Twitter, 
   Youtube, 
   Music2,
-  LogOut,
   Zap,
   Database,
   Rocket,
@@ -20,9 +18,6 @@ import {
   Settings,
   ChevronDown,
   Shield,
-  Package,
-  CreditCard,
-  Wallet,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
@@ -73,7 +68,6 @@ const features = [
 ];
 
 export default function Dashboard() {
-  const { user, userCode, isAdmin, isProtectedUser, signOut } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const [activePlatform, setActivePlatform] = useState<string | null>(null);
@@ -81,19 +75,18 @@ export default function Dashboard() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [stats, setStats] = useState<DashboardStats>({ contacts: 0, campaigns: 0, messages: 0, leads: 0 });
   const { showOnboarding, completeOnboarding } = useOnboarding();
+  const [isAdmin] = useState(true); // Por enquanto, considera todos como admin
 
   useEffect(() => {
-    if (user) {
-      fetchStats();
-    }
-  }, [user]);
+    fetchStats();
+  }, []);
 
   const fetchStats = async () => {
     try {
       const [contactsRes, campaignsRes, leadsRes] = await Promise.all([
-        supabase.from("contacts").select("id", { count: "exact", head: true }).eq("user_id", user?.id),
-        supabase.from("campaigns").select("id, sent_count", { count: "exact" }).eq("user_id", user?.id),
-        supabase.from("leads").select("id", { count: "exact", head: true }).eq("user_id", user?.id),
+        supabase.from("contacts").select("id", { count: "exact", head: true }),
+        supabase.from("campaigns").select("id, sent_count", { count: "exact" }),
+        supabase.from("leads").select("id", { count: "exact", head: true }),
       ]);
 
       const totalMessages = campaignsRes.data?.reduce((acc, c) => acc + (c.sent_count || 0), 0) || 0;
@@ -107,15 +100,6 @@ export default function Dashboard() {
     } catch (error) {
       console.error("Error fetching stats:", error);
     }
-  };
-
-  const handleLogout = async () => {
-    await signOut();
-    navigate("/auth");
-    toast({
-      title: "Logout realizado",
-      description: "Até logo!",
-    });
   };
 
   const handlePlatformClick = (platform: SocialPlatform) => {
@@ -175,23 +159,13 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* User info with Admin dropdown */}
+          {/* System info */}
           <div className="mb-8 p-4 rounded-lg bg-muted/50">
             <div className="flex items-center justify-between mb-1">
-              <p className="text-xs text-muted-foreground">SEU ID</p>
+              <p className="text-xs text-muted-foreground">SISTEMA</p>
               <NotificationsPopover />
             </div>
-            <p className="text-lg font-display font-bold text-primary tracking-widest">{userCode}</p>
-            
-            {/* Protected user indicator */}
-            {isProtectedUser && (
-              <div className="mt-2 flex items-center gap-2 px-2 py-1.5 rounded-md bg-purple-500/10 border border-purple-500/20">
-                <Shield className="w-3.5 h-3.5 text-purple-400" />
-                <span className="text-xs text-purple-400 font-medium">
-                  Dados protegidos
-                </span>
-              </div>
-            )}
+            <p className="text-lg font-display font-bold text-primary tracking-widest">INTERNO</p>
             
             {isAdmin && (
               <DropdownMenu>
@@ -206,23 +180,6 @@ export default function Dashboard() {
                   <DropdownMenuItem onClick={() => navigate("/admin")} className="gap-2">
                     <Users className="w-4 h-4" />
                     Painel Admin
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => navigate("/admin/plans")} className="gap-2">
-                    <Package className="w-4 h-4" />
-                    Gerenciar Planos
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => navigate("/admin/finance")} className="gap-2">
-                    <CreditCard className="w-4 h-4" />
-                    Financeiro
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => navigate("/admin/pricing")} className="gap-2">
-                    <Wallet className="w-4 h-4" />
-                    Preços
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => navigate("/admin/payments")} className="gap-2">
-                    <CreditCard className="w-4 h-4" />
-                    Métodos de Pagamento
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => navigate("/settings")} className="gap-2">
@@ -256,16 +213,6 @@ export default function Dashboard() {
               ))}
             </div>
           </div>
-
-          {/* Logout */}
-          <Button
-            variant="ghost"
-            onClick={handleLogout}
-            className="w-full justify-start text-muted-foreground hover:text-destructive"
-          >
-            <LogOut className="w-5 h-5 mr-2" />
-            Sair
-          </Button>
         </div>
       </aside>
 
