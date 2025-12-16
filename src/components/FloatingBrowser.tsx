@@ -3,6 +3,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   Monitor,
   X,
@@ -28,6 +35,8 @@ import {
   CloudOff,
   Loader2,
   AlertTriangle,
+  Settings,
+  RotateCcw,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
@@ -118,12 +127,30 @@ export default function FloatingBrowser({
   const [loadError, setLoadError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [retryMessage, setRetryMessage] = useState("");
+  const [showRetrySettings, setShowRetrySettings] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const [initialized, setInitialized] = useState(false);
   const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const loadTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const MAX_RETRIES = 3;
-  const RETRY_INTERVAL = 5000; // 5 seconds per retry
+  
+  // Configurable retry settings - load from localStorage
+  const [maxRetries, setMaxRetries] = useState(() => {
+    const saved = localStorage.getItem('browser-max-retries');
+    return saved ? parseInt(saved) : 3;
+  });
+  const [retryInterval, setRetryInterval] = useState(() => {
+    const saved = localStorage.getItem('browser-retry-interval');
+    return saved ? parseInt(saved) : 5;
+  });
+  
+  // Save settings to localStorage when changed
+  useEffect(() => {
+    localStorage.setItem('browser-max-retries', maxRetries.toString());
+  }, [maxRetries]);
+  
+  useEffect(() => {
+    localStorage.setItem('browser-retry-interval', retryInterval.toString());
+  }, [retryInterval]);
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
@@ -135,20 +162,20 @@ export default function FloatingBrowser({
     setLoadError(false);
     
     const attemptConnection = () => {
-      if (retryCount < MAX_RETRIES) {
-        setRetryMessage(`Tentativa ${retryCount + 1} de ${MAX_RETRIES}...`);
+      if (retryCount < maxRetries) {
+        setRetryMessage(`Tentativa ${retryCount + 1} de ${maxRetries}...`);
         
         loadTimeoutRef.current = setTimeout(() => {
           if (!activeTab?.liveUrl) {
             setRetryCount((prev) => prev + 1);
             toast({
               title: `Tentativa ${retryCount + 1} falhou`,
-              description: retryCount + 1 < MAX_RETRIES 
-                ? `Tentando novamente... (${retryCount + 2}/${MAX_RETRIES})`
+              description: retryCount + 1 < maxRetries 
+                ? `Tentando novamente... (${retryCount + 2}/${maxRetries})`
                 : "Última tentativa...",
             });
           }
-        }, RETRY_INTERVAL);
+        }, retryInterval * 1000);
       } else {
         // All retries exhausted, fallback to direct mode
         setLoadError(true);
@@ -156,7 +183,7 @@ export default function FloatingBrowser({
         setRetryMessage("");
         toast({
           title: "Fallback ativado",
-          description: `Após ${MAX_RETRIES} tentativas, usando modo direto.`,
+          description: `Após ${maxRetries} tentativas, usando modo direto.`,
           variant: "destructive",
         });
       }
@@ -167,7 +194,7 @@ export default function FloatingBrowser({
     return () => {
       if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
     };
-  }, [isOpen, activeTabId, activeTab?.liveUrl, useDirectMode, retryCount]);
+  }, [isOpen, activeTabId, activeTab?.liveUrl, useDirectMode, retryCount, maxRetries, retryInterval]);
 
   // Clear loading state and reset retries when liveUrl is available
   useEffect(() => {
@@ -911,6 +938,66 @@ export default function FloatingBrowser({
             {useDirectMode ? "🔓 Direto" : "🔒 Proxy"}
           </Button>
 
+          {/* Retry settings popover */}
+          <Popover open={showRetrySettings} onOpenChange={setShowRetrySettings}>
+            <PopoverTrigger asChild>
+              <Button size="icon" variant="ghost" className="h-7 w-7" title="Configurações de conexão">
+                <Settings className="h-4 w-4" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-72 z-[10000]" align="end">
+              <div className="space-y-4">
+                <h4 className="font-medium text-sm">Configurações de Conexão</h4>
+                
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs">Máximo de tentativas</Label>
+                    <span className="text-xs font-mono bg-muted px-2 py-0.5 rounded">{maxRetries}</span>
+                  </div>
+                  <Slider
+                    value={[maxRetries]}
+                    onValueChange={(value) => setMaxRetries(value[0])}
+                    min={1}
+                    max={10}
+                    step={1}
+                    className="w-full"
+                  />
+                </div>
+                
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs">Intervalo entre tentativas</Label>
+                    <span className="text-xs font-mono bg-muted px-2 py-0.5 rounded">{retryInterval}s</span>
+                  </div>
+                  <Slider
+                    value={[retryInterval]}
+                    onValueChange={(value) => setRetryInterval(value[0])}
+                    min={2}
+                    max={30}
+                    step={1}
+                    className="w-full"
+                  />
+                </div>
+                
+                <div className="pt-2 border-t">
+                  <Button 
+                    size="sm" 
+                    variant="outline" 
+                    className="w-full text-xs"
+                    onClick={() => {
+                      setMaxRetries(3);
+                      setRetryInterval(5);
+                      toast({ title: "Configurações resetadas", description: "Valores padrão restaurados" });
+                    }}
+                  >
+                    <RotateCcw className="h-3 w-3 mr-2" />
+                    Restaurar padrões
+                  </Button>
+                </div>
+              </div>
+            </PopoverContent>
+          </Popover>
+
           <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => window.open(activeTab?.liveUrl || activeTab?.url, "_blank")}>
             <ExternalLink className="h-4 w-4" />
           </Button>
@@ -930,7 +1017,7 @@ export default function FloatingBrowser({
             
             {/* Retry progress indicator */}
             <div className="flex items-center gap-2 mt-4">
-              {Array.from({ length: MAX_RETRIES }).map((_, i) => (
+              {Array.from({ length: maxRetries }).map((_, i) => (
                 <div
                   key={i}
                   className={`w-3 h-3 rounded-full transition-colors ${
@@ -944,24 +1031,39 @@ export default function FloatingBrowser({
               ))}
             </div>
             <p className="text-xs text-muted-foreground mt-2">
-              {retryCount < MAX_RETRIES 
-                ? `Tentativa ${retryCount + 1} de ${MAX_RETRIES}`
+              {retryCount < maxRetries 
+                ? `Tentativa ${retryCount + 1} de ${maxRetries}`
                 : "Alternando para modo direto..."}
             </p>
 
-            <Button 
-              variant="outline" 
-              size="sm" 
-              className="mt-4"
-              onClick={() => {
-                setUseDirectMode(true);
-                setIsLoading(false);
-                setRetryCount(0);
-              }}
-            >
-              <AlertTriangle className="h-4 w-4 mr-2" />
-              Usar modo direto agora
-            </Button>
+            {/* Manual retry and fallback buttons */}
+            <div className="flex items-center gap-2 mt-4">
+              <Button 
+                variant="secondary" 
+                size="sm" 
+                onClick={() => {
+                  if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
+                  setRetryCount(0);
+                  setRetryMessage("Reiniciando conexão...");
+                  toast({ title: "Reconectando", description: "Iniciando nova tentativa de conexão" });
+                }}
+              >
+                <RotateCcw className="h-4 w-4 mr-2" />
+                Forçar retry
+              </Button>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={() => {
+                  setUseDirectMode(true);
+                  setIsLoading(false);
+                  setRetryCount(0);
+                }}
+              >
+                <AlertTriangle className="h-4 w-4 mr-2" />
+                Modo direto
+              </Button>
+            </div>
           </div>
         )}
 
