@@ -116,42 +116,66 @@ export default function FloatingBrowser({
   const [useDirectMode, setUseDirectMode] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const [retryMessage, setRetryMessage] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
   const [initialized, setInitialized] = useState(false);
   const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const loadTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const MAX_RETRIES = 3;
+  const RETRY_INTERVAL = 5000; // 5 seconds per retry
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
-  // Auto fallback to direct mode if Hyperbrowser doesn't load in 15 seconds
+  // Auto retry and fallback logic
   useEffect(() => {
-    if (!isOpen || useDirectMode) return;
+    if (!isOpen || useDirectMode || activeTab?.liveUrl) return;
     
     setIsLoading(true);
     setLoadError(false);
     
-    loadTimeoutRef.current = setTimeout(() => {
-      if (!activeTab?.liveUrl) {
+    const attemptConnection = () => {
+      if (retryCount < MAX_RETRIES) {
+        setRetryMessage(`Tentativa ${retryCount + 1} de ${MAX_RETRIES}...`);
+        
+        loadTimeoutRef.current = setTimeout(() => {
+          if (!activeTab?.liveUrl) {
+            setRetryCount((prev) => prev + 1);
+            toast({
+              title: `Tentativa ${retryCount + 1} falhou`,
+              description: retryCount + 1 < MAX_RETRIES 
+                ? `Tentando novamente... (${retryCount + 2}/${MAX_RETRIES})`
+                : "Última tentativa...",
+            });
+          }
+        }, RETRY_INTERVAL);
+      } else {
+        // All retries exhausted, fallback to direct mode
         setLoadError(true);
         setUseDirectMode(true);
+        setRetryMessage("");
         toast({
           title: "Fallback ativado",
-          description: "Hyperbrowser não respondeu. Usando modo direto.",
+          description: `Após ${MAX_RETRIES} tentativas, usando modo direto.`,
           variant: "destructive",
         });
       }
-    }, 15000);
+    };
+
+    attemptConnection();
 
     return () => {
       if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
     };
-  }, [isOpen, activeTabId, activeTab?.liveUrl, useDirectMode]);
+  }, [isOpen, activeTabId, activeTab?.liveUrl, useDirectMode, retryCount]);
 
-  // Clear loading state when liveUrl is available
+  // Clear loading state and reset retries when liveUrl is available
   useEffect(() => {
     if (activeTab?.liveUrl) {
       setIsLoading(false);
       setLoadError(false);
+      setRetryCount(0);
+      setRetryMessage("");
       if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
     }
   }, [activeTab?.liveUrl]);
@@ -895,12 +919,36 @@ export default function FloatingBrowser({
 
       {/* Browser content */}
       <div className="flex-1 bg-white relative" onClick={() => { setShowBookmarksPanel(false); setShowHistoryPanel(false); }}>
-        {/* Loading overlay */}
+        {/* Loading overlay with retry progress */}
         {isLoading && !useDirectMode && !activeTab?.liveUrl && (
           <div className="absolute inset-0 bg-background/80 backdrop-blur-sm flex flex-col items-center justify-center z-10">
             <Loader2 className="h-12 w-12 animate-spin text-primary mb-4" />
             <p className="text-lg font-medium">Carregando navegador...</p>
-            <p className="text-sm text-muted-foreground mt-2">Conectando ao Hyperbrowser</p>
+            <p className="text-sm text-muted-foreground mt-2">
+              {retryMessage || "Conectando ao Hyperbrowser"}
+            </p>
+            
+            {/* Retry progress indicator */}
+            <div className="flex items-center gap-2 mt-4">
+              {Array.from({ length: MAX_RETRIES }).map((_, i) => (
+                <div
+                  key={i}
+                  className={`w-3 h-3 rounded-full transition-colors ${
+                    i < retryCount
+                      ? "bg-destructive"
+                      : i === retryCount
+                      ? "bg-primary animate-pulse"
+                      : "bg-muted"
+                  }`}
+                />
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground mt-2">
+              {retryCount < MAX_RETRIES 
+                ? `Tentativa ${retryCount + 1} de ${MAX_RETRIES}`
+                : "Alternando para modo direto..."}
+            </p>
+
             <Button 
               variant="outline" 
               size="sm" 
@@ -908,10 +956,11 @@ export default function FloatingBrowser({
               onClick={() => {
                 setUseDirectMode(true);
                 setIsLoading(false);
+                setRetryCount(0);
               }}
             >
               <AlertTriangle className="h-4 w-4 mr-2" />
-              Usar modo direto
+              Usar modo direto agora
             </Button>
           </div>
         )}
