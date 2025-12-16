@@ -30,8 +30,14 @@ import {
   Star,
   StarOff,
   Bookmark,
-  FolderOpen
+  FolderOpen,
+  Search,
+  FileText,
+  Link2,
+  Download,
+  Loader2
 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -150,6 +156,9 @@ export default function BrowsersPage() {
   const [availableProxies, setAvailableProxies] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState("sessions");
   const [pricePerDay, setPricePerDay] = useState<number>(0.50);
+  const [scrapeUrl, setScrapeUrl] = useState<string>("");
+  const [scraping, setScraping] = useState(false);
+  const [scrapeResult, setScrapeResult] = useState<any>(null);
 
   useEffect(() => {
     if (user) {
@@ -593,6 +602,84 @@ export default function BrowsersPage() {
       console.error("Error closing session:", error);
       toast({ title: "Erro", description: "Falha ao encerrar sessão", variant: "destructive" });
     }
+  };
+
+  const scrapeWebpage = async () => {
+    if (!scrapeUrl.trim()) {
+      toast({ title: "Erro", description: "Digite uma URL para fazer scraping", variant: "destructive" });
+      return;
+    }
+
+    setScraping(true);
+    setScrapeResult(null);
+    try {
+      const sessionId = launchResult?.hyperbrowser?.sessionId;
+      
+      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: {
+          action: "scrape",
+          url: scrapeUrl,
+          sessionId: sessionId,
+        },
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error || "Failed to scrape webpage");
+
+      setScrapeResult(data.data);
+      toast({ 
+        title: "Scraping concluído!", 
+        description: `Dados extraídos de ${scrapeUrl}` 
+      });
+    } catch (error: any) {
+      console.error("Error scraping:", error);
+      toast({ 
+        title: "Erro no scraping", 
+        description: error.message || "Falha ao extrair dados da página", 
+        variant: "destructive" 
+      });
+    } finally {
+      setScraping(false);
+    }
+  };
+
+  const downloadScrapeResult = (format: 'json' | 'txt' | 'html') => {
+    if (!scrapeResult) return;
+    
+    let content: string;
+    let filename: string;
+    let mimeType: string;
+    
+    switch (format) {
+      case 'json':
+        content = JSON.stringify(scrapeResult, null, 2);
+        filename = `scrape-${Date.now()}.json`;
+        mimeType = 'application/json';
+        break;
+      case 'html':
+        content = scrapeResult.data?.html || scrapeResult.html || '';
+        filename = `scrape-${Date.now()}.html`;
+        mimeType = 'text/html';
+        break;
+      case 'txt':
+      default:
+        content = scrapeResult.data?.markdown || scrapeResult.markdown || JSON.stringify(scrapeResult, null, 2);
+        filename = `scrape-${Date.now()}.txt`;
+        mimeType = 'text/plain';
+        break;
+    }
+    
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    toast({ title: "Download iniciado", description: `Arquivo ${filename}` });
   };
 
   const copyToClipboard = (text: string, label: string) => {
@@ -1258,6 +1345,154 @@ export default function BrowsersPage() {
                     </CardContent>
                   </Card>
                 )}
+
+                {/* Web Scraping Tool */}
+                <Card className="border-purple-500/30 bg-purple-500/5">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm flex items-center gap-2 text-purple-600">
+                      <Search className="h-4 w-4" />
+                      Web Scraping
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <p className="text-xs text-muted-foreground">
+                      Extraia dados de qualquer página web usando o navegador configurado.
+                    </p>
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder="https://exemplo.com/pagina"
+                        value={scrapeUrl}
+                        onChange={(e) => setScrapeUrl(e.target.value)}
+                        className="flex-1"
+                        onKeyDown={(e) => e.key === 'Enter' && scrapeWebpage()}
+                      />
+                      <Button 
+                        onClick={scrapeWebpage}
+                        disabled={scraping || !scrapeUrl.trim()}
+                        className="gap-2 bg-purple-600 hover:bg-purple-700"
+                      >
+                        {scraping ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Search className="h-4 w-4" />
+                        )}
+                        {scraping ? "Extraindo..." : "Extrair"}
+                      </Button>
+                    </div>
+
+                    {/* Scrape Results */}
+                    {scrapeResult && (
+                      <div className="space-y-3 mt-4">
+                        <Separator />
+                        <div className="flex items-center justify-between">
+                          <p className="text-sm font-medium text-green-600 flex items-center gap-2">
+                            <FileText className="h-4 w-4" />
+                            Dados Extraídos
+                          </p>
+                          <div className="flex gap-1">
+                            <Button 
+                              size="sm" 
+                              variant="outline" 
+                              onClick={() => downloadScrapeResult('txt')}
+                              className="gap-1 text-xs"
+                            >
+                              <Download className="h-3 w-3" />
+                              TXT
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              variant="outline" 
+                              onClick={() => downloadScrapeResult('json')}
+                              className="gap-1 text-xs"
+                            >
+                              <Download className="h-3 w-3" />
+                              JSON
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              variant="outline" 
+                              onClick={() => downloadScrapeResult('html')}
+                              className="gap-1 text-xs"
+                            >
+                              <Download className="h-3 w-3" />
+                              HTML
+                            </Button>
+                          </div>
+                        </div>
+
+                        {/* URL Extracted */}
+                        {scrapeResult.data?.metadata?.url && (
+                          <div className="text-xs">
+                            <span className="text-muted-foreground">URL: </span>
+                            <a 
+                              href={scrapeResult.data.metadata.url} 
+                              target="_blank" 
+                              rel="noopener noreferrer"
+                              className="text-blue-500 hover:underline"
+                            >
+                              {scrapeResult.data.metadata.url}
+                            </a>
+                          </div>
+                        )}
+
+                        {/* Title */}
+                        {scrapeResult.data?.metadata?.title && (
+                          <div className="text-sm">
+                            <span className="font-medium">Título: </span>
+                            {scrapeResult.data.metadata.title}
+                          </div>
+                        )}
+
+                        {/* Links Found */}
+                        {scrapeResult.data?.links && scrapeResult.data.links.length > 0 && (
+                          <div className="space-y-2">
+                            <p className="text-xs font-medium flex items-center gap-1">
+                              <Link2 className="h-3 w-3" />
+                              {scrapeResult.data.links.length} links encontrados
+                            </p>
+                            <ScrollArea className="h-24 border rounded p-2">
+                              <div className="space-y-1">
+                                {scrapeResult.data.links.slice(0, 20).map((link: string, idx: number) => (
+                                  <a 
+                                    key={idx}
+                                    href={link}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="block text-xs text-blue-500 hover:underline truncate"
+                                  >
+                                    {link}
+                                  </a>
+                                ))}
+                                {scrapeResult.data.links.length > 20 && (
+                                  <p className="text-xs text-muted-foreground">
+                                    +{scrapeResult.data.links.length - 20} mais links...
+                                  </p>
+                                )}
+                              </div>
+                            </ScrollArea>
+                          </div>
+                        )}
+
+                        {/* Markdown Content Preview */}
+                        {(scrapeResult.data?.markdown || scrapeResult.markdown) && (
+                          <div className="space-y-2">
+                            <p className="text-xs font-medium">Conteúdo (Markdown):</p>
+                            <Textarea
+                              value={(scrapeResult.data?.markdown || scrapeResult.markdown || '').substring(0, 2000)}
+                              readOnly
+                              className="h-32 text-xs font-mono"
+                            />
+                            {(scrapeResult.data?.markdown || scrapeResult.markdown || '').length > 2000 && (
+                              <p className="text-xs text-muted-foreground">
+                                Conteúdo truncado. Faça download para ver completo.
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
 
                 {/* Session Info */}
                 <Card>
