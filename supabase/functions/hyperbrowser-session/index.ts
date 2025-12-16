@@ -266,7 +266,43 @@ serve(async (req) => {
           }
         }
 
+        // Build session config with proxy if available
         const sessionConfig: any = {};
+
+        // Fetch proxy settings from browser_sessions if browserSessionId provided
+        if (request.browserSessionId) {
+          try {
+            const { data: browserSession, error: bsError } = await supabase
+              .from('browser_sessions')
+              .select('proxy_id')
+              .eq('id', request.browserSessionId)
+              .maybeSingle();
+
+            if (!bsError && browserSession?.proxy_id) {
+              const { data: proxyData, error: proxyError } = await supabase
+                .from('proxy_pool')
+                .select('*')
+                .eq('id', browserSession.proxy_id)
+                .maybeSingle();
+
+              if (!proxyError && proxyData && proxyData.is_active && proxyData.is_healthy) {
+                sessionConfig.proxy = {
+                  type: proxyData.proxy_type === 'socks5' ? 'socks5' : 'http',
+                  server: `${proxyData.host}:${proxyData.port}`,
+                  username: proxyData.username || undefined,
+                  password: proxyData.password || undefined,
+                };
+                console.log(`[Hyperbrowser] Using proxy: ${proxyData.name} (${proxyData.host}:${proxyData.port})`);
+              } else if (proxyError) {
+                console.log(`[Hyperbrowser] Could not fetch proxy: ${proxyError.message}`);
+              } else if (proxyData && (!proxyData.is_active || !proxyData.is_healthy)) {
+                console.log(`[Hyperbrowser] Proxy ${proxyData.name} is inactive or unhealthy, skipping`);
+              }
+            }
+          } catch (e) {
+            console.log('[Hyperbrowser] Error fetching proxy settings:', e);
+          }
+        }
 
         console.log('Creating Hyperbrowser session with config:', JSON.stringify(sessionConfig));
 
