@@ -256,6 +256,18 @@ export default function UnifiedAccountsPage() {
     setAutomationLoading(true);
 
     try {
+      // Verificar se usuário ainda está autenticado
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        toast({ 
+          title: "Sessão expirada", 
+          description: "Por favor, faça login novamente", 
+          variant: "destructive" 
+        });
+        window.location.href = "/auth";
+        return;
+      }
+
       const response = await supabase.functions.invoke("browser-automation", {
         body: {
           action: "start_session",
@@ -275,7 +287,19 @@ export default function UnifiedAccountsPage() {
         },
       });
 
-      if (response.error) throw response.error;
+      if (response.error) {
+        // Se erro de autenticação, redirecionar para login
+        if (response.error.message?.includes("401") || response.error.message?.includes("Token")) {
+          toast({ 
+            title: "Sessão expirada", 
+            description: "Por favor, faça login novamente", 
+            variant: "destructive" 
+          });
+          window.location.href = "/auth";
+          return;
+        }
+        throw response.error;
+      }
 
       // Update account with automation session
       await supabase.from("social_accounts").update({
