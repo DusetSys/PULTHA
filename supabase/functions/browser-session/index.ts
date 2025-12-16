@@ -239,8 +239,8 @@ serve(async (req) => {
 
     switch (request.action) {
       case "create": {
-        if (!request.browserType || !request.countryCode) {
-          throw new Error("Missing browserType or countryCode");
+        if (!request.browserType) {
+          throw new Error("Missing browserType");
         }
 
         const browserConfig = BROWSER_CONFIGS[request.browserType];
@@ -248,21 +248,25 @@ serve(async (req) => {
           throw new Error(`Unsupported browser type: ${request.browserType}`);
         }
 
-        const language = request.language || "en-US";
+        const language = request.language || "pt-BR";
         const fingerprint = generateFingerprint();
         const userAgent = generateUserAgent(request.browserType);
-        const sessionData = generateSessionData(request.browserType, request.countryCode, language);
+        const sessionData = generateSessionData(request.browserType, request.countryCode || "BR", language);
 
-        // Find available proxy for this country
-        const { data: proxy } = await supabase
-          .from("proxy_pool")
-          .select("*")
-          .eq("country_code", request.countryCode)
-          .eq("is_active", true)
-          .eq("is_healthy", true)
-          .order("assigned_accounts", { ascending: true })
-          .limit(1)
-          .single();
+        // Find available proxy for this country (only if countryCode is provided)
+        let proxy = null;
+        if (request.countryCode) {
+          const { data: proxyData } = await supabase
+            .from("proxy_pool")
+            .select("*")
+            .eq("country_code", request.countryCode)
+            .eq("is_active", true)
+            .eq("is_healthy", true)
+            .order("assigned_accounts", { ascending: true })
+            .limit(1)
+            .single();
+          proxy = proxyData;
+        }
 
         // Create browser session
         const { data: session, error: sessionError } = await supabase
@@ -271,7 +275,7 @@ serve(async (req) => {
             user_id: user.id,
             browser_type: request.browserType,
             browser_name: browserConfig.name,
-            proxy_country: request.countryCode,
+            proxy_country: request.countryCode || null,
             proxy_language: language,
             proxy_id: proxy?.id || null,
             user_agent: userAgent,
