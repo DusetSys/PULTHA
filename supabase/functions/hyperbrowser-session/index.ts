@@ -93,38 +93,143 @@ serve(async (req) => {
 
     switch (request.action) {
       case 'create_session': {
-        // Note: useProxy requires paid Hyperbrowser plan
-        // Free plan only allows 1 active session, so we try to stop existing ones first
-        
-        // Try to get and stop any existing sessions
+        // Free plan allows only 1 active session.
+        // Strategy:
+        // 1) Reuse an existing active session for this browserSessionId (if present)
+        // 2) Otherwise, stop any known active sessions (DB + API list), wait briefly, then create a new one.
+
+        const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+        // 1) Reuse existing session for this BrowserSession (best UX on free plan)
+        if (request.browserSessionId) {
+          try {
+            const { data: bsRow, error: bsErr } = await supabase
+              .from('browser_sessions')
+              .select('session_data, is_active')
+              .eq('id', request.browserSessionId)
+              .maybeSingle();
+
+            if (!bsErr && bsRow?.session_data) {
+              const existingId = bsRow.session_data?.hyperbrowser_session_id || bsRow.session_data?.id;
+              const existingWs = bsRow.session_data?.hyperbrowser_ws_url || bsRow.session_data?.wsEndpoint;
+              const existingLiveUrl = bsRow.session_data?.live_url || bsRow.session_data?.liveUrl;
+
+              if (existingId) {
+                const checkResp = await fetch(`${baseUrl}/session/${existingId}`, {
+                  method: 'GET',
+                  headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+                });
+                const checked = await parseApiResponse(checkResp, 'get_existing_session');
+
+                // API sometimes returns the session at root, sometimes under { session }
+                const sessionObj = checked.data?.session ?? checked.data;
+                const status = sessionObj?.status;
+
+                if (checked.ok && status === 'active') {
+                  return new Response(
+                    JSON.stringify({
+                      success: true,
+                      reused: true,
+                      session: sessionObj,
+                      sessionId: existingId,
+                      wsEndpoint: sessionObj?.wsEndpoint || existingWs,
+                      liveUrl: sessionObj?.liveUrl || existingLiveUrl,
+                    }),
+                    { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+                  );
+                }
+              }
+            }
+          } catch (e) {
+            console.log('Could not reuse existing session:', e);
+          }
+        }
+
+        // 2) Stop any known active sessions from DB (sessions previously created by our app)
         try {
-          const listResponse = await fetch(`${baseUrl}/sessions`, {
-            method: 'GET',
-            headers: {
-              'x-api-key': HYPERBROWSER_API_KEY,
-            },
-          });
-          
-          if (listResponse.ok) {
-            const listData = await listResponse.json();
-            const activeSessions = listData?.sessions?.filter((s: any) => s.status === 'active') || [];
-            
-            console.log(`Found ${activeSessions.length} active sessions, stopping them...`);
-            
-            for (const session of activeSessions) {
-              try {
-                await fetch(`${baseUrl}/session/${session.id}/stop`, {
+          const { data: dbSessions, error: dbErr } = await supabase
+            .from('browser_sessions')
+            .select('id, session_data')
+            .eq('user_id', user.id)
+            .eq('is_active', true);
+
+          if (!dbErr && dbSessions?.length) {
+            const idsToStop = Array.from(
+              new Set(
+                dbSessions
+                  .map((s: any) => s?.session_data?.hyperbrowser_session_id || s?.session_data?.id)
+                  .filter(Boolean)
+              )
+            ) as string[];
+
+            if (idsToStop.length) {
+              console.log(`Stopping ${idsToStop.length} Hyperbrowser session(s) found in DB...`);
+              for (const hbId of idsToStop) {
+                const stopResp = await fetch(`${baseUrl}/session/${hbId}/stop`, {
                   method: 'PUT',
                   headers: { 'x-api-key': HYPERBROWSER_API_KEY },
                 });
-                console.log(`Stopped session: ${session.id}`);
-              } catch (e) {
-                console.log(`Failed to stop session ${session.id}:`, e);
+                const stopped = await parseApiResponse(stopResp, `stop_db_session_${hbId}`);
+                if (!stopped.ok) console.log(`Stop failed for ${hbId}: ${stopped.error}`);
               }
+
+              // Best-effort: reflect that we stopped things
+              await supabase
+                .from('browser_sessions')
+                .update({ is_active: false })
+                .eq('user_id', user.id)
+                .eq('is_active', true);
             }
           }
         } catch (e) {
-          console.log('Could not list/stop existing sessions:', e);
+          console.log('Could not stop sessions from DB:', e);
+        }
+
+        // 3) Stop any other active sessions reported by Hyperbrowser API
+        try {
+          const listResp = await fetch(`${baseUrl}/sessions?status=active&pageSize=50`, {
+            method: 'GET',
+            headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+          });
+          const listed = await parseApiResponse(listResp, 'list_sessions');
+
+          if (listed.ok) {
+            const activeSessions = (listed.data?.sessions || []).filter((s: any) => s?.status === 'active');
+            if (activeSessions.length) {
+              console.log(`Stopping ${activeSessions.length} active session(s) from API list...`);
+              for (const s of activeSessions) {
+                const stopResp = await fetch(`${baseUrl}/session/${s.id}/stop`, {
+                  method: 'PUT',
+                  headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+                });
+                const stopped = await parseApiResponse(stopResp, `stop_list_session_${s.id}`);
+                if (!stopped.ok) console.log(`Stop failed for ${s.id}: ${stopped.error}`);
+              }
+            }
+          } else {
+            console.log(`Could not list sessions: ${listed.error}`);
+          }
+        } catch (e) {
+          console.log('Could not list/stop sessions via API:', e);
+        }
+
+        // 4) Wait briefly for the stop(s) to take effect (avoids immediate 429 on free plan)
+        for (let attempt = 1; attempt <= 5; attempt++) {
+          await sleep(800);
+          try {
+            const listResp = await fetch(`${baseUrl}/sessions?status=active&pageSize=10`, {
+              method: 'GET',
+              headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+            });
+            const listed = await parseApiResponse(listResp, `list_sessions_wait_${attempt}`);
+            if (!listed.ok) break;
+
+            const activeSessions = (listed.data?.sessions || []).filter((s: any) => s?.status === 'active');
+            if (activeSessions.length === 0) break;
+            console.log(`Still ${activeSessions.length} active session(s) after stop, waiting...`);
+          } catch {
+            break;
+          }
         }
 
         const sessionConfig: any = {};
@@ -141,17 +246,42 @@ serve(async (req) => {
         });
 
         const parsed = await parseApiResponse(createResponse, 'create_session');
-        
+
         if (!parsed.ok) {
-          // If still hitting limit, provide clearer message
-          if (parsed.error?.includes('429') || parsed.error?.includes('Maximum')) {
+          // Return 200 + success:false for expected quota/plan errors so the frontend can show a toast
+          // without supabase.functions.invoke throwing a FunctionsHttpError.
+          const err = parsed.error || 'Unknown error';
+
+          if (
+            err.includes('API returned 429') ||
+            err.includes('Maximum number of active sessions') ||
+            err.includes('Maximum')
+          ) {
             return new Response(
-              JSON.stringify({ error: 'Limite de sessões atingido. Aguarde alguns segundos e tente novamente.' }),
-              { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+              JSON.stringify({
+                success: false,
+                code: 429,
+                error: 'Maximum active sessions reached (free plan = 1). Close the current session and wait ~10s, then retry.',
+                raw: err,
+              }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
             );
           }
+
+          if (err.includes('API returned 402') || err.toLowerCase().includes('free plan')) {
+            return new Response(
+              JSON.stringify({
+                success: false,
+                code: 402,
+                error: 'Your current Hyperbrowser plan does not support this feature (e.g., proxies).',
+                raw: err,
+              }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
+
           return new Response(
-            JSON.stringify({ error: parsed.error }),
+            JSON.stringify({ error: err }),
             { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
           );
         }
@@ -177,8 +307,8 @@ serve(async (req) => {
         }
 
         return new Response(
-          JSON.stringify({ 
-            success: true, 
+          JSON.stringify({
+            success: true,
             session: createData,
             sessionId: createData.id,
             wsEndpoint: createData.wsEndpoint,
@@ -187,6 +317,7 @@ serve(async (req) => {
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
+
 
       case 'stop_session': {
         if (!request.sessionId) {
