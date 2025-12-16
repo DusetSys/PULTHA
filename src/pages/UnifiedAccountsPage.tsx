@@ -273,6 +273,22 @@ export default function UnifiedAccountsPage() {
     return () => clearInterval(timer);
   }, [showWhatsAppDialog, connectionStatus]);
 
+  // Atalho de teclado Ctrl+Shift+W para abrir WhatsApp Web
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'w') {
+        e.preventDefault();
+        window.open('https://web.whatsapp.com', '_blank');
+        if (showWhatsAppDialog) {
+          setConnectionStatus("scanning");
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showWhatsAppDialog]);
+
   const fetchAccounts = async (isRefresh = false) => {
     if (isRefresh) {
       setRefreshing(true);
@@ -1148,9 +1164,18 @@ export default function UnifiedAccountsPage() {
                     <ExternalLink className="w-5 h-5" />
                     Abrir WhatsApp Web
                   </a>
-                  <p className="text-xs text-muted-foreground mt-3">
-                    URL: web.whatsapp.com
-                  </p>
+                  <div className="flex flex-col items-center gap-1 mt-3">
+                    <p className="text-xs text-muted-foreground">
+                      URL: web.whatsapp.com
+                    </p>
+                    <p className="text-xs text-muted-foreground flex items-center gap-1">
+                      <kbd className="px-1.5 py-0.5 bg-muted rounded text-[10px] font-mono">Ctrl</kbd>
+                      <span>+</span>
+                      <kbd className="px-1.5 py-0.5 bg-muted rounded text-[10px] font-mono">Shift</kbd>
+                      <span>+</span>
+                      <kbd className="px-1.5 py-0.5 bg-muted rounded text-[10px] font-mono">W</kbd>
+                    </p>
+                  </div>
                 </>
               )}
               
