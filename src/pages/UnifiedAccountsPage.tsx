@@ -498,10 +498,12 @@ export default function UnifiedAccountsPage() {
     setConnectionStatus("waiting");
     setQrCountdown(60);
     setShowWhatsAppDialog(true);
-    window.open("https://web.whatsapp.com", "_blank");
-    
-    // Start scanning status after a short delay
-    setTimeout(() => setConnectionStatus("scanning"), 1500);
+  };
+
+  const handleOpenWhatsAppManually = () => {
+    // Copy URL to clipboard as backup
+    navigator.clipboard?.writeText("https://web.whatsapp.com");
+    setConnectionStatus("scanning");
   };
 
   const confirmWhatsAppConnection = async () => {
@@ -1129,12 +1131,25 @@ export default function UnifiedAccountsPage() {
             <div className="flex flex-col items-center">
               {connectionStatus === "waiting" && (
                 <>
-                  <div className="w-20 h-20 rounded-full bg-muted flex items-center justify-center mb-4">
-                    <Loader2 className="w-10 h-10 animate-spin text-muted-foreground" />
+                  <div className="w-20 h-20 rounded-full bg-whatsapp/20 flex items-center justify-center mb-4">
+                    <ExternalLink className="w-10 h-10 text-whatsapp" />
                   </div>
-                  <p className="text-lg font-bold">Abrindo WhatsApp Web...</p>
-                  <p className="text-muted-foreground text-sm text-center">
-                    Uma nova aba foi aberta
+                  <p className="text-lg font-bold">Abrir WhatsApp Web</p>
+                  <p className="text-muted-foreground text-sm text-center mb-4">
+                    Clique no botão abaixo para abrir o WhatsApp Web em uma nova aba
+                  </p>
+                  <a
+                    href="https://web.whatsapp.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={handleOpenWhatsAppManually}
+                    className="inline-flex items-center gap-2 px-6 py-3 bg-whatsapp hover:bg-whatsapp/90 text-white font-bold rounded-xl transition-colors"
+                  >
+                    <ExternalLink className="w-5 h-5" />
+                    Abrir WhatsApp Web
+                  </a>
+                  <p className="text-xs text-muted-foreground mt-3">
+                    URL: web.whatsapp.com
                   </p>
                 </>
               )}
@@ -1208,12 +1223,14 @@ export default function UnifiedAccountsPage() {
           <DialogFooter className="flex gap-2">
             {connectionStatus === "scanning" && (
               <>
-                <Button 
-                  variant="outline" 
-                  onClick={() => window.open("https://web.whatsapp.com", "_blank")}
+                <a
+                  href="https://web.whatsapp.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 border border-input bg-background hover:bg-accent hover:text-accent-foreground rounded-md text-sm font-medium transition-colors"
                 >
-                  <ExternalLink className="w-4 h-4 mr-2" /> Reabrir WhatsApp Web
-                </Button>
+                  <ExternalLink className="w-4 h-4" /> Reabrir WhatsApp Web
+                </a>
                 <Button 
                   className="bg-whatsapp hover:bg-whatsapp/90"
                   onClick={confirmWhatsAppConnection}
