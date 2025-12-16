@@ -230,11 +230,11 @@ export default function UserPreferencesPage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label className="text-muted-foreground text-xs">Código do Usuário</Label>
-                <p className="font-mono text-lg font-bold">{user?.user_metadata?.user_code || 'N/A'}</p>
+                <p className="font-mono text-lg font-bold">SISTEMA</p>
               </div>
               <div>
-                <Label className="text-muted-foreground text-xs">Email</Label>
-                <p className="text-sm">{user?.email || 'N/A'}</p>
+                <Label className="text-muted-foreground text-xs">Sistema</Label>
+                <p className="text-sm">Interno</p>
               </div>
             </div>
           </CardContent>
