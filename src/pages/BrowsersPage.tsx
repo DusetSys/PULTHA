@@ -46,7 +46,9 @@ import {
   Home,
   Lock,
   Clock,
-  History
+  History,
+  StopCircle,
+  CircleDot
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -181,6 +183,10 @@ export default function BrowsersPage() {
   const [browserHistory, setBrowserHistory] = useState<{url: string; visitedAt: string}[]>([]);
   const [showBookmarksPanel, setShowBookmarksPanel] = useState(false);
   const [showHistoryPanel, setShowHistoryPanel] = useState(false);
+  const [retryCountdown, setRetryCountdown] = useState<number | null>(null);
+  const [stoppingSession, setStoppingSession] = useState<string | null>(null);
+  const [refreshingStatus, setRefreshingStatus] = useState<string | null>(null);
+  const [hyperSessionStatuses, setHyperSessionStatuses] = useState<Record<string, 'active' | 'stopped' | 'unknown'>>({});
 
   useEffect(() => {
     if (user) {
@@ -615,7 +621,76 @@ export default function BrowsersPage() {
     return timezones[countryCode] || "UTC";
   };
 
-  const launchBrowser = async (session: BrowserSession) => {
+  // Stop Hyperbrowser session
+  const stopHyperbrowserSession = async (session: BrowserSession) => {
+    const hyperSessionId = session.session_data?.hyperbrowser_session_id || session.session_data?.id;
+    if (!hyperSessionId) {
+      toast({ title: "Nenhuma sessão Hyperbrowser ativa", variant: "destructive" });
+      return;
+    }
+
+    setStoppingSession(session.id);
+    try {
+      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: {
+          action: "stop_session",
+          sessionId: hyperSessionId,
+          browserSessionId: session.id,
+        },
+      });
+
+      if (error) throw error;
+
+      // Update local state
+      setSessions(prev => prev.map(s => 
+        s.id === session.id ? { ...s, is_active: false, session_data: { ...s.session_data, status: 'stopped' } } : s
+      ));
+      setHyperSessionStatuses(prev => ({ ...prev, [session.id]: 'stopped' }));
+
+      toast({ title: "Sessão Hyperbrowser encerrada" });
+    } catch (error: any) {
+      console.error("Error stopping Hyperbrowser session:", error);
+      toast({ title: "Erro", description: error.message || "Falha ao encerrar sessão", variant: "destructive" });
+    } finally {
+      setStoppingSession(null);
+    }
+  };
+
+  // Refresh Hyperbrowser session status
+  const refreshSessionStatus = async (session: BrowserSession) => {
+    const hyperSessionId = session.session_data?.hyperbrowser_session_id || session.session_data?.id;
+    if (!hyperSessionId) {
+      setHyperSessionStatuses(prev => ({ ...prev, [session.id]: 'unknown' }));
+      return;
+    }
+
+    setRefreshingStatus(session.id);
+    try {
+      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: {
+          action: "get_session",
+          sessionId: hyperSessionId,
+        },
+      });
+
+      if (error) throw error;
+
+      const status = data?.session?.status === 'active' ? 'active' : 'stopped';
+      setHyperSessionStatuses(prev => ({ ...prev, [session.id]: status }));
+
+      // Update local session state
+      setSessions(prev => prev.map(s => 
+        s.id === session.id ? { ...s, is_active: status === 'active' } : s
+      ));
+    } catch (error) {
+      console.error("Error refreshing session status:", error);
+      setHyperSessionStatuses(prev => ({ ...prev, [session.id]: 'unknown' }));
+    } finally {
+      setRefreshingStatus(null);
+    }
+  };
+
+  const launchBrowser = async (session: BrowserSession, retryAttempt = 0) => {
     setLaunching(session.id);
     try {
       const browser = BROWSERS.find(b => b.id === session.browser_type);
@@ -637,7 +712,7 @@ export default function BrowsersPage() {
       if (configError) throw configError;
       if (!configData.success) throw new Error(configData.error || "Failed to get launch config");
 
-      // Now create Hyperbrowser session
+      // Now create Hyperbrowser session (or reuse existing)
       const { data: hyperData, error: hyperError } = await supabase.functions.invoke("hyperbrowser-session", {
         body: {
           action: "create_session",
@@ -648,7 +723,39 @@ export default function BrowsersPage() {
       });
 
       if (hyperError) throw hyperError;
+
+      // Handle 429 with auto-retry
+      if (hyperData && !hyperData.success && (hyperData.code === 429 || hyperData.error?.includes('429') || hyperData.error?.includes('Maximum'))) {
+        if (retryAttempt < 3) {
+          const waitSeconds = 3;
+          toast({ 
+            title: `Limite de sessões atingido`, 
+            description: `Tentando novamente em ${waitSeconds}s... (${retryAttempt + 1}/3)`,
+          });
+
+          // Countdown
+          for (let i = waitSeconds; i > 0; i--) {
+            setRetryCountdown(i);
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          }
+          setRetryCountdown(null);
+
+          // Retry
+          return launchBrowser(session, retryAttempt + 1);
+        } else {
+          throw new Error("Limite de sessões atingido. Feche a sessão ativa e tente novamente.");
+        }
+      }
+
       if (!hyperData.success) throw new Error(hyperData.error || "Failed to create Hyperbrowser session");
+
+      // Check if session was reused
+      if (hyperData.reused) {
+        toast({ 
+          title: "Sessão existente reutilizada!", 
+          description: "Abrindo navegador com sessão ativa" 
+        });
+      }
 
       // Combine results
       setLaunchResult({
@@ -665,13 +772,15 @@ export default function BrowsersPage() {
       setSessions(prev => prev.map(s => 
         s.id === session.id ? { ...s, last_used_at: new Date().toISOString(), is_active: true } : s
       ));
+      setHyperSessionStatuses(prev => ({ ...prev, [session.id]: 'active' }));
 
       toast({ 
         title: "Navegador pronto!", 
-        description: "Clique em 'Abrir Navegador' para acessar" 
+        description: hyperData.reused ? "Sessão existente reutilizada" : "Clique em 'Abrir Navegador' para acessar" 
       });
     } catch (error: any) {
       console.error("Error launching browser:", error);
+      setRetryCountdown(null);
       toast({ 
         title: "Erro", 
         description: error.message || "Falha ao iniciar navegador", 
@@ -679,6 +788,7 @@ export default function BrowsersPage() {
       });
     } finally {
       setLaunching(null);
+      setRetryCountdown(null);
     }
   };
 
@@ -1254,6 +1364,35 @@ export default function BrowsersPage() {
                           ) : (
                             <Badge variant="outline">Não instalado</Badge>
                           )}
+                          {/* Hyperbrowser Status Badge */}
+                          {session.is_installed && session.session_data?.hyperbrowser_session_id && (
+                            <div className="flex items-center gap-1">
+                              <Badge 
+                                variant={hyperSessionStatuses[session.id] === 'active' ? 'default' : 'secondary'}
+                                className={`text-xs ${
+                                  hyperSessionStatuses[session.id] === 'active' 
+                                    ? 'bg-blue-600 hover:bg-blue-700' 
+                                    : hyperSessionStatuses[session.id] === 'stopped'
+                                    ? 'bg-gray-500'
+                                    : 'bg-yellow-600'
+                                }`}
+                              >
+                                <CircleDot className="h-2 w-2 mr-1" />
+                                {hyperSessionStatuses[session.id] === 'active' ? 'Ativo' : 
+                                 hyperSessionStatuses[session.id] === 'stopped' ? 'Parado' : 'Desconhecido'}
+                              </Badge>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-5 w-5"
+                                onClick={() => refreshSessionStatus(session)}
+                                disabled={refreshingStatus === session.id}
+                                title="Atualizar status"
+                              >
+                                <RefreshCw className={`h-3 w-3 ${refreshingStatus === session.id ? 'animate-spin' : ''}`} />
+                              </Button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </CardHeader>
@@ -1300,12 +1439,36 @@ export default function BrowsersPage() {
                               disabled={launching === session.id}
                             >
                               {launching === session.id ? (
-                                <RefreshCw className="h-3 w-3 animate-spin" />
+                                retryCountdown !== null ? (
+                                  <>
+                                    <Clock className="h-3 w-3" />
+                                    {retryCountdown}s
+                                  </>
+                                ) : (
+                                  <RefreshCw className="h-3 w-3 animate-spin" />
+                                )
                               ) : (
                                 <Play className="h-3 w-3" />
                               )}
-                              Abrir
+                              {launching === session.id && retryCountdown !== null ? 'Aguarde' : 'Abrir'}
                             </Button>
+                            {/* Close Hyperbrowser Session button */}
+                            {session.session_data?.hyperbrowser_session_id && (
+                              <Button 
+                                size="sm" 
+                                variant="outline"
+                                className="text-orange-600 hover:bg-orange-600 hover:text-white"
+                                onClick={() => stopHyperbrowserSession(session)}
+                                disabled={stoppingSession === session.id}
+                                title="Encerrar sessão Hyperbrowser"
+                              >
+                                {stoppingSession === session.id ? (
+                                  <RefreshCw className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <StopCircle className="h-3 w-3" />
+                                )}
+                              </Button>
+                            )}
                             <Button 
                               size="sm" 
                               variant="outline"
