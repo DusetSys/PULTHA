@@ -44,7 +44,9 @@ import {
   ArrowLeft,
   ArrowRight,
   Home,
-  Lock
+  Lock,
+  Clock,
+  History
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -175,6 +177,10 @@ export default function BrowsersPage() {
   const [embeddedBrowserUrl, setEmbeddedBrowserUrl] = useState<string>("");
   const [browserNavUrl, setBrowserNavUrl] = useState<string>("");
   const [browserKey, setBrowserKey] = useState(0);
+  const [browserBookmarks, setBrowserBookmarks] = useState<{url: string; title: string; favicon?: string}[]>([]);
+  const [browserHistory, setBrowserHistory] = useState<{url: string; visitedAt: string}[]>([]);
+  const [showBookmarksPanel, setShowBookmarksPanel] = useState(false);
+  const [showHistoryPanel, setShowHistoryPanel] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -182,6 +188,8 @@ export default function BrowsersPage() {
       fetchProxies();
       loadProfiles();
       fetchPricing();
+      loadBrowserBookmarks();
+      loadBrowserHistory();
     }
   }, [user]);
 
@@ -211,6 +219,82 @@ export default function BrowsersPage() {
   const saveProfilesToStorage = (newProfiles: BrowserProfile[]) => {
     localStorage.setItem(`browser_profiles_${user?.id}`, JSON.stringify(newProfiles));
     setProfiles(newProfiles);
+  };
+
+  // Browser bookmarks functions
+  const loadBrowserBookmarks = () => {
+    const saved = localStorage.getItem(`browser_bookmarks_${user?.id}`);
+    if (saved) {
+      setBrowserBookmarks(JSON.parse(saved));
+    }
+  };
+
+  const saveBrowserBookmarks = (bookmarks: {url: string; title: string; favicon?: string}[]) => {
+    localStorage.setItem(`browser_bookmarks_${user?.id}`, JSON.stringify(bookmarks));
+    setBrowserBookmarks(bookmarks);
+  };
+
+  const addBookmark = () => {
+    const currentUrl = browserNavUrl || embeddedBrowserUrl;
+    if (!currentUrl) return;
+    
+    if (browserBookmarks.some(b => b.url === currentUrl)) {
+      toast({ title: "Já nos favoritos", description: "Esta URL já está salva", variant: "destructive" });
+      return;
+    }
+    
+    const newBookmark = {
+      url: currentUrl,
+      title: new URL(currentUrl).hostname,
+      favicon: `https://www.google.com/s2/favicons?domain=${new URL(currentUrl).hostname}&sz=32`
+    };
+    
+    saveBrowserBookmarks([newBookmark, ...browserBookmarks]);
+    toast({ title: "Favorito adicionado", description: currentUrl });
+  };
+
+  const removeBookmark = (url: string) => {
+    saveBrowserBookmarks(browserBookmarks.filter(b => b.url !== url));
+    toast({ title: "Favorito removido" });
+  };
+
+  const isCurrentUrlBookmarked = () => {
+    const currentUrl = browserNavUrl || embeddedBrowserUrl;
+    return browserBookmarks.some(b => b.url === currentUrl);
+  };
+
+  // Browser history functions
+  const loadBrowserHistory = () => {
+    const saved = localStorage.getItem(`browser_history_${user?.id}`);
+    if (saved) {
+      setBrowserHistory(JSON.parse(saved));
+    }
+  };
+
+  const saveBrowserHistory = (history: {url: string; visitedAt: string}[]) => {
+    localStorage.setItem(`browser_history_${user?.id}`, JSON.stringify(history));
+    setBrowserHistory(history);
+  };
+
+  const addToHistory = (url: string) => {
+    const newEntry = { url, visitedAt: new Date().toISOString() };
+    const filtered = browserHistory.filter(h => h.url !== url);
+    const updated = [newEntry, ...filtered].slice(0, 100); // Keep last 100
+    saveBrowserHistory(updated);
+  };
+
+  const clearHistory = () => {
+    saveBrowserHistory([]);
+    toast({ title: "Histórico limpo" });
+  };
+
+  const navigateToUrl = (url: string) => {
+    setBrowserNavUrl(url);
+    setEmbeddedBrowserUrl(url);
+    setBrowserKey(prev => prev + 1);
+    addToHistory(url);
+    setShowBookmarksPanel(false);
+    setShowHistoryPanel(false);
   };
 
   const fetchPricing = async () => {
@@ -2097,11 +2181,8 @@ export default function BrowsersPage() {
                   size="icon" 
                   variant="ghost" 
                   className="h-8 w-8"
-                  onClick={() => {
-                    // Reload iframe to simulate back (limited in cross-origin)
-                    setBrowserKey(prev => prev + 1);
-                  }}
-                  title="Recarregar"
+                  onClick={() => setBrowserKey(prev => prev + 1)}
+                  title="Voltar (Recarregar)"
                 >
                   <ArrowLeft className="h-4 w-4" />
                 </Button>
@@ -2127,10 +2208,7 @@ export default function BrowsersPage() {
                   size="icon" 
                   variant="ghost" 
                   className="h-8 w-8"
-                  onClick={() => {
-                    setBrowserNavUrl("https://www.google.com");
-                    setBrowserKey(prev => prev + 1);
-                  }}
+                  onClick={() => navigateToUrl("https://www.google.com")}
                   title="Página inicial"
                 >
                   <Home className="h-4 w-4" />
@@ -2152,9 +2230,7 @@ export default function BrowsersPage() {
                         if (!url.startsWith('http://') && !url.startsWith('https://')) {
                           url = 'https://' + url;
                         }
-                        setBrowserNavUrl(url);
-                        setEmbeddedBrowserUrl(url);
-                        setBrowserKey(prev => prev + 1);
+                        navigateToUrl(url);
                       }
                     }}
                     placeholder="Digite uma URL e pressione Enter"
@@ -2171,20 +2247,164 @@ export default function BrowsersPage() {
                       if (!url.startsWith('http://') && !url.startsWith('https://')) {
                         url = 'https://' + url;
                       }
-                      setBrowserNavUrl(url);
-                      setEmbeddedBrowserUrl(url);
-                      setBrowserKey(prev => prev + 1);
+                      navigateToUrl(url);
                     }
                   }}
                 >
                   <Globe className="h-3 w-3" />
                   Ir
                 </Button>
+
+                {/* Bookmark button */}
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-8 w-8"
+                  onClick={addBookmark}
+                  title={isCurrentUrlBookmarked() ? "Remover dos favoritos" : "Adicionar aos favoritos"}
+                >
+                  {isCurrentUrlBookmarked() ? (
+                    <Star className="h-4 w-4 fill-yellow-500 text-yellow-500" />
+                  ) : (
+                    <Star className="h-4 w-4" />
+                  )}
+                </Button>
+
+                {/* Bookmarks dropdown */}
+                <div className="relative">
+                  <Button
+                    size="icon"
+                    variant={showBookmarksPanel ? "secondary" : "ghost"}
+                    className="h-8 w-8"
+                    onClick={() => {
+                      setShowBookmarksPanel(!showBookmarksPanel);
+                      setShowHistoryPanel(false);
+                    }}
+                    title="Favoritos"
+                  >
+                    <Bookmark className="h-4 w-4" />
+                  </Button>
+                  {showBookmarksPanel && (
+                    <div className="absolute right-0 top-10 z-50 w-80 bg-popover border rounded-lg shadow-lg">
+                      <div className="p-3 border-b flex items-center justify-between">
+                        <span className="font-medium text-sm">Favoritos ({browserBookmarks.length})</span>
+                        <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => setShowBookmarksPanel(false)}>
+                          <X className="h-3 w-3" />
+                        </Button>
+                      </div>
+                      <ScrollArea className="max-h-64">
+                        {browserBookmarks.length === 0 ? (
+                          <p className="p-3 text-sm text-muted-foreground text-center">Nenhum favorito salvo</p>
+                        ) : (
+                          <div className="p-1">
+                            {browserBookmarks.map((bookmark, idx) => (
+                              <div
+                                key={idx}
+                                className="flex items-center gap-2 p-2 hover:bg-muted rounded cursor-pointer group"
+                              >
+                                <img 
+                                  src={bookmark.favicon || `https://www.google.com/s2/favicons?domain=${new URL(bookmark.url).hostname}&sz=16`} 
+                                  alt="" 
+                                  className="w-4 h-4"
+                                  onError={(e) => e.currentTarget.style.display = 'none'}
+                                />
+                                <div 
+                                  className="flex-1 min-w-0"
+                                  onClick={() => navigateToUrl(bookmark.url)}
+                                >
+                                  <p className="text-sm font-medium truncate">{bookmark.title}</p>
+                                  <p className="text-xs text-muted-foreground truncate">{bookmark.url}</p>
+                                </div>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-6 w-6 opacity-0 group-hover:opacity-100"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    removeBookmark(bookmark.url);
+                                  }}
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </Button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </ScrollArea>
+                    </div>
+                  )}
+                </div>
+
+                {/* History dropdown */}
+                <div className="relative">
+                  <Button
+                    size="icon"
+                    variant={showHistoryPanel ? "secondary" : "ghost"}
+                    className="h-8 w-8"
+                    onClick={() => {
+                      setShowHistoryPanel(!showHistoryPanel);
+                      setShowBookmarksPanel(false);
+                    }}
+                    title="Histórico"
+                  >
+                    <Clock className="h-4 w-4" />
+                  </Button>
+                  {showHistoryPanel && (
+                    <div className="absolute right-0 top-10 z-50 w-80 bg-popover border rounded-lg shadow-lg">
+                      <div className="p-3 border-b flex items-center justify-between">
+                        <span className="font-medium text-sm">Histórico ({browserHistory.length})</span>
+                        <div className="flex items-center gap-1">
+                          {browserHistory.length > 0 && (
+                            <Button size="sm" variant="ghost" className="h-6 text-xs px-2" onClick={clearHistory}>
+                              Limpar
+                            </Button>
+                          )}
+                          <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => setShowHistoryPanel(false)}>
+                            <X className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </div>
+                      <ScrollArea className="max-h-64">
+                        {browserHistory.length === 0 ? (
+                          <p className="p-3 text-sm text-muted-foreground text-center">Nenhum histórico</p>
+                        ) : (
+                          <div className="p-1">
+                            {browserHistory.map((entry, idx) => (
+                              <div
+                                key={idx}
+                                className="flex items-center gap-2 p-2 hover:bg-muted rounded cursor-pointer"
+                                onClick={() => navigateToUrl(entry.url)}
+                              >
+                                <img 
+                                  src={`https://www.google.com/s2/favicons?domain=${new URL(entry.url).hostname}&sz=16`} 
+                                  alt="" 
+                                  className="w-4 h-4"
+                                  onError={(e) => e.currentTarget.style.display = 'none'}
+                                />
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm truncate">{entry.url}</p>
+                                  <p className="text-xs text-muted-foreground">
+                                    {new Date(entry.visitedAt).toLocaleString('pt-BR', { 
+                                      day: '2-digit', 
+                                      month: '2-digit',
+                                      hour: '2-digit',
+                                      minute: '2-digit'
+                                    })}
+                                  </p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </ScrollArea>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
             {/* Área do navegador */}
-            <div className="flex-1 bg-white">
+            <div className="flex-1 bg-white relative" onClick={() => { setShowBookmarksPanel(false); setShowHistoryPanel(false); }}>
               {embeddedBrowserUrl && (
                 <iframe
                   key={browserKey}
