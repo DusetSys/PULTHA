@@ -273,10 +273,10 @@ export default function UnifiedAccountsPage() {
     return () => clearInterval(timer);
   }, [showWhatsAppDialog, connectionStatus]);
 
-  // Atalho de teclado Ctrl+Shift+W para abrir WhatsApp Web
+  // Atalho de teclado Ctrl+Shift+Q para abrir WhatsApp Web
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'w') {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'q') {
         e.preventDefault();
         window.open('https://web.whatsapp.com', '_blank');
         if (showWhatsAppDialog) {
@@ -1173,7 +1173,7 @@ export default function UnifiedAccountsPage() {
                       <span>+</span>
                       <kbd className="px-1.5 py-0.5 bg-muted rounded text-[10px] font-mono">Shift</kbd>
                       <span>+</span>
-                      <kbd className="px-1.5 py-0.5 bg-muted rounded text-[10px] font-mono">W</kbd>
+                      <kbd className="px-1.5 py-0.5 bg-muted rounded text-[10px] font-mono">Q</kbd>
                     </p>
                   </div>
                 </>
