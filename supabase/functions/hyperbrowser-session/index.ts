@@ -7,7 +7,7 @@ const corsHeaders = {
 };
 
 interface HyperbrowserRequest {
-  action: 'create_session' | 'stop_session' | 'navigate' | 'screenshot' | 'scrape' | 'scrape_with_screenshot' | 'get_session';
+  action: 'create_session' | 'stop_session' | 'navigate' | 'screenshot' | 'scrape' | 'scrape_with_screenshot' | 'get_session' | 'speed_test';
   sessionId?: string;
   url?: string;
   browserSessionId?: string;
@@ -555,6 +555,106 @@ serve(async (req) => {
 
         return new Response(
           JSON.stringify({ success: true, data: parsed.data }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      case 'speed_test': {
+        // Test connection speed to Hyperbrowser API
+        console.log('Running Hyperbrowser speed test...');
+        
+        const startTime = Date.now();
+        const tests = [];
+        
+        // Test 1: API health check (list sessions - lightweight call)
+        try {
+          const test1Start = Date.now();
+          const listResp = await fetch(`${baseUrl}/sessions?pageSize=1`, {
+            method: 'GET',
+            headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+          });
+          const test1Latency = Date.now() - test1Start;
+          const test1Parsed = await parseApiResponse(listResp, 'speed_test_list');
+          
+          tests.push({
+            name: 'API Connection',
+            latency: test1Latency,
+            success: test1Parsed.ok,
+            status: test1Parsed.ok ? 'online' : 'error',
+          });
+        } catch (e) {
+          tests.push({
+            name: 'API Connection',
+            latency: -1,
+            success: false,
+            status: 'offline',
+            error: e instanceof Error ? e.message : 'Unknown error',
+          });
+        }
+        
+        // Test 2: Check active sessions count
+        try {
+          const test2Start = Date.now();
+          const activeResp = await fetch(`${baseUrl}/sessions?status=active&pageSize=10`, {
+            method: 'GET',
+            headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+          });
+          const test2Latency = Date.now() - test2Start;
+          const test2Parsed = await parseApiResponse(activeResp, 'speed_test_active');
+          
+          const activeSessions = test2Parsed.ok 
+            ? (test2Parsed.data?.sessions || []).filter((s: any) => s?.status === 'active').length 
+            : 0;
+          
+          tests.push({
+            name: 'Active Sessions',
+            latency: test2Latency,
+            success: test2Parsed.ok,
+            count: activeSessions,
+            status: activeSessions === 0 ? 'available' : 'busy',
+          });
+        } catch (e) {
+          tests.push({
+            name: 'Active Sessions',
+            latency: -1,
+            success: false,
+            status: 'unknown',
+            error: e instanceof Error ? e.message : 'Unknown error',
+          });
+        }
+        
+        const totalTime = Date.now() - startTime;
+        const avgLatency = tests.reduce((acc, t) => acc + (t.latency > 0 ? t.latency : 0), 0) / tests.filter(t => t.latency > 0).length;
+        
+        // Determine overall status
+        let overallStatus = 'ready';
+        let recommendation = 'Conexão estável, pode prosseguir';
+        
+        if (tests.some(t => !t.success)) {
+          overallStatus = 'error';
+          recommendation = 'Erro de conexão com Hyperbrowser';
+        } else if (avgLatency > 2000) {
+          overallStatus = 'slow';
+          recommendation = 'Conexão lenta, considere usar modo direto';
+        } else if (tests.find(t => t.name === 'Active Sessions')?.count > 0) {
+          overallStatus = 'busy';
+          recommendation = 'Sessão ativa detectada, será reutilizada';
+        } else if (avgLatency > 1000) {
+          overallStatus = 'warning';
+          recommendation = 'Latência moderada, conexão pode ser lenta';
+        }
+        
+        return new Response(
+          JSON.stringify({
+            success: true,
+            tests,
+            summary: {
+              totalTime,
+              avgLatency: Math.round(avgLatency),
+              status: overallStatus,
+              recommendation,
+            },
+          }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
