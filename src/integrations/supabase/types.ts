@@ -667,6 +667,57 @@ export type Database = {
         }
         Relationships: []
       }
+      invalid_numbers: {
+        Row: {
+          auto_removed: boolean | null
+          contact_id: string | null
+          detected_at: string | null
+          id: string
+          phone: string
+          platform: string
+          reason: string | null
+          source_campaign_id: string | null
+          user_id: string
+        }
+        Insert: {
+          auto_removed?: boolean | null
+          contact_id?: string | null
+          detected_at?: string | null
+          id?: string
+          phone: string
+          platform: string
+          reason?: string | null
+          source_campaign_id?: string | null
+          user_id: string
+        }
+        Update: {
+          auto_removed?: boolean | null
+          contact_id?: string | null
+          detected_at?: string | null
+          id?: string
+          phone?: string
+          platform?: string
+          reason?: string | null
+          source_campaign_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invalid_numbers_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invalid_numbers_source_campaign_id_fkey"
+            columns: ["source_campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       keyword_mentions: {
         Row: {
           found_at: string
@@ -1170,6 +1221,45 @@ export type Database = {
         }
         Relationships: []
       }
+      platform_scripts: {
+        Row: {
+          created_at: string | null
+          description: string | null
+          id: string
+          is_active: boolean | null
+          platform: string
+          script_content: string
+          script_name: string
+          selectors: Json | null
+          updated_at: string | null
+          version: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          platform: string
+          script_content: string
+          script_name: string
+          selectors?: Json | null
+          updated_at?: string | null
+          version?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          platform?: string
+          script_content?: string
+          script_name?: string
+          selectors?: Json | null
+          updated_at?: string | null
+          version?: string | null
+        }
+        Relationships: []
+      }
       pricing_configs: {
         Row: {
           created_at: string
@@ -1644,6 +1734,84 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      send_sessions: {
+        Row: {
+          activity_log: Json | null
+          campaign_id: string
+          completed_at: string | null
+          created_at: string | null
+          current_account_id: string | null
+          id: string
+          invalid_detected: number | null
+          last_activity_at: string | null
+          paused_at: string | null
+          platform: string
+          settings: Json | null
+          started_at: string | null
+          status: string | null
+          total_failed: number | null
+          total_sent: number | null
+          total_to_send: number | null
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          activity_log?: Json | null
+          campaign_id: string
+          completed_at?: string | null
+          created_at?: string | null
+          current_account_id?: string | null
+          id?: string
+          invalid_detected?: number | null
+          last_activity_at?: string | null
+          paused_at?: string | null
+          platform: string
+          settings?: Json | null
+          started_at?: string | null
+          status?: string | null
+          total_failed?: number | null
+          total_sent?: number | null
+          total_to_send?: number | null
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          activity_log?: Json | null
+          campaign_id?: string
+          completed_at?: string | null
+          created_at?: string | null
+          current_account_id?: string | null
+          id?: string
+          invalid_detected?: number | null
+          last_activity_at?: string | null
+          paused_at?: string | null
+          platform?: string
+          settings?: Json | null
+          started_at?: string | null
+          status?: string | null
+          total_failed?: number | null
+          total_sent?: number | null
+          total_to_send?: number | null
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "send_sessions_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "send_sessions_current_account_id_fkey"
+            columns: ["current_account_id"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       social_accounts: {
         Row: {

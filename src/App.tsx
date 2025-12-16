@@ -72,6 +72,7 @@ import SocialNetworksPage from "./pages/SocialNetworksPage";
 import ScrapingToolsPage from "./pages/ScrapingToolsPage";
 import MarketingToolsPage from "./pages/MarketingToolsPage";
 import ServicesPage from "./pages/ServicesPage";
+import BulkSenderPage from "./pages/BulkSenderPage";
 
 import AdminBrowserPricingPage from "./pages/AdminBrowserPricingPage";
 import NotFound from "./pages/NotFound";
@@ -376,6 +377,7 @@ function AppRoutes() {
       <Route path="/scraping-tools" element={<ProtectedRoute><ScrapingToolsPage /></ProtectedRoute>} />
       <Route path="/marketing-tools" element={<ProtectedRoute><MarketingToolsPage /></ProtectedRoute>} />
       <Route path="/services" element={<ProtectedRoute><ServicesPage /></ProtectedRoute>} />
+      <Route path="/bulk-sender/:campaignId" element={<ProtectedRoute><BulkSenderPage /></ProtectedRoute>} />
       
       <Route path="/admin/browser-pricing" element={<AdminRoute><AdminBrowserPricingPage /></AdminRoute>} />
       <Route path="*" element={<NotFound />} />
