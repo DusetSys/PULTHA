@@ -51,7 +51,7 @@ interface DashboardStats {
 }
 
 const platforms: SocialPlatform[] = [
-  { id: "whatsapp", name: "WhatsApp", icon: <MessageCircle className="w-6 h-6" />, color: "whatsapp", bgClass: "bg-whatsapp", route: "/social-networks" },
+  { id: "whatsapp", name: "WhatsApp", icon: <MessageCircle className="w-6 h-6" />, color: "whatsapp", bgClass: "bg-whatsapp", route: "/whatsapp" },
   { id: "telegram", name: "Telegram", icon: <Send className="w-6 h-6" />, color: "telegram", bgClass: "bg-telegram", route: "/social-networks" },
   { id: "instagram", name: "Instagram", icon: <Instagram className="w-6 h-6" />, color: "instagram-pink", bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange", route: "/social-networks" },
   { id: "facebook", name: "Facebook", icon: <Facebook className="w-6 h-6" />, color: "facebook", bgClass: "bg-facebook", route: "/social-networks" },
