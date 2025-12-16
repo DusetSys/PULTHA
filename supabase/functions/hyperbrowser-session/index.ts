@@ -7,7 +7,7 @@ const corsHeaders = {
 };
 
 interface HyperbrowserRequest {
-  action: 'create_session' | 'stop_session' | 'navigate' | 'screenshot' | 'scrape' | 'get_session';
+  action: 'create_session' | 'stop_session' | 'navigate' | 'screenshot' | 'scrape' | 'scrape_with_screenshot' | 'get_session';
   sessionId?: string;
   url?: string;
   browserSessionId?: string;
@@ -300,7 +300,44 @@ serve(async (req) => {
         );
       }
 
-      default:
+      case 'scrape_with_screenshot': {
+        if (!request.url) {
+          return new Response(
+            JSON.stringify({ error: 'URL required' }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        const scrapeWithSSConfig: any = {
+          url: request.url,
+          scrapeOptions: {
+            formats: ['markdown', 'html', 'links', 'screenshot'],
+          },
+        };
+
+        if (request.sessionId) {
+          scrapeWithSSConfig.sessionId = request.sessionId;
+        }
+
+        console.log(`Scraping with screenshot: ${request.url}`);
+
+        const scrapeWithSSResponse = await fetch(`${baseUrl}/scrape`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': HYPERBROWSER_API_KEY,
+          },
+          body: JSON.stringify(scrapeWithSSConfig),
+        });
+
+        const scrapeWithSSData = await scrapeWithSSResponse.json();
+        console.log('Scrape with screenshot response received');
+
+        return new Response(
+          JSON.stringify({ success: true, data: scrapeWithSSData }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
         return new Response(
           JSON.stringify({ error: 'Invalid action' }),
           { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

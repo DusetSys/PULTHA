@@ -35,7 +35,11 @@ import {
   FileText,
   Link2,
   Download,
-  Loader2
+  Loader2,
+  Mail,
+  Phone,
+  Image,
+  UserPlus
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -159,6 +163,8 @@ export default function BrowsersPage() {
   const [scrapeUrl, setScrapeUrl] = useState<string>("");
   const [scraping, setScraping] = useState(false);
   const [scrapeResult, setScrapeResult] = useState<any>(null);
+  const [extractedContacts, setExtractedContacts] = useState<{ emails: string[]; phones: string[] }>({ emails: [], phones: [] });
+  const [savingContacts, setSavingContacts] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -604,6 +610,19 @@ export default function BrowsersPage() {
     }
   };
 
+  // Extract emails and phones from text content
+  const extractContactsFromText = (text: string): { emails: string[]; phones: string[] } => {
+    // Email regex
+    const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+    const emails = [...new Set(text.match(emailRegex) || [])];
+
+    // Phone regex - international formats
+    const phoneRegex = /(?:\+?\d{1,3}[-.\s]?)?(?:\(?\d{2,4}\)?[-.\s]?)?\d{4,5}[-.\s]?\d{4}/g;
+    const phones = [...new Set((text.match(phoneRegex) || []).filter(p => p.replace(/\D/g, '').length >= 8))];
+
+    return { emails, phones };
+  };
+
   const scrapeWebpage = async () => {
     if (!scrapeUrl.trim()) {
       toast({ title: "Erro", description: "Digite uma URL para fazer scraping", variant: "destructive" });
@@ -612,12 +631,14 @@ export default function BrowsersPage() {
 
     setScraping(true);
     setScrapeResult(null);
+    setExtractedContacts({ emails: [], phones: [] });
     try {
       const sessionId = launchResult?.hyperbrowser?.sessionId;
       
+      // Scrape with screenshot
       const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
         body: {
-          action: "scrape",
+          action: "scrape_with_screenshot",
           url: scrapeUrl,
           sessionId: sessionId,
         },
@@ -627,9 +648,16 @@ export default function BrowsersPage() {
       if (!data.success) throw new Error(data.error || "Failed to scrape webpage");
 
       setScrapeResult(data.data);
+
+      // Extract contacts from scraped content
+      const content = data.data?.data?.markdown || data.data?.markdown || data.data?.data?.html || '';
+      const contacts = extractContactsFromText(content);
+      setExtractedContacts(contacts);
+
+      const contactsFound = contacts.emails.length + contacts.phones.length;
       toast({ 
         title: "Scraping concluído!", 
-        description: `Dados extraídos de ${scrapeUrl}` 
+        description: `${contactsFound} contatos encontrados em ${scrapeUrl}` 
       });
     } catch (error: any) {
       console.error("Error scraping:", error);
@@ -640,6 +668,69 @@ export default function BrowsersPage() {
       });
     } finally {
       setScraping(false);
+    }
+  };
+
+  const saveExtractedContacts = async () => {
+    if (!user || (extractedContacts.emails.length === 0 && extractedContacts.phones.length === 0)) {
+      toast({ title: "Nenhum contato para salvar", variant: "destructive" });
+      return;
+    }
+
+    setSavingContacts(true);
+    try {
+      const contactsToInsert: any[] = [];
+      
+      // Create contacts from emails
+      extractedContacts.emails.forEach(email => {
+        contactsToInsert.push({
+          user_id: user.id,
+          email,
+          platform: 'web',
+          source: 'scraping',
+          source_group: scrapeUrl,
+          source_group_type: 'webpage',
+          tags: ['scraped', 'auto-extracted'],
+        });
+      });
+
+      // Create contacts from phones
+      extractedContacts.phones.forEach(phone => {
+        contactsToInsert.push({
+          user_id: user.id,
+          phone,
+          platform: 'web',
+          source: 'scraping',
+          source_group: scrapeUrl,
+          source_group_type: 'webpage',
+          tags: ['scraped', 'auto-extracted'],
+        });
+      });
+
+      if (contactsToInsert.length > 0) {
+        const { error } = await supabase
+          .from('contacts')
+          .insert(contactsToInsert);
+
+        if (error) throw error;
+
+        toast({ 
+          title: "Contatos salvos!", 
+          description: `${contactsToInsert.length} contatos adicionados à sua lista` 
+        });
+        
+        // Clear extracted contacts after saving
+        setExtractedContacts({ emails: [], phones: [] });
+      }
+    } catch (error: any) {
+      console.error("Error saving contacts:", error);
+      toast({ 
+        title: "Erro ao salvar", 
+        description: error.message || "Falha ao salvar contatos", 
+        variant: "destructive" 
+      });
+    } finally {
+      setSavingContacts(false);
     }
   };
 
@@ -1470,6 +1561,102 @@ export default function BrowsersPage() {
                                 )}
                               </div>
                             </ScrollArea>
+                          </div>
+                        )}
+
+                        {/* Screenshot Preview */}
+                        {(scrapeResult.data?.screenshot || scrapeResult.screenshot) && (
+                          <div className="space-y-2">
+                            <p className="text-xs font-medium flex items-center gap-1">
+                              <Image className="h-3 w-3" />
+                              Screenshot da Página
+                            </p>
+                            <div className="border rounded overflow-hidden">
+                              <img 
+                                src={`data:image/png;base64,${scrapeResult.data?.screenshot || scrapeResult.screenshot}`}
+                                alt="Screenshot da página"
+                                className="w-full h-auto max-h-64 object-contain bg-muted"
+                              />
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="gap-1 text-xs"
+                              onClick={() => {
+                                const link = document.createElement('a');
+                                link.href = `data:image/png;base64,${scrapeResult.data?.screenshot || scrapeResult.screenshot}`;
+                                link.download = `screenshot-${Date.now()}.png`;
+                                link.click();
+                              }}
+                            >
+                              <Download className="h-3 w-3" />
+                              Baixar Screenshot
+                            </Button>
+                          </div>
+                        )}
+
+                        {/* Extracted Contacts */}
+                        {(extractedContacts.emails.length > 0 || extractedContacts.phones.length > 0) && (
+                          <div className="space-y-3 border-t pt-3">
+                            <div className="flex items-center justify-between">
+                              <p className="text-sm font-medium text-green-600 flex items-center gap-2">
+                                <UserPlus className="h-4 w-4" />
+                                Contatos Encontrados
+                              </p>
+                              <Button
+                                size="sm"
+                                onClick={saveExtractedContacts}
+                                disabled={savingContacts}
+                                className="gap-1 bg-green-600 hover:bg-green-700"
+                              >
+                                {savingContacts ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Save className="h-3 w-3" />
+                                )}
+                                Salvar Todos
+                              </Button>
+                            </div>
+
+                            {/* Emails Found */}
+                            {extractedContacts.emails.length > 0 && (
+                              <div className="space-y-2">
+                                <p className="text-xs font-medium flex items-center gap-1 text-blue-600">
+                                  <Mail className="h-3 w-3" />
+                                  {extractedContacts.emails.length} email(s) encontrado(s)
+                                </p>
+                                <ScrollArea className="h-20 border rounded p-2 bg-blue-50/50">
+                                  <div className="space-y-1">
+                                    {extractedContacts.emails.map((email, idx) => (
+                                      <div key={idx} className="flex items-center gap-2">
+                                        <Mail className="h-3 w-3 text-blue-500" />
+                                        <span className="text-xs font-mono">{email}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </ScrollArea>
+                              </div>
+                            )}
+
+                            {/* Phones Found */}
+                            {extractedContacts.phones.length > 0 && (
+                              <div className="space-y-2">
+                                <p className="text-xs font-medium flex items-center gap-1 text-emerald-600">
+                                  <Phone className="h-3 w-3" />
+                                  {extractedContacts.phones.length} telefone(s) encontrado(s)
+                                </p>
+                                <ScrollArea className="h-20 border rounded p-2 bg-emerald-50/50">
+                                  <div className="space-y-1">
+                                    {extractedContacts.phones.map((phone, idx) => (
+                                      <div key={idx} className="flex items-center gap-2">
+                                        <Phone className="h-3 w-3 text-emerald-500" />
+                                        <span className="text-xs font-mono">{phone}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </ScrollArea>
+                              </div>
+                            )}
                           </div>
                         )}
 
