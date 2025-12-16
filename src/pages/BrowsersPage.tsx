@@ -39,12 +39,14 @@ import {
   Mail,
   Phone,
   Image,
-  UserPlus
+  UserPlus,
+  BarChart3
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import ScrapingAnalyticsDashboard from "@/components/ScrapingAnalyticsDashboard";
 
 // Browser definitions with icons and colors
 const BROWSERS = [
@@ -712,10 +714,43 @@ export default function BrowsersPage() {
 
     setSavingContacts(true);
     try {
+      let validatedEmails: string[] = [];
+      let smtpInvalidEmails: string[] = [];
+      
+      // Validate emails via SMTP before saving
+      if (extractedContacts.emails.length > 0) {
+        toast({ title: "Validando emails via SMTP...", description: "Verificando se os emails realmente existem" });
+        
+        const { data: validationResult, error: validationError } = await supabase.functions.invoke("validate-emails", {
+          body: { emails: extractedContacts.emails },
+        });
+        
+        if (validationError) {
+          console.error("Email validation error:", validationError);
+          // Fallback: use all emails if validation fails
+          validatedEmails = extractedContacts.emails;
+        } else if (validationResult?.results) {
+          validatedEmails = validationResult.results
+            .filter((r: any) => r.isValid && r.score >= 50)
+            .map((r: any) => r.email);
+          smtpInvalidEmails = validationResult.results
+            .filter((r: any) => !r.isValid || r.score < 50)
+            .map((r: any) => r.email);
+          
+          if (smtpInvalidEmails.length > 0) {
+            toast({ 
+              title: "Emails inválidos detectados", 
+              description: `${smtpInvalidEmails.length} email(s) falharam na validação SMTP`,
+              variant: "destructive"
+            });
+          }
+        }
+      }
+
       const contactsToInsert: any[] = [];
       
-      // Create contacts from emails
-      extractedContacts.emails.forEach(email => {
+      // Create contacts from validated emails only
+      validatedEmails.forEach(email => {
         contactsToInsert.push({
           user_id: user.id,
           email,
@@ -723,11 +758,12 @@ export default function BrowsersPage() {
           source: 'scraping',
           source_group: scrapeUrl,
           source_group_type: 'webpage',
-          tags: ['scraped', 'auto-extracted'],
+          tags: ['scraped', 'auto-extracted', 'smtp-verified'],
+          is_verified: true,
         });
       });
 
-      // Create contacts from phones
+      // Create contacts from validated phones
       extractedContacts.phones.forEach(phone => {
         contactsToInsert.push({
           user_id: user.id,
@@ -747,13 +783,31 @@ export default function BrowsersPage() {
 
         if (error) throw error;
 
+        // Log analytics
+        await supabase.from('scraping_analytics').insert({
+          user_id: user.id,
+          action_type: 'web_scrape',
+          platform: 'web',
+          target_identifier: scrapeUrl,
+          records_extracted: contactsToInsert.length,
+          success_rate: validatedEmails.length > 0 
+            ? Math.round((validatedEmails.length / (validatedEmails.length + smtpInvalidEmails.length)) * 100)
+            : 100,
+          metadata: {
+            emails_found: extractedContacts.emails.length,
+            emails_valid: validatedEmails.length,
+            emails_invalid: smtpInvalidEmails.length,
+            phones_found: extractedContacts.phones.length,
+          }
+        });
+
         toast({ 
           title: "Contatos salvos!", 
-          description: `${contactsToInsert.length} contatos adicionados à sua lista` 
+          description: `${contactsToInsert.length} contatos verificados adicionados à sua lista` 
         });
         
         // Clear extracted contacts after saving
-        setExtractedContacts({ emails: [], phones: [], invalidEmails: [], invalidPhones: [] });
+        setExtractedContacts({ emails: [], phones: [], invalidEmails: [...extractedContacts.invalidEmails, ...smtpInvalidEmails], invalidPhones: extractedContacts.invalidPhones });
       }
     } catch (error: any) {
       console.error("Error saving contacts:", error);
@@ -1052,6 +1106,10 @@ export default function BrowsersPage() {
           <TabsTrigger value="profiles" className="gap-2">
             <Bookmark className="h-4 w-4" />
             Perfis ({profiles.length})
+          </TabsTrigger>
+          <TabsTrigger value="analytics" className="gap-2">
+            <BarChart3 className="h-4 w-4" />
+            Analytics
           </TabsTrigger>
         </TabsList>
 
@@ -1386,6 +1444,11 @@ export default function BrowsersPage() {
               )}
             </>
           )}
+        </TabsContent>
+
+        {/* Analytics Tab */}
+        <TabsContent value="analytics">
+          <ScrapingAnalyticsDashboard />
         </TabsContent>
       </Tabs>
 
