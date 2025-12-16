@@ -26,6 +26,8 @@ import {
   Palette,
   Cloud,
   CloudOff,
+  Loader2,
+  AlertTriangle,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
@@ -112,11 +114,47 @@ export default function FloatingBrowser({
   const [syncEnabled, setSyncEnabled] = useState(true);
   const [lastSyncTime, setLastSyncTime] = useState<Date | null>(null);
   const [useDirectMode, setUseDirectMode] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const [initialized, setInitialized] = useState(false);
   const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const loadTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
+
+  // Auto fallback to direct mode if Hyperbrowser doesn't load in 15 seconds
+  useEffect(() => {
+    if (!isOpen || useDirectMode) return;
+    
+    setIsLoading(true);
+    setLoadError(false);
+    
+    loadTimeoutRef.current = setTimeout(() => {
+      if (!activeTab?.liveUrl) {
+        setLoadError(true);
+        setUseDirectMode(true);
+        toast({
+          title: "Fallback ativado",
+          description: "Hyperbrowser não respondeu. Usando modo direto.",
+          variant: "destructive",
+        });
+      }
+    }, 15000);
+
+    return () => {
+      if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
+    };
+  }, [isOpen, activeTabId, activeTab?.liveUrl, useDirectMode]);
+
+  // Clear loading state when liveUrl is available
+  useEffect(() => {
+    if (activeTab?.liveUrl) {
+      setIsLoading(false);
+      setLoadError(false);
+      if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
+    }
+  }, [activeTab?.liveUrl]);
 
   // Load from Supabase on mount
   useEffect(() => {
@@ -856,7 +894,28 @@ export default function FloatingBrowser({
       </div>
 
       {/* Browser content */}
-      <div className="flex-1 bg-white" onClick={() => { setShowBookmarksPanel(false); setShowHistoryPanel(false); }}>
+      <div className="flex-1 bg-white relative" onClick={() => { setShowBookmarksPanel(false); setShowHistoryPanel(false); }}>
+        {/* Loading overlay */}
+        {isLoading && !useDirectMode && !activeTab?.liveUrl && (
+          <div className="absolute inset-0 bg-background/80 backdrop-blur-sm flex flex-col items-center justify-center z-10">
+            <Loader2 className="h-12 w-12 animate-spin text-primary mb-4" />
+            <p className="text-lg font-medium">Carregando navegador...</p>
+            <p className="text-sm text-muted-foreground mt-2">Conectando ao Hyperbrowser</p>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              className="mt-4"
+              onClick={() => {
+                setUseDirectMode(true);
+                setIsLoading(false);
+              }}
+            >
+              <AlertTriangle className="h-4 w-4 mr-2" />
+              Usar modo direto
+            </Button>
+          </div>
+        )}
+
         {useDirectMode ? (
           <iframe
             key={`direct-${activeTabId}-${browserKey}`}
@@ -865,6 +924,7 @@ export default function FloatingBrowser({
             title="Navegador Virtual (Direto)"
             sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals allow-top-navigation"
             allow="clipboard-read; clipboard-write"
+            onLoad={() => setIsLoading(false)}
           />
         ) : activeTab?.liveUrl ? (
           <iframe
@@ -874,9 +934,20 @@ export default function FloatingBrowser({
             title="Navegador Virtual"
             sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals allow-top-navigation"
             allow="clipboard-read; clipboard-write"
+            onLoad={() => setIsLoading(false)}
+            onError={() => {
+              setLoadError(true);
+              setUseDirectMode(true);
+              toast({
+                title: "Erro no Hyperbrowser",
+                description: "Alternando para modo direto",
+                variant: "destructive",
+              });
+            }}
           />
         ) : (
-          <div className="flex items-center justify-center h-full text-muted-foreground">
+          <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
+            <Loader2 className="h-8 w-8 animate-spin mb-4" />
             <p>Aguardando sessão do Hyperbrowser...</p>
           </div>
         )}
