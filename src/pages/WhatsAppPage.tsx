@@ -1,0 +1,706 @@
+import { useState, useEffect, useRef } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import DashboardLayout from "@/components/DashboardLayout";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Progress } from "@/components/ui/progress";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Slider } from "@/components/ui/slider";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Upload,
+  Download,
+  Play,
+  Pause,
+  Square,
+  CheckCircle2,
+  XCircle,
+  Phone,
+  FileText,
+  Settings,
+  Send,
+  Image,
+  Video,
+  File,
+  Music,
+  Trash2,
+  Copy,
+  RefreshCw,
+  Clock,
+} from "lucide-react";
+import { validatePhoneNumber, formatPhoneDisplay } from "@/lib/phoneValidation";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+
+interface ParsedNumber {
+  original: string;
+  formatted: string | null;
+  valid: boolean;
+  error?: string;
+  status: 'pending' | 'valid' | 'invalid';
+}
+
+interface SocialAccount {
+  id: string;
+  account_name: string;
+  is_active: boolean;
+  sends_today: number;
+  daily_limit: number;
+}
+
+export default function WhatsAppPage() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const mediaInputRef = useRef<HTMLInputElement>(null);
+
+  // Numbers state
+  const [inputText, setInputText] = useState("");
+  const [parsedNumbers, setParsedNumbers] = useState<ParsedNumber[]>([]);
+
+  // Campaign state
+  const [campaignName, setCampaignName] = useState("");
+  const [messageContent, setMessageContent] = useState("");
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaType, setMediaType] = useState<string>("");
+  const [mediaPreview, setMediaPreview] = useState<string>("");
+
+  // Settings state
+  const [delayBetweenMessages, setDelayBetweenMessages] = useState(3);
+  const [accountRotationInterval, setAccountRotationInterval] = useState(10);
+  const [randomizeDelay, setRandomizeDelay] = useState(true);
+  const [delayVariation, setDelayVariation] = useState(30); // percentage
+
+  // Accounts
+  const [accounts, setAccounts] = useState<SocialAccount[]>([]);
+  const [selectedAccounts, setSelectedAccounts] = useState<string[]>([]);
+
+  // Processing state
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [sent, setSent] = useState(0);
+  const [failed, setFailed] = useState(0);
+  const abortRef = useRef(false);
+
+  // Stats
+  const validCount = parsedNumbers.filter(n => n.valid).length;
+  const invalidCount = parsedNumbers.filter(n => !n.valid).length;
+
+  useEffect(() => {
+    if (user) {
+      fetchAccounts();
+    }
+  }, [user]);
+
+  const fetchAccounts = async () => {
+    const { data } = await supabase
+      .from("social_accounts")
+      .select("id, account_name, is_active, sends_today, daily_limit")
+      .eq("user_id", user?.id)
+      .eq("platform", "whatsapp")
+      .eq("is_active", true);
+    
+    if (data) {
+      setAccounts(data);
+      setSelectedAccounts(data.map(a => a.id));
+    }
+  };
+
+  // Parse and format numbers
+  const processNumbers = () => {
+    const lines = inputText
+      .split(/[\n\r,;]+/)
+      .map(line => line.trim())
+      .filter(line => line.length > 0);
+
+    const parsed: ParsedNumber[] = lines.map(line => {
+      const cleaned = line.replace(/[^\d+]/g, '');
+      const result = validatePhoneNumber(cleaned);
+      
+      return {
+        original: line,
+        formatted: result.valid ? result.cleaned : null,
+        valid: result.valid,
+        error: result.error,
+        status: result.valid ? 'valid' : 'invalid',
+      };
+    });
+
+    setParsedNumbers(parsed);
+    toast({
+      title: "Números processados",
+      description: `${parsed.filter(p => p.valid).length} válidos de ${parsed.length} total`,
+    });
+  };
+
+  // File import (TXT and CSV)
+  const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const text = event.target?.result as string;
+      
+      // Handle CSV - extract numbers from all columns
+      if (file.name.endsWith('.csv')) {
+        const lines = text.split(/\r?\n/);
+        const numbers: string[] = [];
+        
+        lines.forEach((line, index) => {
+          // Skip header if it contains common headers
+          if (index === 0 && (line.toLowerCase().includes("phone") || line.toLowerCase().includes("telefone") || line.toLowerCase().includes("numero"))) {
+            return;
+          }
+          const columns = line.split(/[,;\t]/);
+          columns.forEach(col => {
+            const cleaned = col.replace(/["']/g, "").trim();
+            if (cleaned && /\d{8,}/.test(cleaned)) {
+              numbers.push(cleaned);
+            }
+          });
+        });
+        
+        setInputText(prev => prev ? `${prev}\n${numbers.join("\n")}` : numbers.join("\n"));
+        toast({ title: `${numbers.length} números importados do CSV` });
+      } else {
+        // TXT file
+        setInputText(prev => prev ? `${prev}\n${text}` : text);
+        toast({ title: "Arquivo TXT importado" });
+      }
+    };
+    reader.readAsText(file);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  // Export functions
+  const exportNumbers = (type: 'all' | 'valid' | 'invalid', format: 'txt' | 'csv') => {
+    let numbers: string[];
+    
+    switch (type) {
+      case 'valid':
+        numbers = parsedNumbers.filter(n => n.valid && n.formatted).map(n => n.formatted!);
+        break;
+      case 'invalid':
+        numbers = parsedNumbers.filter(n => !n.valid).map(n => n.original);
+        break;
+      default:
+        numbers = parsedNumbers.filter(n => n.formatted).map(n => n.formatted!);
+    }
+
+    if (numbers.length === 0) {
+      toast({ title: "Nenhum número para exportar", variant: "destructive" });
+      return;
+    }
+
+    let content: string;
+    let mimeType: string;
+    let extension: string;
+
+    if (format === 'csv') {
+      content = "phone\n" + numbers.join("\n");
+      mimeType = "text/csv;charset=utf-8";
+      extension = "csv";
+    } else {
+      content = numbers.join("\n");
+      mimeType = "text/plain;charset=utf-8";
+      extension = "txt";
+    }
+
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `numeros_${type}_${new Date().toISOString().split('T')[0]}.${extension}`;
+    a.click();
+    URL.revokeObjectURL(url);
+    
+    toast({ title: `${numbers.length} números exportados` });
+  };
+
+  const copyToClipboard = (type: 'valid' | 'invalid') => {
+    const numbers = type === 'valid' 
+      ? parsedNumbers.filter(n => n.valid && n.formatted).map(n => n.formatted!)
+      : parsedNumbers.filter(n => !n.valid).map(n => n.original);
+    
+    navigator.clipboard.writeText(numbers.join("\n"));
+    toast({ title: `${numbers.length} números copiados` });
+  };
+
+  // Media handling
+  const handleMediaSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setMediaFile(file);
+    
+    // Determine media type
+    if (file.type.startsWith("image/")) {
+      setMediaType("image");
+    } else if (file.type.startsWith("video/")) {
+      setMediaType("video");
+    } else if (file.type.startsWith("audio/")) {
+      setMediaType("audio");
+    } else {
+      setMediaType("document");
+    }
+
+    // Create preview for images
+    if (file.type.startsWith("image/")) {
+      const reader = new FileReader();
+      reader.onload = (e) => setMediaPreview(e.target?.result as string);
+      reader.readAsDataURL(file);
+    } else {
+      setMediaPreview("");
+    }
+  };
+
+  const removeMedia = () => {
+    setMediaFile(null);
+    setMediaType("");
+    setMediaPreview("");
+    if (mediaInputRef.current) mediaInputRef.current.value = "";
+  };
+
+  // Generate PDF report
+  const generateReport = () => {
+    const doc = new jsPDF();
+    const now = format(new Date(), "dd/MM/yyyy HH:mm", { locale: ptBR });
+
+    doc.setFontSize(18);
+    doc.setTextColor(37, 211, 102);
+    doc.text("Relatório de Envio - WhatsApp", 14, 20);
+
+    doc.setFontSize(10);
+    doc.setTextColor(100);
+    doc.text(`Gerado em: ${now}`, 14, 28);
+    if (campaignName) doc.text(`Campanha: ${campaignName}`, 14, 34);
+
+    const stats = [
+      ["Total de números", parsedNumbers.length.toString()],
+      ["Números válidos", validCount.toString()],
+      ["Números inválidos", invalidCount.toString()],
+      ["Enviados com sucesso", sent.toString()],
+      ["Falhas no envio", failed.toString()],
+    ];
+
+    autoTable(doc, {
+      startY: 42,
+      head: [["Métrica", "Valor"]],
+      body: stats,
+      theme: "grid",
+      headStyles: { fillColor: [37, 211, 102] },
+    });
+
+    // Valid numbers list
+    const validNumbers = parsedNumbers.filter(n => n.valid && n.formatted);
+    if (validNumbers.length > 0) {
+      const tableY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 80;
+      
+      doc.setFontSize(14);
+      doc.text("Números Válidos", 14, tableY + 15);
+
+      autoTable(doc, {
+        startY: tableY + 20,
+        head: [["#", "Original", "Formatado"]],
+        body: validNumbers.slice(0, 50).map((n, i) => [
+          (i + 1).toString(),
+          n.original,
+          formatPhoneDisplay(n.formatted!),
+        ]),
+        theme: "striped",
+        headStyles: { fillColor: [34, 197, 94] },
+      });
+    }
+
+    doc.save(`relatorio_whatsapp_${format(new Date(), "yyyy-MM-dd_HHmm")}.pdf`);
+    toast({ title: "Relatório PDF gerado!" });
+  };
+
+  // Clear all
+  const clearAll = () => {
+    setInputText("");
+    setParsedNumbers([]);
+    setCampaignName("");
+    setMessageContent("");
+    removeMedia();
+    setSent(0);
+    setFailed(0);
+    setProgress(0);
+  };
+
+  const getMediaIcon = () => {
+    switch (mediaType) {
+      case "image": return <Image className="w-4 h-4" />;
+      case "video": return <Video className="w-4 h-4" />;
+      case "audio": return <Music className="w-4 h-4" />;
+      default: return <File className="w-4 h-4" />;
+    }
+  };
+
+  return (
+    <DashboardLayout title="WhatsApp" description="Gerenciamento completo de envios">
+      <div className="space-y-6">
+        {/* Stats Cards */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <Card className="glass">
+            <CardContent className="p-4 text-center">
+              <Phone className="w-5 h-5 mx-auto mb-1 text-primary" />
+              <p className="text-2xl font-bold">{parsedNumbers.length}</p>
+              <p className="text-xs text-muted-foreground">Total</p>
+            </CardContent>
+          </Card>
+          <Card className="glass">
+            <CardContent className="p-4 text-center">
+              <CheckCircle2 className="w-5 h-5 mx-auto mb-1 text-green-500" />
+              <p className="text-2xl font-bold text-green-500">{validCount}</p>
+              <p className="text-xs text-muted-foreground">Válidos</p>
+            </CardContent>
+          </Card>
+          <Card className="glass">
+            <CardContent className="p-4 text-center">
+              <XCircle className="w-5 h-5 mx-auto mb-1 text-red-500" />
+              <p className="text-2xl font-bold text-red-500">{invalidCount}</p>
+              <p className="text-xs text-muted-foreground">Inválidos</p>
+            </CardContent>
+          </Card>
+          <Card className="glass">
+            <CardContent className="p-4 text-center">
+              <Send className="w-5 h-5 mx-auto mb-1 text-whatsapp" />
+              <p className="text-2xl font-bold text-whatsapp">{sent}</p>
+              <p className="text-xs text-muted-foreground">Enviados</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Progress bar when sending */}
+        {isProcessing && (
+          <Card className="glass border-whatsapp/30">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium">Progresso do envio</span>
+                <span className="text-sm text-muted-foreground">{sent}/{validCount}</span>
+              </div>
+              <Progress value={progress} className="h-2" />
+              <div className="flex gap-2 mt-3">
+                {isPaused ? (
+                  <Button size="sm" onClick={() => setIsPaused(false)}>
+                    <Play className="w-4 h-4 mr-1" /> Continuar
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => setIsPaused(true)}>
+                    <Pause className="w-4 h-4 mr-1" /> Pausar
+                  </Button>
+                )}
+                <Button size="sm" variant="destructive" onClick={() => abortRef.current = true}>
+                  <Square className="w-4 h-4 mr-1" /> Parar
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        <Tabs defaultValue="numbers" className="space-y-4">
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="numbers" className="gap-2">
+              <Phone className="w-4 h-4" /> Números
+            </TabsTrigger>
+            <TabsTrigger value="campaign" className="gap-2">
+              <Send className="w-4 h-4" /> Campanha
+            </TabsTrigger>
+            <TabsTrigger value="settings" className="gap-2">
+              <Settings className="w-4 h-4" /> Configurações
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Numbers Tab */}
+          <TabsContent value="numbers" className="space-y-4">
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Upload className="w-5 h-5" />
+                  Importar Números
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
+                    <Upload className="w-4 h-4 mr-2" />
+                    Importar TXT/CSV
+                  </Button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".txt,.csv"
+                    className="hidden"
+                    onChange={handleFileImport}
+                  />
+                  <Button variant="outline" size="sm" onClick={processNumbers} disabled={!inputText.trim()}>
+                    <RefreshCw className="w-4 h-4 mr-2" />
+                    Processar
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={clearAll}>
+                    <Trash2 className="w-4 h-4 mr-2" />
+                    Limpar
+                  </Button>
+                </div>
+
+                <Textarea
+                  placeholder="Cole os números aqui (um por linha) ou importe um arquivo..."
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  className="min-h-[200px] font-mono text-sm"
+                />
+
+                {parsedNumbers.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap gap-2">
+                      <span className="text-sm font-medium">Exportar:</span>
+                      <Button variant="outline" size="sm" onClick={() => exportNumbers('valid', 'txt')}>
+                        <Download className="w-4 h-4 mr-1" /> Válidos TXT
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => exportNumbers('valid', 'csv')}>
+                        <Download className="w-4 h-4 mr-1" /> Válidos CSV
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => exportNumbers('invalid', 'txt')}>
+                        <Download className="w-4 h-4 mr-1" /> Inválidos TXT
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => copyToClipboard('valid')}>
+                        <Copy className="w-4 h-4 mr-1" /> Copiar Válidos
+                      </Button>
+                    </div>
+
+                    {/* Numbers preview */}
+                    <div className="max-h-[300px] overflow-y-auto border rounded-lg divide-y">
+                      {parsedNumbers.slice(0, 100).map((num, i) => (
+                        <div key={i} className="flex items-center justify-between px-3 py-2 text-sm">
+                          <span className="font-mono">{num.original}</span>
+                          <div className="flex items-center gap-2">
+                            {num.valid ? (
+                              <>
+                                <span className="text-muted-foreground">{formatPhoneDisplay(num.formatted!)}</span>
+                                <Badge variant="outline" className="text-green-500 border-green-500/30">
+                                  <CheckCircle2 className="w-3 h-3 mr-1" /> OK
+                                </Badge>
+                              </>
+                            ) : (
+                              <Badge variant="outline" className="text-red-500 border-red-500/30">
+                                <XCircle className="w-3 h-3 mr-1" /> {num.error || "Inválido"}
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                      {parsedNumbers.length > 100 && (
+                        <div className="px-3 py-2 text-sm text-muted-foreground text-center">
+                          ... e mais {parsedNumbers.length - 100} números
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Campaign Tab */}
+          <TabsContent value="campaign" className="space-y-4">
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg">Nova Campanha</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <Label className="text-sm">Título</Label>
+                  <Input
+                    placeholder="Nome da campanha"
+                    value={campaignName}
+                    onChange={(e) => setCampaignName(e.target.value)}
+                    className="mt-1"
+                  />
+                </div>
+
+                <div>
+                  <Label className="text-sm">Mensagem</Label>
+                  <Textarea
+                    placeholder="Digite sua mensagem... Use {nome} para personalizar"
+                    value={messageContent}
+                    onChange={(e) => setMessageContent(e.target.value)}
+                    className="mt-1 min-h-[120px]"
+                  />
+                </div>
+
+                <div>
+                  <Label className="text-sm">Mídia (opcional)</Label>
+                  <div className="mt-1 flex items-center gap-3">
+                    <Button variant="outline" size="sm" onClick={() => mediaInputRef.current?.click()}>
+                      <Upload className="w-4 h-4 mr-2" />
+                      Anexar Arquivo
+                    </Button>
+                    <input
+                      ref={mediaInputRef}
+                      type="file"
+                      accept="image/*,video/*,audio/*,.pdf,.doc,.docx"
+                      className="hidden"
+                      onChange={handleMediaSelect}
+                    />
+                    
+                    {mediaFile && (
+                      <div className="flex items-center gap-2 px-3 py-1.5 bg-muted rounded-lg">
+                        {getMediaIcon()}
+                        <span className="text-sm truncate max-w-[150px]">{mediaFile.name}</span>
+                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={removeMedia}>
+                          <XCircle className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  
+                  {mediaPreview && (
+                    <img src={mediaPreview} alt="Preview" className="mt-2 max-h-32 rounded-lg" />
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2 pt-4 border-t">
+                  <Button 
+                    className="bg-whatsapp hover:bg-whatsapp/90"
+                    disabled={!messageContent.trim() || validCount === 0 || isProcessing}
+                  >
+                    <Play className="w-4 h-4 mr-2" />
+                    Iniciar Envio ({validCount})
+                  </Button>
+                  <Button variant="outline" onClick={generateReport}>
+                    <FileText className="w-4 h-4 mr-2" />
+                    Exportar Relatório
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Settings Tab */}
+          <TabsContent value="settings" className="space-y-4">
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Clock className="w-5 h-5" />
+                  Configurações de Tempo
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div>
+                  <Label className="text-sm">Intervalo entre mensagens: {delayBetweenMessages}s</Label>
+                  <Slider
+                    value={[delayBetweenMessages]}
+                    onValueChange={([v]) => setDelayBetweenMessages(v)}
+                    min={1}
+                    max={30}
+                    step={1}
+                    className="mt-2"
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Tempo de espera entre cada mensagem enviada
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label className="text-sm">Randomizar delay</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Varia o tempo para parecer mais natural
+                    </p>
+                  </div>
+                  <Switch checked={randomizeDelay} onCheckedChange={setRandomizeDelay} />
+                </div>
+
+                {randomizeDelay && (
+                  <div>
+                    <Label className="text-sm">Variação: ±{delayVariation}%</Label>
+                    <Slider
+                      value={[delayVariation]}
+                      onValueChange={([v]) => setDelayVariation(v)}
+                      min={10}
+                      max={50}
+                      step={5}
+                      className="mt-2"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <Label className="text-sm">Rotação de contas a cada: {accountRotationInterval} mensagens</Label>
+                  <Slider
+                    value={[accountRotationInterval]}
+                    onValueChange={([v]) => setAccountRotationInterval(v)}
+                    min={5}
+                    max={50}
+                    step={5}
+                    className="mt-2"
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Alterna entre as contas ativas para distribuir o volume
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg">Contas WhatsApp</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {accounts.length > 0 ? (
+                  <div className="space-y-2">
+                    {accounts.map((account) => (
+                      <div
+                        key={account.id}
+                        className="flex items-center justify-between p-3 bg-muted/50 rounded-lg"
+                      >
+                        <div className="flex items-center gap-3">
+                          <Switch
+                            checked={selectedAccounts.includes(account.id)}
+                            onCheckedChange={(checked) => {
+                              if (checked) {
+                                setSelectedAccounts([...selectedAccounts, account.id]);
+                              } else {
+                                setSelectedAccounts(selectedAccounts.filter(id => id !== account.id));
+                              }
+                            }}
+                          />
+                          <span className="font-medium">{account.account_name}</span>
+                        </div>
+                        <Badge variant="outline">
+                          {account.sends_today}/{account.daily_limit} hoje
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground text-center py-4">
+                    Nenhuma conta WhatsApp configurada
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </DashboardLayout>
+  );
+}

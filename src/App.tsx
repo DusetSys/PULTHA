@@ -23,6 +23,7 @@ import SocialAccountsPage from "./pages/SocialAccountsPage";
 import UnifiedAccountsPage from "./pages/UnifiedAccountsPage";
 import WhatsAppSettingsPage from "./pages/WhatsAppSettingsPage";
 import NumberValidationPage from "./pages/NumberValidationPage";
+import WhatsAppPage from "./pages/WhatsAppPage";
 import FacebookAccountsPage from "./pages/FacebookAccountsPage";
 import InstagramAccountsPage from "./pages/InstagramAccountsPage";
 import TelegramAccountsPage from "./pages/TelegramAccountsPage";
@@ -88,6 +89,7 @@ function AppRoutes() {
       <Route path="/accounts/whatsapp" element={<SocialAccountsPage />} />
       <Route path="/accounts/settings" element={<WhatsAppSettingsPage />} />
       <Route path="/validation" element={<NumberValidationPage />} />
+      <Route path="/whatsapp" element={<WhatsAppPage />} />
       <Route path="/optin/:slug" element={<OptInFormPage />} />
       <Route path="/platform/facebook" element={<FacebookAccountsPage />} />
       <Route path="/platform/instagram" element={<InstagramAccountsPage />} />
