@@ -61,6 +61,8 @@ import {
   ListFilter,
   Globe,
   Zap,
+  Copy,
+  Phone,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -596,6 +598,30 @@ export default function ContactsManager() {
     toast({ title: "Exportado!", description: `${filteredContacts.length} contatos exportados em TXT` });
   };
 
+  // Export only phone numbers - simple format (one per line)
+  const exportPhonesOnly = () => {
+    const phones = filteredContacts
+      .filter(c => c.phone)
+      .map(c => c.phone);
+    const txt = phones.join("\n");
+    const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `telefones_${new Date().toISOString().split("T")[0]}.txt`;
+    a.click();
+    toast({ title: "Exportado!", description: `${phones.length} telefones exportados (um por linha)` });
+  };
+
+  const copyPhonesToClipboard = () => {
+    const phones = filteredContacts
+      .filter(c => c.phone)
+      .map(c => c.phone)
+      .join("\n");
+    navigator.clipboard.writeText(phones);
+    toast({ title: "Copiado!", description: `${filteredContacts.filter(c => c.phone).length} telefones copiados` });
+  };
+
   const exportToVCard = () => {
     const vcards = filteredContacts.map((c) => {
       const vcard = [
@@ -859,6 +885,15 @@ export default function ContactsManager() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={exportPhonesOnly} className="gap-2">
+                  <Phone className="w-4 h-4 text-whatsapp" />
+                  Só Telefones (.txt) - Um por linha
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={copyPhonesToClipboard} className="gap-2">
+                  <Copy className="w-4 h-4 text-primary" />
+                  Copiar Telefones
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={exportToCSV} className="gap-2">
                   <FileSpreadsheet className="w-4 h-4" />
                   CSV (.csv)
@@ -873,7 +908,7 @@ export default function ContactsManager() {
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={exportToTXT} className="gap-2">
                   <FileText className="w-4 h-4" />
-                  Texto (.txt)
+                  Texto Completo (.txt)
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={exportToPDF} className="gap-2">
                   <FileType className="w-4 h-4 text-red-500" />
