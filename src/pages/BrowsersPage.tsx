@@ -14,13 +14,14 @@ import {
   Play,
   Monitor,
   Shield,
-  MapPin,
   RefreshCw,
-  Wifi,
   WifiOff,
   Loader2,
   X,
-  Chrome
+  Chrome,
+  Coins,
+  Clock,
+  AlertCircle
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import ScrapingAnalyticsDashboard from "@/components/ScrapingAnalyticsDashboard";
@@ -38,6 +39,14 @@ interface Proxy {
   is_active: boolean;
   is_healthy: boolean | null;
   latency_ms: number | null;
+}
+
+interface BrowserSession {
+  id: string;
+  user_id: string;
+  browser_type: string;
+  last_billed_at: string | null;
+  next_billing_at: string | null;
 }
 
 // Browser options
@@ -95,6 +104,13 @@ export default function BrowsersPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("browser");
   
+  // Billing state
+  const [userCredits, setUserCredits] = useState<number>(0);
+  const [pricePerDay, setPricePerDay] = useState<number>(1.00);
+  const [activeSession, setActiveSession] = useState<BrowserSession | null>(null);
+  const [processing, setProcessing] = useState(false);
+  const [timeRemaining, setTimeRemaining] = useState<string>("");
+  
   // Selection modal
   const [showSelectionModal, setShowSelectionModal] = useState(false);
   const [selectedBrowserType, setSelectedBrowserType] = useState<string>("chrome");
@@ -112,10 +128,93 @@ export default function BrowsersPage() {
   useEffect(() => {
     if (user) {
       fetchProxies();
+      fetchUserCredits();
+      fetchPricing();
+      checkActiveSession();
       loadBrowserBookmarks();
       loadBrowserHistory();
     }
   }, [user]);
+
+  // Update time remaining
+  useEffect(() => {
+    if (!activeSession?.next_billing_at) {
+      setTimeRemaining("");
+      return;
+    }
+
+    const updateTimer = () => {
+      const now = new Date();
+      const expiry = new Date(activeSession.next_billing_at!);
+      const diff = expiry.getTime() - now.getTime();
+
+      if (diff <= 0) {
+        setTimeRemaining("Expirado");
+        setActiveSession(null);
+        return;
+      }
+
+      const hours = Math.floor(diff / (1000 * 60 * 60));
+      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      setTimeRemaining(`${hours}h ${minutes}m restantes`);
+    };
+
+    updateTimer();
+    const interval = setInterval(updateTimer, 60000); // Update every minute
+    return () => clearInterval(interval);
+  }, [activeSession]);
+
+  const fetchUserCredits = async () => {
+    try {
+      const { data, error } = await supabase
+        .from("user_credits")
+        .select("balance")
+        .eq("user_id", user?.id)
+        .single();
+
+      if (error && error.code !== "PGRST116") throw error;
+      setUserCredits(data?.balance || 0);
+    } catch (error) {
+      console.error("Error fetching credits:", error);
+    }
+  };
+
+  const fetchPricing = async () => {
+    try {
+      const { data, error } = await supabase
+        .from("pricing_configs")
+        .select("price_per_environment")
+        .eq("platform", "browser_environment")
+        .eq("is_active", true)
+        .single();
+
+      if (error && error.code !== "PGRST116") throw error;
+      if (data?.price_per_environment) {
+        setPricePerDay(data.price_per_environment);
+      }
+    } catch (error) {
+      console.error("Error fetching pricing:", error);
+    }
+  };
+
+  const checkActiveSession = async () => {
+    try {
+      const now = new Date().toISOString();
+      const { data, error } = await supabase
+        .from("browser_sessions")
+        .select("*")
+        .eq("user_id", user?.id)
+        .gt("next_billing_at", now)
+        .order("next_billing_at", { ascending: false })
+        .limit(1)
+        .single();
+
+      if (error && error.code !== "PGRST116") throw error;
+      setActiveSession(data || null);
+    } catch (error) {
+      console.error("Error checking active session:", error);
+    }
+  };
 
   const loadBrowserBookmarks = () => {
     const saved = localStorage.getItem(`browser_bookmarks_${user?.id}`);
@@ -176,7 +275,92 @@ export default function BrowsersPage() {
     setShowSelectionModal(true);
   };
 
-  const confirmAndOpenBrowser = () => {
+  const chargeAndCreateSession = async (): Promise<boolean> => {
+    if (!user) return false;
+
+    // Check if user has active session
+    if (activeSession) {
+      return true; // Already paid, can use
+    }
+
+    // Check credits
+    if (userCredits < pricePerDay) {
+      toast({
+        title: "Créditos insuficientes",
+        description: `Você precisa de R$ ${pricePerDay.toFixed(2)} para usar o navegador por 24h. Seu saldo: R$ ${userCredits.toFixed(2)}`,
+        variant: "destructive",
+      });
+      return false;
+    }
+
+    setProcessing(true);
+    try {
+      // Deduct credits
+      const newBalance = userCredits - pricePerDay;
+      const { error: creditError } = await supabase
+        .from("user_credits")
+        .update({ balance: newBalance, updated_at: new Date().toISOString() })
+        .eq("user_id", user.id);
+
+      if (creditError) throw creditError;
+
+      // Create transaction record
+      await supabase.from("credit_transactions").insert({
+        user_id: user.id,
+        amount: -pricePerDay,
+        balance_after: newBalance,
+        type: "debit",
+        description: "Navegador Virtual - 24h de acesso",
+        reference_type: "browser_session",
+      });
+
+      // Create session
+      const now = new Date();
+      const nextBilling = new Date(now.getTime() + 24 * 60 * 60 * 1000); // 24 hours from now
+
+      const { data: session, error: sessionError } = await supabase
+        .from("browser_sessions")
+        .insert({
+          user_id: user.id,
+          browser_type: selectedBrowserType,
+          browser_name: BROWSER_OPTIONS.find(b => b.id === selectedBrowserType)?.name || "Browser",
+          last_billed_at: now.toISOString(),
+          next_billing_at: nextBilling.toISOString(),
+          is_installed: true,
+          installed_at: now.toISOString(),
+        })
+        .select()
+        .single();
+
+      if (sessionError) throw sessionError;
+
+      setUserCredits(newBalance);
+      setActiveSession(session);
+
+      toast({
+        title: "Acesso liberado!",
+        description: `R$ ${pricePerDay.toFixed(2)} cobrado. Você tem 24h de acesso.`,
+      });
+
+      return true;
+    } catch (error) {
+      console.error("Error charging:", error);
+      toast({
+        title: "Erro na cobrança",
+        description: "Falha ao processar pagamento. Tente novamente.",
+        variant: "destructive",
+      });
+      return false;
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const confirmAndOpenBrowser = async () => {
+    // Check/charge first
+    const canProceed = await chargeAndCreateSession();
+    if (!canProceed) return;
+
     const proxy = selectedProxyId !== "none" ? proxies.find(p => p.id === selectedProxyId) : null;
     
     setActiveBrowserType(selectedBrowserType);
@@ -250,7 +434,11 @@ export default function BrowsersPage() {
           <Button 
             variant="outline" 
             size="sm" 
-            onClick={fetchProxies}
+            onClick={() => {
+              fetchProxies();
+              fetchUserCredits();
+              checkActiveSession();
+            }}
           >
             <RefreshCw className="h-4 w-4 mr-2" />
             Atualizar
@@ -261,6 +449,35 @@ export default function BrowsersPage() {
           </Button>
         </div>
       </div>
+
+      {/* Billing Status Card */}
+      <Card className={activeSession ? "border-green-500/50 bg-green-500/5" : "border-yellow-500/50 bg-yellow-500/5"}>
+        <CardContent className="p-4">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
+                <Coins className="h-5 w-5 text-primary" />
+                <span className="font-medium">Saldo: R$ {userCredits.toFixed(2)}</span>
+              </div>
+              <div className="text-sm text-muted-foreground">
+                Preço: R$ {pricePerDay.toFixed(2)}/dia
+              </div>
+            </div>
+            
+            {activeSession ? (
+              <Badge variant="default" className="bg-green-600">
+                <Clock className="h-3 w-3 mr-1" />
+                {timeRemaining}
+              </Badge>
+            ) : (
+              <Badge variant="secondary">
+                <AlertCircle className="h-3 w-3 mr-1" />
+                Sem acesso ativo
+              </Badge>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
@@ -383,6 +600,28 @@ export default function BrowsersPage() {
             </DialogDescription>
           </DialogHeader>
 
+          {/* Pricing Info */}
+          <div className={`p-3 rounded-lg ${activeSession ? 'bg-green-500/10 border border-green-500/30' : 'bg-yellow-500/10 border border-yellow-500/30'}`}>
+            {activeSession ? (
+              <div className="flex items-center gap-2 text-sm">
+                <Clock className="h-4 w-4 text-green-600" />
+                <span className="text-green-700 dark:text-green-400">
+                  Acesso ativo - {timeRemaining}
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm">
+                  <Coins className="h-4 w-4 text-yellow-600" />
+                  <span>Será cobrado R$ {pricePerDay.toFixed(2)} por 24h de acesso</span>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  Saldo: R$ {userCredits.toFixed(2)}
+                </span>
+              </div>
+            )}
+          </div>
+
           <div className="space-y-6 py-4">
             {/* Browser Selection */}
             <div className="space-y-3">
@@ -486,9 +725,21 @@ export default function BrowsersPage() {
             <Button variant="outline" onClick={() => setShowSelectionModal(false)}>
               Cancelar
             </Button>
-            <Button onClick={confirmAndOpenBrowser}>
-              <Play className="h-4 w-4 mr-2" />
-              Abrir Navegador
+            <Button 
+              onClick={confirmAndOpenBrowser}
+              disabled={processing || (!activeSession && userCredits < pricePerDay)}
+            >
+              {processing ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Processando...
+                </>
+              ) : (
+                <>
+                  <Play className="h-4 w-4 mr-2" />
+                  {activeSession ? "Abrir Navegador" : `Pagar e Abrir (R$ ${pricePerDay.toFixed(2)})`}
+                </>
+              )}
             </Button>
           </div>
         </DialogContent>
