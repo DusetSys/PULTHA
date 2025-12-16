@@ -1050,7 +1050,7 @@ export default function FloatingBrowser({
                   />
                 </div>
                 
-                <div className="pt-2 border-t">
+                <div className="pt-2 border-t space-y-2">
                   <Button 
                     size="sm" 
                     variant="outline" 
@@ -1063,6 +1063,25 @@ export default function FloatingBrowser({
                   >
                     <RotateCcw className="h-3 w-3 mr-2" />
                     Restaurar padrões
+                  </Button>
+                  
+                  <Button 
+                    size="sm" 
+                    variant="outline" 
+                    className="w-full text-xs"
+                    onClick={() => {
+                      localStorage.removeItem('browser-speed-tested');
+                      setIsFirstOpen(true);
+                      setAutoTestCompleted(false);
+                      setSpeedTestResult(null);
+                      toast({ 
+                        title: "Teste automático resetado", 
+                        description: "O teste de velocidade será executado na próxima abertura" 
+                      });
+                    }}
+                  >
+                    <Globe className="h-3 w-3 mr-2" />
+                    Resetar teste automático
                   </Button>
                 </div>
               </div>
