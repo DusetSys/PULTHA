@@ -456,25 +456,27 @@ export default function BrowsersPage() {
   };
 
   const createBrowserSession = async () => {
-    if (!selectedBrowser || !selectedCountry) {
-      toast({ title: "Erro", description: "Selecione um navegador e um país", variant: "destructive" });
+    if (!selectedBrowser) {
+      toast({ title: "Erro", description: "Selecione um navegador", variant: "destructive" });
       return;
     }
 
     setCreating(true);
     try {
       const browser = BROWSERS.find(b => b.id === selectedBrowser);
-      const country = COUNTRIES.find(c => c.code === selectedCountry);
+      const country = selectedCountry && selectedCountry !== "NONE" 
+        ? COUNTRIES.find(c => c.code === selectedCountry) 
+        : null;
       
-      if (!browser || !country) return;
+      if (!browser) return;
 
       // Call edge function to create session with proxy
       const { data, error } = await supabase.functions.invoke("browser-session", {
         body: {
           action: "create",
           browserType: selectedBrowser,
-          countryCode: selectedCountry,
-          language: country.language,
+          countryCode: country ? selectedCountry : null,
+          language: country?.language || "pt-BR",
         },
       });
 
@@ -488,11 +490,13 @@ export default function BrowsersPage() {
       
       const proxyInfo = data.proxy 
         ? `com proxy ${data.proxy.host}:${data.proxy.port}` 
-        : "sem proxy configurado";
+        : "sem proxy";
+      
+      const locationInfo = country ? country.name : "conexão direta";
       
       toast({ 
         title: "Navegador criado!", 
-        description: `${browser.name} configurado para ${country.name} ${proxyInfo}` 
+        description: `${browser.name} configurado para ${locationInfo} (${proxyInfo})` 
       });
     } catch (error) {
       console.error("Error creating session:", error);
@@ -1191,9 +1195,19 @@ export default function BrowsersPage() {
                 </Label>
                 <Select value={selectedCountry} onValueChange={setSelectedCountry}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Selecione um país" />
+                    <SelectValue placeholder="Selecione um país ou sem proxy" />
                   </SelectTrigger>
                   <SelectContent className="max-h-[300px]">
+                    <SelectItem value="NONE">
+                      <span className="flex items-center gap-2">
+                        <span>🚫</span>
+                        <span className="font-medium">Sem Proxy</span>
+                        <span className="text-xs text-muted-foreground">
+                          (conexão direta)
+                        </span>
+                      </span>
+                    </SelectItem>
+                    <Separator className="my-1" />
                     {COUNTRIES.map((country) => (
                       <SelectItem key={country.code} value={country.code}>
                         <span className="flex items-center gap-2">
@@ -1210,7 +1224,7 @@ export default function BrowsersPage() {
               </div>
 
               {/* Preview */}
-              {selectedBrowser && selectedCountry && (
+              {selectedBrowser && (
                 <Card className="bg-muted/50">
                   <CardContent className="p-4 space-y-2">
                     <div className="flex items-center gap-3">
@@ -1222,15 +1236,23 @@ export default function BrowsersPage() {
                           {BROWSERS.find(b => b.id === selectedBrowser)?.name}
                         </p>
                         <p className="text-sm text-muted-foreground flex items-center gap-1">
-                          {COUNTRIES.find(c => c.code === selectedCountry)?.flag}
-                          {COUNTRIES.find(c => c.code === selectedCountry)?.name}
+                          {selectedCountry === "NONE" || !selectedCountry ? (
+                            <>🚫 Sem Proxy (conexão direta)</>
+                          ) : (
+                            <>
+                              {COUNTRIES.find(c => c.code === selectedCountry)?.flag}
+                              {COUNTRIES.find(c => c.code === selectedCountry)?.name}
+                            </>
+                          )}
                         </p>
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div className="flex items-center gap-1">
                         <Languages className="h-3 w-3" />
-                        {COUNTRIES.find(c => c.code === selectedCountry)?.language}
+                        {selectedCountry && selectedCountry !== "NONE" 
+                          ? COUNTRIES.find(c => c.code === selectedCountry)?.language 
+                          : "pt-BR"}
                       </div>
                       <div className="flex items-center gap-1">
                         <Shield className="h-3 w-3" />
@@ -1243,7 +1265,7 @@ export default function BrowsersPage() {
 
               <Button 
                 onClick={createBrowserSession} 
-                disabled={creating || !selectedBrowser || !selectedCountry}
+                disabled={creating || !selectedBrowser}
                 className="w-full gap-2"
               >
                 {creating ? (
