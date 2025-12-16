@@ -673,7 +673,16 @@ export default function UnifiedAccountsPage() {
 
                           {/* Actions */}
                           <div className="flex gap-2 pt-2">
-                            {account.metadata?.browser_status === "running" ? (
+                            {account.platform === "whatsapp" ? (
+                              <Button 
+                                variant="outline" 
+                                size="sm" 
+                                className="flex-1 font-bold bg-whatsapp/10 border-whatsapp/30 hover:bg-whatsapp/20 text-whatsapp"
+                                onClick={() => window.open("https://web.whatsapp.com", "_blank")}
+                              >
+                                <Globe className="w-4 h-4 mr-1" /> Abrir WhatsApp Web
+                              </Button>
+                            ) : account.metadata?.browser_status === "running" ? (
                               <Button 
                                 variant="outline" 
                                 size="sm" 
