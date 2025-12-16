@@ -275,6 +275,10 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                     <Wallet className="w-4 h-4" />
                     Preços
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate("/admin/browser-pricing")} className="gap-2">
+                    <Monitor className="w-4 h-4" />
+                    Preços Navegadores
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => navigate("/admin/payments")} className="gap-2">
                     <CreditCard className="w-4 h-4" />
                     Métodos de Pagamento
