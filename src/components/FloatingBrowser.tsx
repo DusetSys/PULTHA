@@ -157,8 +157,14 @@ export default function FloatingBrowser({
     localStorage.setItem('browser-retry-interval', retryInterval.toString());
   }, [retryInterval]);
 
+  // Check if this is first time opening browser
+  const [isFirstOpen, setIsFirstOpen] = useState(() => {
+    return !localStorage.getItem('browser-speed-tested');
+  });
+  const [autoTestCompleted, setAutoTestCompleted] = useState(false);
+
   // Speed test function
-  const runSpeedTest = async () => {
+  const runSpeedTest = async (isAutomatic = false) => {
     setSpeedTestRunning(true);
     setSpeedTestResult(null);
     
@@ -175,6 +181,13 @@ export default function FloatingBrowser({
           summary: data.summary,
         });
         
+        // Mark as tested for first-time auto test
+        if (isAutomatic) {
+          localStorage.setItem('browser-speed-tested', 'true');
+          setIsFirstOpen(false);
+          setAutoTestCompleted(true);
+        }
+        
         toast({
           title: `Teste concluído: ${data.summary.status}`,
           description: data.summary.recommendation,
@@ -185,6 +198,10 @@ export default function FloatingBrowser({
       }
     } catch (err: any) {
       console.error('Speed test error:', err);
+      if (isAutomatic) {
+        // Don't block on auto test failure
+        setAutoTestCompleted(true);
+      }
       toast({
         title: "Erro no teste de velocidade",
         description: err.message,
@@ -194,6 +211,17 @@ export default function FloatingBrowser({
       setSpeedTestRunning(false);
     }
   };
+
+  // Auto speed test on first open
+  useEffect(() => {
+    if (isOpen && isFirstOpen && !speedTestRunning && !autoTestCompleted) {
+      toast({
+        title: "Primeira abertura detectada",
+        description: "Executando teste de velocidade automático...",
+      });
+      runSpeedTest(true);
+    }
+  }, [isOpen, isFirstOpen, autoTestCompleted]);
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
@@ -1147,7 +1175,7 @@ export default function FloatingBrowser({
                 variant="secondary" 
                 size="sm"
                 disabled={speedTestRunning}
-                onClick={runSpeedTest}
+                onClick={() => runSpeedTest(false)}
               >
                 <Globe className="h-4 w-4 mr-2" />
                 {speedTestRunning ? 'Testando...' : 'Testar velocidade'}
