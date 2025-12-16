@@ -93,13 +93,8 @@ serve(async (req) => {
 
     switch (request.action) {
       case 'create_session': {
-        const sessionConfig: any = {
-          useProxy: true,
-        };
-
-        if (request.proxyCountry) {
-          sessionConfig.proxyCountry = request.proxyCountry;
-        }
+        // Note: useProxy requires paid Hyperbrowser plan
+        const sessionConfig: any = {};
 
         console.log('Creating Hyperbrowser session with config:', JSON.stringify(sessionConfig));
 
