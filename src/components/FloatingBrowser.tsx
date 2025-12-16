@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
@@ -44,7 +44,28 @@ const FloatingBrowser = ({
 
   const activeTab = tabs.find(t => t.id === activeTabId);
 
+  // Listen for navigation messages from iframe
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'navigate' && event.data?.url) {
+        const newUrl = event.data.url;
+        setUrl(newUrl);
+        loadUrl(newUrl, activeTabId);
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [activeTabId]);
+
   const loadUrl = async (targetUrl: string, tabId: string) => {
+    // Validate URL before sending
+    try {
+      new URL(targetUrl);
+    } catch {
+      console.error('Invalid URL:', targetUrl);
+      return;
+    }
+
     setTabs(prev => prev.map(t => 
       t.id === tabId ? { ...t, loading: true, url: targetUrl } : t
     ));
