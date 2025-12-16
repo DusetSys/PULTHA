@@ -167,6 +167,8 @@ export default function BrowsersPage() {
   const [scrapeResult, setScrapeResult] = useState<any>(null);
   const [extractedContacts, setExtractedContacts] = useState<{ emails: string[]; phones: string[]; invalidEmails: string[]; invalidPhones: string[] }>({ emails: [], phones: [], invalidEmails: [], invalidPhones: [] });
   const [savingContacts, setSavingContacts] = useState(false);
+  const [showEmbeddedBrowser, setShowEmbeddedBrowser] = useState(false);
+  const [embeddedBrowserUrl, setEmbeddedBrowserUrl] = useState<string>("");
 
   useEffect(() => {
     if (user) {
@@ -1495,30 +1497,43 @@ export default function BrowsersPage() {
             <ScrollArea className="max-h-[60vh]">
               <div className="space-y-4 p-1">
                 {/* Hyperbrowser Live URL - Primary Action */}
-                {launchResult.hyperbrowser?.liveUrl && (
+{launchResult.hyperbrowser?.liveUrl && (
                   <Card className="border-green-500/50 bg-green-500/10">
                     <CardHeader className="pb-2">
                       <CardTitle className="text-sm flex items-center gap-2 text-green-600">
-                        <ExternalLink className="h-4 w-4" />
+                        <Monitor className="h-4 w-4" />
                         Navegador Hyperbrowser
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-3">
                       <p className="text-sm text-muted-foreground">
-                        Clique no botão abaixo para abrir o navegador em uma nova aba. 
-                        O navegador está rodando na nuvem com seu proxy configurado.
+                        Escolha como deseja acessar o navegador na nuvem.
                       </p>
-                      <Button 
-                        className="w-full gap-2 bg-green-600 hover:bg-green-700"
-                        onClick={() => window.open(launchResult.hyperbrowser!.liveUrl, '_blank')}
-                      >
-                        <ExternalLink className="h-4 w-4" />
-                        Abrir Navegador na Nuvem
-                      </Button>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button 
+                          className="gap-2 bg-green-600 hover:bg-green-700"
+                          onClick={() => {
+                            setEmbeddedBrowserUrl(launchResult.hyperbrowser!.liveUrl);
+                            setShowEmbeddedBrowser(true);
+                            setShowLaunchDialog(false);
+                          }}
+                        >
+                          <Monitor className="h-4 w-4" />
+                          Abrir Aqui
+                        </Button>
+                        <Button 
+                          variant="outline"
+                          className="gap-2"
+                          onClick={() => window.open(launchResult.hyperbrowser!.liveUrl, '_blank')}
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                          Nova Aba
+                        </Button>
+                      </div>
                       <div className="text-xs text-muted-foreground space-y-1">
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 items-center">
                           <span className="font-medium">Session ID:</span>
-                          <code className="font-mono">{launchResult.hyperbrowser.sessionId}</code>
+                          <code className="font-mono text-xs">{launchResult.hyperbrowser.sessionId}</code>
                           <Button 
                             size="icon" 
                             variant="ghost" 
@@ -2027,6 +2042,54 @@ export default function BrowsersPage() {
                 <Save className="h-4 w-4" />
                 Salvar Perfil
               </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Embedded Browser Dialog - Full Screen */}
+      <Dialog open={showEmbeddedBrowser} onOpenChange={setShowEmbeddedBrowser}>
+        <DialogContent className="max-w-[95vw] w-[95vw] h-[90vh] max-h-[90vh] p-0">
+          <div className="flex flex-col h-full">
+            <div className="flex items-center justify-between p-3 border-b bg-muted/50">
+              <div className="flex items-center gap-3">
+                <Monitor className="h-5 w-5 text-green-600" />
+                <span className="font-medium">Navegador Virtual</span>
+                {launchResult?.hyperbrowser?.sessionId && (
+                  <Badge variant="outline" className="text-xs">
+                    ID: {launchResult.hyperbrowser.sessionId.slice(0, 8)}...
+                  </Badge>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button 
+                  size="sm" 
+                  variant="outline"
+                  className="gap-1"
+                  onClick={() => window.open(embeddedBrowserUrl, '_blank')}
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  Abrir em Nova Aba
+                </Button>
+                <Button 
+                  size="sm" 
+                  variant="ghost"
+                  onClick={() => setShowEmbeddedBrowser(false)}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+            <div className="flex-1 bg-black">
+              {embeddedBrowserUrl && (
+                <iframe
+                  src={embeddedBrowserUrl}
+                  className="w-full h-full border-0"
+                  title="Navegador Virtual Hyperbrowser"
+                  sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals"
+                  allow="clipboard-read; clipboard-write"
+                />
+              )}
             </div>
           </div>
         </DialogContent>
