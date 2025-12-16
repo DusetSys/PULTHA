@@ -114,6 +114,11 @@ interface LaunchResult {
   } | null;
   config: any;
   launchCommand: string;
+  hyperbrowser?: {
+    sessionId: string;
+    liveUrl: string;
+    wsEndpoint: string;
+  };
 }
 
 interface BrowserProfile {
@@ -508,36 +513,61 @@ export default function BrowsersPage() {
       const country = COUNTRIES.find(c => c.code === session.proxy_country);
       
       toast({ 
-        title: "Iniciando navegador...", 
+        title: "Iniciando navegador via Hyperbrowser...", 
         description: `${browser?.name} com proxy de ${country?.name}` 
       });
 
-      // Call edge function to launch session
-      const { data, error } = await supabase.functions.invoke("browser-session", {
+      // First get launch config from browser-session
+      const { data: configData, error: configError } = await supabase.functions.invoke("browser-session", {
         body: {
           action: "launch",
           sessionId: session.id,
         },
       });
 
-      if (error) throw error;
-      if (!data.success) throw new Error(data.error || "Failed to launch session");
+      if (configError) throw configError;
+      if (!configData.success) throw new Error(configData.error || "Failed to get launch config");
 
-      setLaunchResult(data);
+      // Now create Hyperbrowser session
+      const { data: hyperData, error: hyperError } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: {
+          action: "create_session",
+          browserSessionId: session.id,
+          proxyCountry: session.proxy_country,
+          userAgent: session.user_agent,
+        },
+      });
+
+      if (hyperError) throw hyperError;
+      if (!hyperData.success) throw new Error(hyperData.error || "Failed to create Hyperbrowser session");
+
+      // Combine results
+      setLaunchResult({
+        ...configData,
+        hyperbrowser: {
+          sessionId: hyperData.sessionId,
+          liveUrl: hyperData.liveUrl,
+          wsEndpoint: hyperData.wsEndpoint,
+        },
+      });
       setShowLaunchDialog(true);
       
       // Update local session state
       setSessions(prev => prev.map(s => 
-        s.id === session.id ? { ...s, last_used_at: new Date().toISOString() } : s
+        s.id === session.id ? { ...s, last_used_at: new Date().toISOString(), is_active: true } : s
       ));
 
       toast({ 
         title: "Navegador pronto!", 
-        description: `Sessão ${session.fingerprint?.substring(0, 8)} configurada` 
+        description: "Clique em 'Abrir Navegador' para acessar" 
       });
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error launching browser:", error);
-      toast({ title: "Erro", description: "Falha ao iniciar navegador", variant: "destructive" });
+      toast({ 
+        title: "Erro", 
+        description: error.message || "Falha ao iniciar navegador", 
+        variant: "destructive" 
+      });
     } finally {
       setLaunching(null);
     }
@@ -1183,13 +1213,52 @@ export default function BrowsersPage() {
               Sessão do Navegador Pronta
             </DialogTitle>
             <DialogDescription>
-              Configure seu navegador com as informações abaixo
+              Seu navegador virtual está pronto para uso via Hyperbrowser
             </DialogDescription>
           </DialogHeader>
 
           {launchResult && (
             <ScrollArea className="max-h-[60vh]">
               <div className="space-y-4 p-1">
+                {/* Hyperbrowser Live URL - Primary Action */}
+                {launchResult.hyperbrowser?.liveUrl && (
+                  <Card className="border-green-500/50 bg-green-500/10">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm flex items-center gap-2 text-green-600">
+                        <ExternalLink className="h-4 w-4" />
+                        Navegador Hyperbrowser
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <p className="text-sm text-muted-foreground">
+                        Clique no botão abaixo para abrir o navegador em uma nova aba. 
+                        O navegador está rodando na nuvem com seu proxy configurado.
+                      </p>
+                      <Button 
+                        className="w-full gap-2 bg-green-600 hover:bg-green-700"
+                        onClick={() => window.open(launchResult.hyperbrowser!.liveUrl, '_blank')}
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                        Abrir Navegador na Nuvem
+                      </Button>
+                      <div className="text-xs text-muted-foreground space-y-1">
+                        <div className="flex gap-2">
+                          <span className="font-medium">Session ID:</span>
+                          <code className="font-mono">{launchResult.hyperbrowser.sessionId}</code>
+                          <Button 
+                            size="icon" 
+                            variant="ghost" 
+                            className="h-4 w-4"
+                            onClick={() => copyToClipboard(launchResult.hyperbrowser!.sessionId, "Session ID")}
+                          >
+                            <Copy className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
                 {/* Session Info */}
                 <Card>
                   <CardHeader className="pb-2">
@@ -1214,9 +1283,9 @@ export default function BrowsersPage() {
 
                 {/* Proxy Info */}
                 {launchResult.proxy && (
-                  <Card className="border-green-500/30 bg-green-500/5">
+                  <Card className="border-blue-500/30 bg-blue-500/5">
                     <CardHeader className="pb-2">
-                      <CardTitle className="text-sm flex items-center gap-2 text-green-600">
+                      <CardTitle className="text-sm flex items-center gap-2 text-blue-600">
                         <Shield className="h-4 w-4" />
                         Proxy Configurado
                       </CardTitle>
@@ -1325,35 +1394,20 @@ export default function BrowsersPage() {
                     </div>
                   </CardContent>
                 </Card>
-
-                {/* Launch Command */}
-                <Card className="border-primary/30 bg-primary/5">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm flex items-center gap-2">
-                      <Terminal className="h-4 w-4" />
-                      Comando de Execução
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex gap-2">
-                      <code className="flex-1 p-2 bg-black/80 text-green-400 rounded text-xs font-mono break-all">
-                        {launchResult.launchCommand}
-                      </code>
-                      <Button 
-                        size="sm" 
-                        variant="outline"
-                        onClick={() => copyToClipboard(launchResult.launchCommand, "Comando")}
-                      >
-                        <Copy className="h-3 w-3" />
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
               </div>
             </ScrollArea>
           )}
 
           <div className="flex justify-end gap-2 pt-2">
+            {launchResult?.hyperbrowser?.liveUrl && (
+              <Button 
+                className="gap-2"
+                onClick={() => window.open(launchResult.hyperbrowser!.liveUrl, '_blank')}
+              >
+                <ExternalLink className="h-4 w-4" />
+                Abrir Navegador
+              </Button>
+            )}
             <Button variant="outline" onClick={() => setShowLaunchDialog(false)}>
               Fechar
             </Button>
