@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { toast } from "@/hooks/use-toast";
 import { 
   Globe, 
@@ -24,10 +25,16 @@ import {
   Terminal,
   ExternalLink,
   X,
-  Square
+  Square,
+  Save,
+  Star,
+  StarOff,
+  Bookmark,
+  FolderOpen
 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 // Browser definitions with icons and colors
 const BROWSERS = [
@@ -104,23 +111,39 @@ interface LaunchResult {
   launchCommand: string;
 }
 
+interface BrowserProfile {
+  id: string;
+  name: string;
+  browser_type: string;
+  country_code: string;
+  language: string;
+  is_favorite: boolean;
+  created_at: string;
+}
+
 export default function BrowsersPage() {
   const { user } = useAuth();
   const [sessions, setSessions] = useState<BrowserSession[]>([]);
+  const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [launching, setLaunching] = useState<string | null>(null);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showLaunchDialog, setShowLaunchDialog] = useState(false);
+  const [showSaveProfileDialog, setShowSaveProfileDialog] = useState(false);
   const [launchResult, setLaunchResult] = useState<LaunchResult | null>(null);
   const [selectedBrowser, setSelectedBrowser] = useState<string>("");
   const [selectedCountry, setSelectedCountry] = useState<string>("");
+  const [profileName, setProfileName] = useState<string>("");
+  const [sessionToSave, setSessionToSave] = useState<BrowserSession | null>(null);
   const [availableProxies, setAvailableProxies] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState("sessions");
 
   useEffect(() => {
     if (user) {
       fetchSessions();
       fetchProxies();
+      loadProfiles();
     }
   }, [user]);
 
@@ -138,6 +161,18 @@ export default function BrowsersPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const loadProfiles = () => {
+    const saved = localStorage.getItem(`browser_profiles_${user?.id}`);
+    if (saved) {
+      setProfiles(JSON.parse(saved));
+    }
+  };
+
+  const saveProfilesToStorage = (newProfiles: BrowserProfile[]) => {
+    localStorage.setItem(`browser_profiles_${user?.id}`, JSON.stringify(newProfiles));
+    setProfiles(newProfiles);
   };
 
   const fetchProxies = async () => {
@@ -236,6 +271,117 @@ export default function BrowsersPage() {
       toast({ title: "Erro", description: "Falha ao criar sessão", variant: "destructive" });
     } finally {
       setCreating(false);
+    }
+  };
+
+  // Profile Management Functions
+  const saveAsProfile = (session: BrowserSession) => {
+    setSessionToSave(session);
+    setProfileName(`${getBrowserInfo(session.browser_type)?.name} - ${getCountryInfo(session.proxy_country)?.name}`);
+    setShowSaveProfileDialog(true);
+  };
+
+  const confirmSaveProfile = () => {
+    if (!sessionToSave || !profileName.trim()) return;
+    
+    const newProfile: BrowserProfile = {
+      id: crypto.randomUUID(),
+      name: profileName.trim(),
+      browser_type: sessionToSave.browser_type,
+      country_code: sessionToSave.proxy_country || "US",
+      language: sessionToSave.proxy_language || "en-US",
+      is_favorite: false,
+      created_at: new Date().toISOString(),
+    };
+    
+    saveProfilesToStorage([newProfile, ...profiles]);
+    setShowSaveProfileDialog(false);
+    setSessionToSave(null);
+    setProfileName("");
+    toast({ title: "Perfil salvo!", description: `"${newProfile.name}" foi salvo com sucesso` });
+  };
+
+  const createFromProfile = async (profile: BrowserProfile) => {
+    setCreating(true);
+    try {
+      const country = COUNTRIES.find(c => c.code === profile.country_code);
+      
+      const { data, error } = await supabase.functions.invoke("browser-session", {
+        body: {
+          action: "create",
+          browserType: profile.browser_type,
+          countryCode: profile.country_code,
+          language: profile.language,
+        },
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error || "Failed to create session");
+
+      setSessions(prev => [data.session, ...prev]);
+      setActiveTab("sessions");
+      
+      toast({ 
+        title: "Sessão criada do perfil!", 
+        description: `"${profile.name}" foi carregado com sucesso` 
+      });
+    } catch (error) {
+      console.error("Error creating from profile:", error);
+      toast({ title: "Erro", description: "Falha ao criar sessão do perfil", variant: "destructive" });
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const toggleFavorite = (profileId: string) => {
+    const updated = profiles.map(p => 
+      p.id === profileId ? { ...p, is_favorite: !p.is_favorite } : p
+    );
+    saveProfilesToStorage(updated);
+  };
+
+  const deleteProfile = (profileId: string) => {
+    const updated = profiles.filter(p => p.id !== profileId);
+    saveProfilesToStorage(updated);
+    toast({ title: "Perfil removido" });
+  };
+
+  const quickCreateFromBrowser = async (browserId: string, countryCode: string) => {
+    setSelectedBrowser(browserId);
+    setSelectedCountry(countryCode);
+    
+    setCreating(true);
+    try {
+      const browser = BROWSERS.find(b => b.id === browserId);
+      const country = COUNTRIES.find(c => c.code === countryCode);
+      
+      if (!browser || !country) return;
+
+      const { data, error } = await supabase.functions.invoke("browser-session", {
+        body: {
+          action: "create",
+          browserType: browserId,
+          countryCode: countryCode,
+          language: country.language,
+        },
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error || "Failed to create session");
+
+      setSessions(prev => [data.session, ...prev]);
+      
+      toast({ 
+        title: "Navegador criado!", 
+        description: `${browser.name} configurado para ${country.name}` 
+      });
+    } catch (error) {
+      console.error("Error creating session:", error);
+      toast({ title: "Erro", description: "Falha ao criar sessão", variant: "destructive" });
+    } finally {
+      setCreating(false);
+      setSelectedBrowser("");
+      setSelectedCountry("");
     }
   };
 
@@ -508,12 +654,12 @@ export default function BrowsersPage() {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <Card className="bg-gradient-to-br from-primary/10 to-primary/5">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-muted-foreground">Total</p>
+                <p className="text-sm text-muted-foreground">Sessões</p>
                 <p className="text-2xl font-bold">{sessions.length}</p>
               </div>
               <Monitor className="h-8 w-8 text-primary/50" />
@@ -557,112 +703,323 @@ export default function BrowsersPage() {
             </div>
           </CardContent>
         </Card>
-      </div>
-
-      {/* Browser Sessions Grid */}
-      {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <RefreshCw className="h-8 w-8 animate-spin text-primary" />
-        </div>
-      ) : sessions.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <Monitor className="h-12 w-12 text-muted-foreground/50 mb-4" />
-            <p className="text-lg font-medium">Nenhum navegador configurado</p>
-            <p className="text-sm text-muted-foreground mb-4">
-              Crie seu primeiro navegador virtual com proxy
-            </p>
-            <Button onClick={() => setShowCreateDialog(true)} className="gap-2">
-              <Plus className="h-4 w-4" />
-              Criar Navegador
-            </Button>
+        <Card className="bg-gradient-to-br from-amber-500/10 to-amber-500/5">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Perfis Salvos</p>
+                <p className="text-2xl font-bold">{profiles.length}</p>
+              </div>
+              <Bookmark className="h-8 w-8 text-amber-500/50" />
+            </div>
           </CardContent>
         </Card>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {sessions.map((session) => {
-            const browser = getBrowserInfo(session.browser_type);
-            const country = getCountryInfo(session.proxy_country);
-            
-            return (
-              <Card 
-                key={session.id} 
-                className="group hover:shadow-lg transition-all border-l-4"
-                style={{ borderLeftColor: browser?.color || "var(--primary)" }}
-              >
-                <CardHeader className="pb-2">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-3">
-                      <span className="text-3xl">{browser?.icon}</span>
-                      <div>
-                        <CardTitle className="text-base">{browser?.name}</CardTitle>
-                        <CardDescription className="flex items-center gap-1">
-                          {country?.flag} {country?.name}
-                        </CardDescription>
-                      </div>
-                    </div>
-                    <Badge variant={session.is_active ? "default" : "secondary"}>
-                      {session.is_active ? "Ativo" : "Inativo"}
-                    </Badge>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="grid grid-cols-2 gap-2 text-sm">
-                    <div className="flex items-center gap-1 text-muted-foreground">
-                      <Languages className="h-3 w-3" />
-                      {session.proxy_language || "N/A"}
-                    </div>
-                    <div className="flex items-center gap-1 text-muted-foreground">
-                      <Shield className="h-3 w-3" />
-                      {session.fingerprint?.substring(0, 8)}...
-                    </div>
-                  </div>
-                  
-                  {session.last_used_at && (
-                    <p className="text-xs text-muted-foreground">
-                      Último uso: {new Date(session.last_used_at).toLocaleString("pt-BR")}
-                    </p>
-                  )}
+      </div>
 
-                  <div className="flex gap-2 pt-2">
-                    <Button 
-                      size="sm" 
-                      className="flex-1 gap-1"
-                      onClick={() => launchBrowser(session)}
-                      disabled={launching === session.id}
-                    >
-                      {launching === session.id ? (
-                        <RefreshCw className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <Play className="h-3 w-3" />
+      {/* Tabs for Sessions and Profiles */}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <TabsList className="grid w-full grid-cols-2 max-w-md">
+          <TabsTrigger value="sessions" className="gap-2">
+            <Monitor className="h-4 w-4" />
+            Sessões ({sessions.length})
+          </TabsTrigger>
+          <TabsTrigger value="profiles" className="gap-2">
+            <Bookmark className="h-4 w-4" />
+            Perfis ({profiles.length})
+          </TabsTrigger>
+        </TabsList>
+
+        {/* Sessions Tab */}
+        <TabsContent value="sessions" className="space-y-4">
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <RefreshCw className="h-8 w-8 animate-spin text-primary" />
+            </div>
+          ) : sessions.length === 0 ? (
+            <Card className="border-dashed">
+              <CardContent className="flex flex-col items-center justify-center py-12">
+                <Monitor className="h-12 w-12 text-muted-foreground/50 mb-4" />
+                <p className="text-lg font-medium">Nenhum navegador configurado</p>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Crie seu primeiro navegador virtual com proxy
+                </p>
+                <Button onClick={() => setShowCreateDialog(true)} className="gap-2">
+                  <Plus className="h-4 w-4" />
+                  Criar Navegador
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {sessions.map((session) => {
+                const browser = getBrowserInfo(session.browser_type);
+                const country = getCountryInfo(session.proxy_country);
+                
+                return (
+                  <Card 
+                    key={session.id} 
+                    className="group hover:shadow-lg transition-all border-l-4"
+                    style={{ borderLeftColor: browser?.color || "var(--primary)" }}
+                  >
+                    <CardHeader className="pb-2">
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-center gap-3">
+                          <span className="text-3xl">{browser?.icon}</span>
+                          <div>
+                            <CardTitle className="text-base">{browser?.name}</CardTitle>
+                            <CardDescription className="flex items-center gap-1">
+                              {country?.flag} {country?.name}
+                            </CardDescription>
+                          </div>
+                        </div>
+                        <Badge variant={session.is_active ? "default" : "secondary"}>
+                          {session.is_active ? "Ativo" : "Inativo"}
+                        </Badge>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <div className="grid grid-cols-2 gap-2 text-sm">
+                        <div className="flex items-center gap-1 text-muted-foreground">
+                          <Languages className="h-3 w-3" />
+                          {session.proxy_language || "N/A"}
+                        </div>
+                        <div className="flex items-center gap-1 text-muted-foreground">
+                          <Shield className="h-3 w-3" />
+                          {session.fingerprint?.substring(0, 8)}...
+                        </div>
+                      </div>
+                      
+                      {session.last_used_at && (
+                        <p className="text-xs text-muted-foreground">
+                          Último uso: {new Date(session.last_used_at).toLocaleString("pt-BR")}
+                        </p>
                       )}
-                      {launching === session.id ? "Iniciando..." : "Abrir"}
-                    </Button>
-                    {session.is_active && (
-                      <Button 
-                        size="sm" 
-                        variant="outline"
-                        className="gap-1"
-                        onClick={() => closeBrowserSession(session.id)}
-                      >
-                        <Square className="h-3 w-3" />
-                      </Button>
-                    )}
-                    <Button 
-                      size="sm" 
-                      variant="outline"
-                      className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                      onClick={() => deleteSession(session.id)}
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </Button>
+
+                      <div className="flex gap-2 pt-2">
+                        <Button 
+                          size="sm" 
+                          className="flex-1 gap-1"
+                          onClick={() => launchBrowser(session)}
+                          disabled={launching === session.id}
+                        >
+                          {launching === session.id ? (
+                            <RefreshCw className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Play className="h-3 w-3" />
+                          )}
+                          {launching === session.id ? "Iniciando..." : "Abrir"}
+                        </Button>
+                        <Button 
+                          size="sm" 
+                          variant="outline"
+                          onClick={() => saveAsProfile(session)}
+                          title="Salvar como perfil"
+                        >
+                          <Save className="h-3 w-3" />
+                        </Button>
+                        {session.is_active && (
+                          <Button 
+                            size="sm" 
+                            variant="outline"
+                            className="gap-1"
+                            onClick={() => closeBrowserSession(session.id)}
+                          >
+                            <Square className="h-3 w-3" />
+                          </Button>
+                        )}
+                        <Button 
+                          size="sm" 
+                          variant="outline"
+                          className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                          onClick={() => deleteSession(session.id)}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
+
+        {/* Profiles Tab */}
+        <TabsContent value="profiles" className="space-y-4">
+          {profiles.length === 0 ? (
+            <Card className="border-dashed">
+              <CardContent className="flex flex-col items-center justify-center py-12">
+                <Bookmark className="h-12 w-12 text-muted-foreground/50 mb-4" />
+                <p className="text-lg font-medium">Nenhum perfil salvo</p>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Crie uma sessão e salve como perfil para reutilizar
+                </p>
+                <Button onClick={() => setShowCreateDialog(true)} className="gap-2">
+                  <Plus className="h-4 w-4" />
+                  Criar Navegador
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              {/* Favorite Profiles */}
+              {profiles.filter(p => p.is_favorite).length > 0 && (
+                <div className="space-y-3">
+                  <h3 className="text-sm font-semibold flex items-center gap-2 text-amber-600">
+                    <Star className="h-4 w-4 fill-amber-500" />
+                    Favoritos
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {profiles.filter(p => p.is_favorite).map((profile) => {
+                      const browser = getBrowserInfo(profile.browser_type);
+                      const country = getCountryInfo(profile.country_code);
+                      
+                      return (
+                        <Card 
+                          key={profile.id} 
+                          className="group hover:shadow-lg transition-all border-l-4 border-amber-500"
+                        >
+                          <CardHeader className="pb-2">
+                            <div className="flex items-start justify-between">
+                              <div className="flex items-center gap-3">
+                                <span className="text-3xl">{browser?.icon}</span>
+                                <div>
+                                  <CardTitle className="text-base">{profile.name}</CardTitle>
+                                  <CardDescription className="flex items-center gap-1">
+                                    {country?.flag} {country?.name}
+                                  </CardDescription>
+                                </div>
+                              </div>
+                              <Button 
+                                size="icon" 
+                                variant="ghost" 
+                                className="h-8 w-8"
+                                onClick={() => toggleFavorite(profile.id)}
+                              >
+                                <Star className="h-4 w-4 fill-amber-500 text-amber-500" />
+                              </Button>
+                            </div>
+                          </CardHeader>
+                          <CardContent className="space-y-3">
+                            <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                              <Languages className="h-3 w-3" />
+                              {profile.language}
+                            </div>
+                            
+                            <div className="flex gap-2 pt-2">
+                              <Button 
+                                size="sm" 
+                                className="flex-1 gap-1"
+                                onClick={() => createFromProfile(profile)}
+                                disabled={creating}
+                              >
+                                {creating ? (
+                                  <RefreshCw className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <FolderOpen className="h-3 w-3" />
+                                )}
+                                Carregar
+                              </Button>
+                              <Button 
+                                size="sm" 
+                                variant="outline"
+                                className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                                onClick={() => deleteProfile(profile.id)}
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      );
+                    })}
                   </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+                </div>
+              )}
+
+              {/* All Profiles */}
+              {profiles.filter(p => !p.is_favorite).length > 0 && (
+                <div className="space-y-3">
+                  <h3 className="text-sm font-semibold flex items-center gap-2">
+                    <Bookmark className="h-4 w-4" />
+                    Todos os Perfis
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {profiles.filter(p => !p.is_favorite).map((profile) => {
+                      const browser = getBrowserInfo(profile.browser_type);
+                      const country = getCountryInfo(profile.country_code);
+                      
+                      return (
+                        <Card 
+                          key={profile.id} 
+                          className="group hover:shadow-lg transition-all border-l-4"
+                          style={{ borderLeftColor: browser?.color || "var(--primary)" }}
+                        >
+                          <CardHeader className="pb-2">
+                            <div className="flex items-start justify-between">
+                              <div className="flex items-center gap-3">
+                                <span className="text-3xl">{browser?.icon}</span>
+                                <div>
+                                  <CardTitle className="text-base">{profile.name}</CardTitle>
+                                  <CardDescription className="flex items-center gap-1">
+                                    {country?.flag} {country?.name}
+                                  </CardDescription>
+                                </div>
+                              </div>
+                              <Button 
+                                size="icon" 
+                                variant="ghost" 
+                                className="h-8 w-8"
+                                onClick={() => toggleFavorite(profile.id)}
+                              >
+                                <StarOff className="h-4 w-4 text-muted-foreground" />
+                              </Button>
+                            </div>
+                          </CardHeader>
+                          <CardContent className="space-y-3">
+                            <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                              <Languages className="h-3 w-3" />
+                              {profile.language}
+                            </div>
+                            
+                            <p className="text-xs text-muted-foreground">
+                              Criado: {new Date(profile.created_at).toLocaleDateString("pt-BR")}
+                            </p>
+
+                            <div className="flex gap-2 pt-2">
+                              <Button 
+                                size="sm" 
+                                className="flex-1 gap-1"
+                                onClick={() => createFromProfile(profile)}
+                                disabled={creating}
+                              >
+                                {creating ? (
+                                  <RefreshCw className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <FolderOpen className="h-3 w-3" />
+                                )}
+                                Carregar
+                              </Button>
+                              <Button 
+                                size="sm" 
+                                variant="outline"
+                                className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                                onClick={() => deleteProfile(profile.id)}
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </TabsContent>
+      </Tabs>
 
       {/* Available Browsers Reference */}
       <Card>
@@ -873,6 +1230,63 @@ export default function BrowsersPage() {
             <Button variant="outline" onClick={() => setShowLaunchDialog(false)}>
               Fechar
             </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Save Profile Dialog */}
+      <Dialog open={showSaveProfileDialog} onOpenChange={setShowSaveProfileDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Save className="h-5 w-5" />
+              Salvar como Perfil
+            </DialogTitle>
+            <DialogDescription>
+              Salve esta configuração para reutilizar depois
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Nome do Perfil</Label>
+              <Input 
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                placeholder="Ex: Chrome Brasil - Marketing"
+              />
+            </div>
+
+            {sessionToSave && (
+              <Card className="bg-muted/50">
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-3">
+                    <span className="text-2xl">
+                      {getBrowserInfo(sessionToSave.browser_type)?.icon}
+                    </span>
+                    <div>
+                      <p className="font-medium">
+                        {getBrowserInfo(sessionToSave.browser_type)?.name}
+                      </p>
+                      <p className="text-sm text-muted-foreground flex items-center gap-1">
+                        {getCountryInfo(sessionToSave.proxy_country)?.flag}
+                        {getCountryInfo(sessionToSave.proxy_country)?.name}
+                      </p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            <div className="flex gap-2 justify-end">
+              <Button variant="outline" onClick={() => setShowSaveProfileDialog(false)}>
+                Cancelar
+              </Button>
+              <Button onClick={confirmSaveProfile} disabled={!profileName.trim()} className="gap-2">
+                <Save className="h-4 w-4" />
+                Salvar Perfil
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
