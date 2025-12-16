@@ -29,6 +29,7 @@ import { useNavigate } from "react-router-dom";
 import BadaroChatInline from "@/components/BadaroChatInline";
 import NotificationsPopover from "@/components/NotificationsPopover";
 import { OnboardingModal, useOnboarding } from "@/components/OnboardingModal";
+import { SetupWizard } from "@/components/SetupWizard";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -140,6 +141,8 @@ export default function Dashboard() {
       {/* Onboarding Modal for first-time PWA users */}
       {showOnboarding && <OnboardingModal onComplete={completeOnboarding} />}
       
+      {/* Setup Wizard for new users without accounts */}
+      <SetupWizard />
       <div className="min-h-screen bg-background safe-area-top safe-area-bottom">
       {/* Background effects - Warm Sand/Beige/Rose */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
