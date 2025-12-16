@@ -264,11 +264,21 @@ serve(async (req) => {
         }
 
         const session = activeSessions.get(request.sessionId);
+
+        // IMPORTANT: Edge functions are stateless and can cold-start between calls.
+        // If the session is not found, treat it as already stopped (idempotent).
         if (!session) {
-          return new Response(JSON.stringify({ error: 'Sessão não encontrada' }), {
-            status: 404,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
+          console.warn(`[browser-automation] Session ${request.sessionId} not found (already stopped)`);
+          return new Response(
+            JSON.stringify({
+              success: true,
+              message: 'Sessão já estava encerrada',
+              sessionId: request.sessionId,
+            }),
+            {
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            }
+          );
         }
 
         console.log(`[browser-automation] Stopping session ${request.sessionId}`);
