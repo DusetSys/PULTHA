@@ -162,6 +162,46 @@ export default function UnifiedAccountsPage() {
     if (user) fetchAccounts();
   }, [user]);
 
+  // Real-time subscription para atualização de status
+  useEffect(() => {
+    if (!user) return;
+
+    const channel = supabase
+      .channel('social-accounts-changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'social_accounts',
+          filter: `user_id=eq.${user.id}`,
+        },
+        (payload) => {
+          console.log('[Realtime] Account change:', payload);
+          
+          if (payload.eventType === 'UPDATE') {
+            const updated = payload.new as SocialAccount;
+            setAccounts(prev => prev.map(acc => 
+              acc.id === updated.id 
+                ? { ...updated, metadata: updated.metadata as SocialAccount["metadata"] }
+                : acc
+            ));
+          } else if (payload.eventType === 'INSERT') {
+            const newAcc = payload.new as SocialAccount;
+            setAccounts(prev => [...prev, { ...newAcc, metadata: newAcc.metadata as SocialAccount["metadata"] }]);
+          } else if (payload.eventType === 'DELETE') {
+            const deleted = payload.old as { id: string };
+            setAccounts(prev => prev.filter(acc => acc.id !== deleted.id));
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user]);
+
   const fetchAccounts = async () => {
     setLoading(true);
     const { data, error } = await supabase
@@ -574,11 +614,22 @@ export default function UnifiedAccountsPage() {
                                 <Shield className="w-3 h-3 mr-1" /> Proxy
                               </Badge>
                             )}
-                            {account.metadata?.browser_status === "running" && (
-                              <Badge variant="outline" className="text-purple-500 border-purple-500 font-bold">
-                                <Bot className="w-3 h-3 mr-1" /> Automação
+                            {account.metadata?.browser_status === "running" ? (
+                              <Badge variant="outline" className="text-green-500 border-green-500 font-bold animate-pulse">
+                                <span className="relative flex h-2 w-2 mr-2">
+                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                                  <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+                                </span>
+                                Online
                               </Badge>
-                            )}
+                            ) : account.metadata?.browser_status === "stopped" ? (
+                              <Badge variant="outline" className="text-muted-foreground border-muted font-bold">
+                                <span className="relative flex h-2 w-2 mr-2">
+                                  <span className="relative inline-flex rounded-full h-2 w-2 bg-muted-foreground"></span>
+                                </span>
+                                Offline
+                              </Badge>
+                            ) : null}
                           </div>
 
                           {/* Usage Stats */}
