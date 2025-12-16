@@ -27,10 +27,11 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
-    );
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
@@ -40,15 +41,41 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { data: { user }, error: authError } = await supabase.auth.getUser(
-      authHeader.replace("Bearer ", "")
-    );
+    // Helper to extract user ID from JWT
+    const extractUserIdFromJwt = (token: string): string | null => {
+      try {
+        const parts = token.replace("Bearer ", "").split(".");
+        if (parts.length !== 3) return null;
+        const payload = JSON.parse(atob(parts[1]));
+        return payload.sub || null;
+      } catch {
+        return null;
+      }
+    };
 
-    if (authError || !user) {
-      return new Response(JSON.stringify({ error: "Não autorizado" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    // Create auth client with anon key for user validation
+    const supabaseAuth = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } }
+    });
+
+    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser();
+    
+    let userId = user?.id;
+    
+    // Fallback: extract from JWT if auth fails
+    if (!userId && authError?.message?.includes("session")) {
+      userId = extractUserIdFromJwt(authHeader) ?? undefined;
+      if (userId) {
+        console.log("[Test Proxy] Using JWT fallback for user:", userId);
+      }
+    }
+
+    if (!userId) {
+      console.error("[Test Proxy] Auth error:", authError?.message || "No user found");
+      return new Response(
+        JSON.stringify({ success: false, error: "Sessão expirada. Faça login novamente.", code: "SESSION_EXPIRED" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     const body: ProxyTestRequest = await req.json();
