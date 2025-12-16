@@ -111,6 +111,7 @@ export default function FloatingBrowser({
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncEnabled, setSyncEnabled] = useState(true);
   const [lastSyncTime, setLastSyncTime] = useState<Date | null>(null);
+  const [useDirectMode, setUseDirectMode] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const [initialized, setInitialized] = useState(false);
   const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -838,6 +839,16 @@ export default function FloatingBrowser({
             )}
           </div>
 
+          <Button 
+            size="sm" 
+            variant={useDirectMode ? "default" : "outline"} 
+            className="h-7 gap-1 text-xs"
+            onClick={() => setUseDirectMode(!useDirectMode)}
+            title={useDirectMode ? "Modo direto (sem proxy)" : "Clique para modo direto"}
+          >
+            {useDirectMode ? "🔓 Direto" : "🔒 Proxy"}
+          </Button>
+
           <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => window.open(activeTab?.liveUrl || activeTab?.url, "_blank")}>
             <ExternalLink className="h-4 w-4" />
           </Button>
@@ -846,7 +857,16 @@ export default function FloatingBrowser({
 
       {/* Browser content */}
       <div className="flex-1 bg-white" onClick={() => { setShowBookmarksPanel(false); setShowHistoryPanel(false); }}>
-        {activeTab?.liveUrl && (
+        {useDirectMode ? (
+          <iframe
+            key={`direct-${activeTabId}-${browserKey}`}
+            src={activeTab?.url || "https://www.google.com"}
+            className="w-full h-full border-0"
+            title="Navegador Virtual (Direto)"
+            sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals allow-top-navigation"
+            allow="clipboard-read; clipboard-write"
+          />
+        ) : activeTab?.liveUrl ? (
           <iframe
             key={`${activeTabId}-${browserKey}`}
             src={activeTab.liveUrl}
@@ -855,6 +875,10 @@ export default function FloatingBrowser({
             sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals allow-top-navigation"
             allow="clipboard-read; clipboard-write"
           />
+        ) : (
+          <div className="flex items-center justify-center h-full text-muted-foreground">
+            <p>Aguardando sessão do Hyperbrowser...</p>
+          </div>
         )}
       </div>
     </div>
