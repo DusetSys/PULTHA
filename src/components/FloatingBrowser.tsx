@@ -145,21 +145,26 @@ const FloatingBrowser = ({
   }
 
   return (
-    <div className={`fixed bg-background border rounded-lg shadow-2xl flex flex-col z-50 ${isMaximized ? "inset-0" : "top-10 left-10 w-[900px] h-[600px]"}`}>
+    <div className={`fixed bg-background border rounded-lg shadow-2xl flex flex-col z-50 ${isMaximized ? "inset-4" : "top-10 left-10 w-[900px] h-[600px]"}`}>
       {/* Title bar */}
-      <div className="flex items-center justify-between px-3 py-1.5 bg-muted/50 border-b">
+      <div className="flex items-center justify-between px-3 py-2 bg-muted/50 border-b">
         <div className="flex items-center gap-2">
-          <Monitor className="h-4 w-4" />
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={onClose}
+            className="gap-2"
+          >
+            <X className="h-4 w-4" />
+            Voltar ao Sistema
+          </Button>
         </div>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setIsMinimized(true)}>
-            <Minus className="h-3 w-3" />
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setIsMinimized(true)}>
+            <Minus className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setIsMaximized(!isMaximized)}>
-            {isMaximized ? <Square className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
-          </Button>
-          <Button variant="ghost" size="icon" className="h-6 w-6 hover:bg-destructive hover:text-destructive-foreground" onClick={onClose}>
-            <X className="h-3 w-3" />
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setIsMaximized(!isMaximized)}>
+            {isMaximized ? <Square className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
           </Button>
         </div>
       </div>
