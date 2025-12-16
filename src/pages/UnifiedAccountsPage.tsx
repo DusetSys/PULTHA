@@ -372,8 +372,11 @@ export default function UnifiedAccountsPage() {
         },
       });
 
-      // Ignora erro 404 "Sessão não encontrada" - é esperado em edge functions stateless
-      if (response.error && !response.error.message?.includes("404")) {
+      // Ignora erros esperados (sessão não encontrada é normal em edge functions stateless)
+      const isExpectedError = response.error?.message?.includes("404") || 
+                              response.error?.message?.includes("não encontrada") ||
+                              response.error?.message?.includes("not found");
+      if (response.error && !isExpectedError) {
         console.warn("Stop automation warning:", response.error);
       }
 
