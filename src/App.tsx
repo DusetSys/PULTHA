@@ -68,6 +68,10 @@ import BadaroAISettingsPage from "./pages/BadaroAISettingsPage";
 import VirtualNumbersPage from "./pages/VirtualNumbersPage";
 import UserPreferencesPage from "./pages/UserPreferencesPage";
 import InstallPage from "./pages/InstallPage";
+import SocialNetworksPage from "./pages/SocialNetworksPage";
+import ScrapingToolsPage from "./pages/ScrapingToolsPage";
+import MarketingToolsPage from "./pages/MarketingToolsPage";
+import ServicesPage from "./pages/ServicesPage";
 
 import AdminBrowserPricingPage from "./pages/AdminBrowserPricingPage";
 import NotFound from "./pages/NotFound";
@@ -366,6 +370,12 @@ function AppRoutes() {
       <Route path="/badaro-settings" element={<ProtectedRoute><BadaroAISettingsPage /></ProtectedRoute>} />
       <Route path="/virtual-numbers" element={<ProtectedRoute><VirtualNumbersPage /></ProtectedRoute>} />
       <Route path="/user-preferences" element={<ProtectedRoute><UserPreferencesPage /></ProtectedRoute>} />
+      
+      {/* New simplified navigation pages */}
+      <Route path="/social-networks" element={<ProtectedRoute><SocialNetworksPage /></ProtectedRoute>} />
+      <Route path="/scraping-tools" element={<ProtectedRoute><ScrapingToolsPage /></ProtectedRoute>} />
+      <Route path="/marketing-tools" element={<ProtectedRoute><MarketingToolsPage /></ProtectedRoute>} />
+      <Route path="/services" element={<ProtectedRoute><ServicesPage /></ProtectedRoute>} />
       
       <Route path="/admin/browser-pricing" element={<AdminRoute><AdminBrowserPricingPage /></AdminRoute>} />
       <Route path="*" element={<NotFound />} />

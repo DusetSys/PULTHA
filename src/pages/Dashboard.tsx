@@ -15,16 +15,14 @@ import {
   Database,
   Rocket,
   Users,
-  BarChart3,
   Menu,
   X,
-  FileSpreadsheet,
   Settings,
+  ChevronDown,
+  Shield,
   Package,
   CreditCard,
   Wallet,
-  ChevronDown,
-  Shield,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
@@ -56,21 +54,20 @@ interface DashboardStats {
 }
 
 const platforms: SocialPlatform[] = [
-  { id: "whatsapp", name: "WhatsApp", icon: <MessageCircle className="w-6 h-6" />, color: "whatsapp", bgClass: "bg-whatsapp", route: "/accounts" },
-  { id: "telegram", name: "Telegram", icon: <Send className="w-6 h-6" />, color: "telegram", bgClass: "bg-telegram", route: "/platform/telegram" },
-  { id: "instagram", name: "Instagram", icon: <Instagram className="w-6 h-6" />, color: "instagram-pink", bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange", route: "/platform/instagram" },
-  { id: "facebook", name: "Facebook", icon: <Facebook className="w-6 h-6" />, color: "facebook", bgClass: "bg-facebook", route: "/platform/facebook" },
-  { id: "twitter", name: "X (Twitter)", icon: <Twitter className="w-6 h-6" />, color: "foreground", bgClass: "bg-foreground/10", route: "/platform/twitter" },
-  { id: "youtube", name: "YouTube", icon: <Youtube className="w-6 h-6" />, color: "youtube", bgClass: "bg-youtube", route: "/platform/youtube" },
-  { id: "tiktok", name: "TikTok", icon: <Music2 className="w-6 h-6" />, color: "tiktok", bgClass: "bg-tiktok", route: "/platform/tiktok" },
+  { id: "whatsapp", name: "WhatsApp", icon: <MessageCircle className="w-6 h-6" />, color: "whatsapp", bgClass: "bg-whatsapp", route: "/social-networks" },
+  { id: "telegram", name: "Telegram", icon: <Send className="w-6 h-6" />, color: "telegram", bgClass: "bg-telegram", route: "/social-networks" },
+  { id: "instagram", name: "Instagram", icon: <Instagram className="w-6 h-6" />, color: "instagram-pink", bgClass: "bg-gradient-to-r from-instagram-pink to-instagram-orange", route: "/social-networks" },
+  { id: "facebook", name: "Facebook", icon: <Facebook className="w-6 h-6" />, color: "facebook", bgClass: "bg-facebook", route: "/social-networks" },
+  { id: "twitter", name: "X (Twitter)", icon: <Twitter className="w-6 h-6" />, color: "foreground", bgClass: "bg-foreground/10", route: "/social-networks" },
+  { id: "youtube", name: "YouTube", icon: <Youtube className="w-6 h-6" />, color: "youtube", bgClass: "bg-youtube", route: "/social-networks" },
+  { id: "tiktok", name: "TikTok", icon: <Music2 className="w-6 h-6" />, color: "tiktok", bgClass: "bg-tiktok", route: "/social-networks" },
 ];
 
 const features = [
-  { id: "scraping", name: "Raspagem", icon: <Database className="w-5 h-5" />, description: "Coletar dados de redes sociais", route: "/scraping-central" },
-  { id: "formatting", name: "Formatação", icon: <FileSpreadsheet className="w-5 h-5" />, description: "Formatar e organizar dados", route: "/contacts" },
-  { id: "automation", name: "Automação", icon: <Rocket className="w-5 h-5" />, description: "Disparos em massa automatizados", route: "/campaigns" },
-  { id: "analytics", name: "Analytics", icon: <BarChart3 className="w-5 h-5" />, description: "Análise de resultados", route: "/analytics" },
-  { id: "contacts", name: "Contatos", icon: <Users className="w-5 h-5" />, description: "Gerenciar lista de contatos", route: "/contacts" },
+  { id: "social", name: "Redes Sociais", icon: <Users className="w-5 h-5" />, description: "Cadastrar e gerenciar contas", route: "/social-networks" },
+  { id: "scraping", name: "Raspagens", icon: <Database className="w-5 h-5" />, description: "Coletar dados de redes sociais", route: "/scraping-tools" },
+  { id: "marketing", name: "Marketing", icon: <Rocket className="w-5 h-5" />, description: "Disparos em massa automatizados", route: "/marketing-tools" },
+  { id: "services", name: "Serviços", icon: <Settings className="w-5 h-5" />, description: "Ferramentas e serviços extras", route: "/services" },
 ];
 
 export default function Dashboard() {
