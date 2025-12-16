@@ -59,6 +59,8 @@ import {
   FolderPlus,
   Calendar,
   ListFilter,
+  Globe,
+  Zap,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -115,12 +117,13 @@ const STATUSES = [
 ];
 
 const SOURCES = [
-  { id: "all", name: "Todas" },
-  { id: "manual", name: "Manual" },
-  { id: "csv_import", name: "Importação CSV" },
-  { id: "scraping", name: "Scraping" },
-  { id: "opt_in", name: "Opt-in" },
-  { id: "sync", name: "Sincronização" },
+  { id: "all", name: "Todas", icon: null },
+  { id: "manual", name: "Manual", icon: null },
+  { id: "csv_import", name: "Importação CSV", icon: null },
+  { id: "scraping", name: "Scraping", icon: Globe },
+  { id: "auto-extracted", name: "Auto-extraído", icon: Zap },
+  { id: "opt_in", name: "Opt-in", icon: null },
+  { id: "sync", name: "Sincronização", icon: null },
 ];
 
 const PAGE_SIZES = [25, 50, 100, 250, 500];
@@ -718,8 +721,8 @@ export default function ContactsManager() {
       {/* Search and Filters */}
       <div className="space-y-4">
         <div className="flex flex-col sm:flex-row gap-4 justify-between">
-          <div className="flex gap-2 flex-1">
-            <div className="relative flex-1 max-w-md">
+          <div className="flex gap-2 flex-1 flex-wrap">
+            <div className="relative flex-1 max-w-md min-w-[200px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
                 placeholder="Buscar contatos..."
@@ -728,6 +731,22 @@ export default function ContactsManager() {
                 className="pl-10"
               />
             </div>
+            
+            {/* Quick Filter Buttons */}
+            <Button
+              variant={sourceFilter === "scraping" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSourceFilter(sourceFilter === "scraping" ? "all" : "scraping")}
+              className="gap-1.5"
+            >
+              <Globe className="w-4 h-4" />
+              Scraping
+              {contacts.filter(c => c.source === "scraping").length > 0 && (
+                <Badge variant="secondary" className="ml-1 h-5 px-1.5">
+                  {contacts.filter(c => c.source === "scraping").length}
+                </Badge>
+              )}
+            </Button>
             
             {/* Advanced Filters Popover */}
             <Popover>
