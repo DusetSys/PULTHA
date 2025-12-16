@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +46,10 @@ interface FloatingBrowserProps {
   onRemoveBookmark: (url: string) => void;
   onAddHistory: (url: string) => void;
   onClearHistory: () => void;
+  userId?: string;
 }
+
+const STORAGE_KEY = "floating_browser_state";
 
 export default function FloatingBrowser({
   isOpen,
@@ -60,6 +63,7 @@ export default function FloatingBrowser({
   onRemoveBookmark,
   onAddHistory,
   onClearHistory,
+  userId,
 }: FloatingBrowserProps) {
   const [isMinimized, setIsMinimized] = useState(false);
   const [isMaximized, setIsMaximized] = useState(true);
@@ -67,17 +71,68 @@ export default function FloatingBrowser({
   const [size, setSize] = useState({ width: 1200, height: 700 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
-  const [tabs, setTabs] = useState<BrowserTab[]>([
-    { id: "1", url: initialUrl, title: "Nova aba", sessionId, liveUrl },
-  ]);
+  const [isResizing, setIsResizing] = useState<string | null>(null);
+  const [resizeStart, setResizeStart] = useState({ x: 0, y: 0, width: 0, height: 0, posX: 0, posY: 0 });
+  const [tabs, setTabs] = useState<BrowserTab[]>([]);
   const [activeTabId, setActiveTabId] = useState("1");
   const [navUrl, setNavUrl] = useState(initialUrl);
   const [browserKey, setBrowserKey] = useState(0);
   const [showBookmarksPanel, setShowBookmarksPanel] = useState(false);
   const [showHistoryPanel, setShowHistoryPanel] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [initialized, setInitialized] = useState(false);
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
+
+  // Load saved state from localStorage
+  useEffect(() => {
+    if (!isOpen || initialized) return;
+    
+    const storageKey = userId ? `${STORAGE_KEY}_${userId}` : STORAGE_KEY;
+    const saved = localStorage.getItem(storageKey);
+    
+    if (saved) {
+      try {
+        const state = JSON.parse(saved);
+        if (state.tabs && state.tabs.length > 0) {
+          // Update tabs with new session info
+          const updatedTabs = state.tabs.map((tab: BrowserTab, index: number) => ({
+            ...tab,
+            sessionId: index === 0 ? sessionId : tab.sessionId,
+            liveUrl: index === 0 ? liveUrl : tab.liveUrl,
+          }));
+          setTabs(updatedTabs);
+          setActiveTabId(state.activeTabId || updatedTabs[0].id);
+          if (state.position) setPosition(state.position);
+          if (state.size) setSize(state.size);
+          if (state.isMaximized !== undefined) setIsMaximized(state.isMaximized);
+          toast({ title: "Abas restauradas", description: `${updatedTabs.length} aba(s) recuperada(s)` });
+        } else {
+          setTabs([{ id: "1", url: initialUrl, title: "Nova aba", sessionId, liveUrl }]);
+        }
+      } catch (e) {
+        setTabs([{ id: "1", url: initialUrl, title: "Nova aba", sessionId, liveUrl }]);
+      }
+    } else {
+      setTabs([{ id: "1", url: initialUrl, title: "Nova aba", sessionId, liveUrl }]);
+    }
+    setInitialized(true);
+  }, [isOpen, userId, sessionId, liveUrl, initialUrl, initialized]);
+
+  // Save state to localStorage
+  useEffect(() => {
+    if (!initialized || tabs.length === 0) return;
+    
+    const storageKey = userId ? `${STORAGE_KEY}_${userId}` : STORAGE_KEY;
+    const state = {
+      tabs: tabs.map(t => ({ id: t.id, url: t.url, title: t.title })),
+      activeTabId,
+      position,
+      size,
+      isMaximized,
+    };
+    localStorage.setItem(storageKey, JSON.stringify(state));
+  }, [tabs, activeTabId, position, size, isMaximized, userId, initialized]);
 
   useEffect(() => {
     if (activeTab) {
@@ -86,16 +141,57 @@ export default function FloatingBrowser({
   }, [activeTabId, activeTab?.url]);
 
   useEffect(() => {
-    if (liveUrl && sessionId) {
+    if (liveUrl && sessionId && initialized) {
       setTabs((prev) =>
         prev.map((tab) =>
           tab.id === activeTabId
-            ? { ...tab, liveUrl, sessionId, url: liveUrl }
+            ? { ...tab, liveUrl, sessionId, url: tab.url || liveUrl }
             : tab
         )
       );
     }
-  }, [liveUrl, sessionId]);
+  }, [liveUrl, sessionId, initialized]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    if (!isOpen || isMinimized) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Ctrl+T - New tab
+      if (e.ctrlKey && e.key === "t") {
+        e.preventDefault();
+        addNewTab();
+        toast({ title: "Nova aba", description: "Ctrl+T" });
+      }
+      // Ctrl+W - Close tab
+      if (e.ctrlKey && e.key === "w") {
+        e.preventDefault();
+        closeTab(activeTabId);
+        toast({ title: "Aba fechada", description: "Ctrl+W" });
+      }
+      // Ctrl+Tab - Next tab
+      if (e.ctrlKey && e.key === "Tab" && !e.shiftKey) {
+        e.preventDefault();
+        const currentIndex = tabs.findIndex(t => t.id === activeTabId);
+        const nextIndex = (currentIndex + 1) % tabs.length;
+        setActiveTabId(tabs[nextIndex].id);
+      }
+      // Ctrl+Shift+Tab - Previous tab
+      if (e.ctrlKey && e.shiftKey && e.key === "Tab") {
+        e.preventDefault();
+        const currentIndex = tabs.findIndex(t => t.id === activeTabId);
+        const prevIndex = currentIndex === 0 ? tabs.length - 1 : currentIndex - 1;
+        setActiveTabId(tabs[prevIndex].id);
+      }
+      // Escape - Minimize
+      if (e.key === "Escape") {
+        setIsMinimized(true);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, isMinimized, tabs, activeTabId]);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     if (isMaximized) return;
@@ -103,6 +199,22 @@ export default function FloatingBrowser({
     setDragOffset({
       x: e.clientX - position.x,
       y: e.clientY - position.y,
+    });
+  };
+
+  // Resize handlers
+  const handleResizeStart = (direction: string) => (e: React.MouseEvent) => {
+    if (isMaximized) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setIsResizing(direction);
+    setResizeStart({
+      x: e.clientX,
+      y: e.clientY,
+      width: size.width,
+      height: size.height,
+      posX: position.x,
+      posY: position.y,
     });
   };
 
@@ -114,13 +226,50 @@ export default function FloatingBrowser({
           y: Math.max(0, Math.min(window.innerHeight - size.height, e.clientY - dragOffset.y)),
         });
       }
+
+      if (isResizing && !isMaximized) {
+        const deltaX = e.clientX - resizeStart.x;
+        const deltaY = e.clientY - resizeStart.y;
+        const minWidth = 400;
+        const minHeight = 300;
+
+        let newWidth = resizeStart.width;
+        let newHeight = resizeStart.height;
+        let newX = resizeStart.posX;
+        let newY = resizeStart.posY;
+
+        if (isResizing.includes("e")) {
+          newWidth = Math.max(minWidth, resizeStart.width + deltaX);
+        }
+        if (isResizing.includes("w")) {
+          const proposedWidth = resizeStart.width - deltaX;
+          if (proposedWidth >= minWidth) {
+            newWidth = proposedWidth;
+            newX = resizeStart.posX + deltaX;
+          }
+        }
+        if (isResizing.includes("s")) {
+          newHeight = Math.max(minHeight, resizeStart.height + deltaY);
+        }
+        if (isResizing.includes("n")) {
+          const proposedHeight = resizeStart.height - deltaY;
+          if (proposedHeight >= minHeight) {
+            newHeight = proposedHeight;
+            newY = resizeStart.posY + deltaY;
+          }
+        }
+
+        setSize({ width: newWidth, height: newHeight });
+        setPosition({ x: newX, y: newY });
+      }
     };
 
     const handleMouseUp = () => {
       setIsDragging(false);
+      setIsResizing(null);
     };
 
-    if (isDragging) {
+    if (isDragging || isResizing) {
       document.addEventListener("mousemove", handleMouseMove);
       document.addEventListener("mouseup", handleMouseUp);
     }
@@ -129,20 +278,22 @@ export default function FloatingBrowser({
       document.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("mouseup", handleMouseUp);
     };
-  }, [isDragging, dragOffset, isMaximized, size]);
+  }, [isDragging, isResizing, dragOffset, resizeStart, isMaximized, size]);
 
-  const addNewTab = () => {
+  const addNewTab = useCallback(() => {
     const newId = Date.now().toString();
     const newTab: BrowserTab = {
       id: newId,
       url: "https://www.google.com",
       title: "Nova aba",
+      sessionId: sessionId,
+      liveUrl: liveUrl,
     };
     setTabs((prev) => [...prev, newTab]);
     setActiveTabId(newId);
-  };
+  }, [sessionId, liveUrl]);
 
-  const closeTab = (tabId: string) => {
+  const closeTab = useCallback((tabId: string) => {
     if (tabs.length === 1) {
       onClose();
       return;
@@ -152,7 +303,7 @@ export default function FloatingBrowser({
     if (activeTabId === tabId) {
       setActiveTabId(newTabs[newTabs.length - 1].id);
     }
-  };
+  }, [tabs, activeTabId, onClose]);
 
   const navigateToUrl = async (url: string) => {
     if (!activeTab?.sessionId) {
@@ -224,6 +375,7 @@ export default function FloatingBrowser({
         <Badge variant="secondary" className="text-xs">
           {tabs.length} aba{tabs.length > 1 ? "s" : ""}
         </Badge>
+        <span className="text-xs text-muted-foreground">Clique para restaurar</span>
         <Button
           size="icon"
           variant="ghost"
@@ -253,12 +405,54 @@ export default function FloatingBrowser({
         height: size.height,
       };
 
+  const resizeHandleClass = "absolute bg-transparent hover:bg-primary/20 transition-colors";
+
   return (
     <div
       ref={containerRef}
       className="fixed z-[9999] bg-card border-2 border-border rounded-lg shadow-2xl flex flex-col overflow-hidden"
       style={windowStyle}
     >
+      {/* Resize handles - only show when not maximized */}
+      {!isMaximized && (
+        <>
+          {/* Corners */}
+          <div
+            className={`${resizeHandleClass} top-0 left-0 w-3 h-3 cursor-nw-resize rounded-tl-lg`}
+            onMouseDown={handleResizeStart("nw")}
+          />
+          <div
+            className={`${resizeHandleClass} top-0 right-0 w-3 h-3 cursor-ne-resize rounded-tr-lg`}
+            onMouseDown={handleResizeStart("ne")}
+          />
+          <div
+            className={`${resizeHandleClass} bottom-0 left-0 w-3 h-3 cursor-sw-resize rounded-bl-lg`}
+            onMouseDown={handleResizeStart("sw")}
+          />
+          <div
+            className={`${resizeHandleClass} bottom-0 right-0 w-3 h-3 cursor-se-resize rounded-br-lg`}
+            onMouseDown={handleResizeStart("se")}
+          />
+          {/* Edges */}
+          <div
+            className={`${resizeHandleClass} top-0 left-3 right-3 h-1 cursor-n-resize`}
+            onMouseDown={handleResizeStart("n")}
+          />
+          <div
+            className={`${resizeHandleClass} bottom-0 left-3 right-3 h-1 cursor-s-resize`}
+            onMouseDown={handleResizeStart("s")}
+          />
+          <div
+            className={`${resizeHandleClass} left-0 top-3 bottom-3 w-1 cursor-w-resize`}
+            onMouseDown={handleResizeStart("w")}
+          />
+          <div
+            className={`${resizeHandleClass} right-0 top-3 bottom-3 w-1 cursor-e-resize`}
+            onMouseDown={handleResizeStart("e")}
+          />
+        </>
+      )}
+
       {/* Title bar - draggable */}
       <div
         className={`flex items-center justify-between px-2 py-1 bg-muted/80 border-b select-none ${
@@ -275,6 +469,9 @@ export default function FloatingBrowser({
               Session: {activeTab.sessionId.slice(0, 6)}...
             </Badge>
           )}
+          <span className="text-[10px] text-muted-foreground hidden sm:inline">
+            Ctrl+T: nova aba | Ctrl+W: fechar | Esc: minimizar
+          </span>
         </div>
         <div className="flex items-center gap-1">
           <Button
@@ -282,7 +479,7 @@ export default function FloatingBrowser({
             variant="ghost"
             className="h-6 w-6 hover:bg-yellow-500/20"
             onClick={() => setIsMinimized(true)}
-            title="Minimizar"
+            title="Minimizar (Esc)"
           >
             <Minus className="h-3 w-3" />
           </Button>
@@ -291,7 +488,7 @@ export default function FloatingBrowser({
             variant="ghost"
             className="h-6 w-6 hover:bg-blue-500/20"
             onClick={() => setIsMaximized(!isMaximized)}
-            title={isMaximized ? "Restaurar" : "Maximizar"}
+            title={isMaximized ? "Restaurar (arrastar bordas)" : "Maximizar"}
           >
             {isMaximized ? (
               <Square className="h-3 w-3" />
@@ -311,7 +508,6 @@ export default function FloatingBrowser({
         </div>
       </div>
 
-      {/* Tabs bar */}
       {/* Tabs bar */}
       <div className="flex items-center bg-muted/50 border-b px-1">
         <div className="flex-1 overflow-x-auto">
@@ -345,6 +541,7 @@ export default function FloatingBrowser({
                     e.stopPropagation();
                     closeTab(tab.id);
                   }}
+                  title="Fechar aba (Ctrl+W)"
                 >
                   <X className="h-2.5 w-2.5" />
                 </Button>
@@ -357,7 +554,7 @@ export default function FloatingBrowser({
           variant="ghost"
           className="h-7 w-7 ml-1 flex-shrink-0"
           onClick={addNewTab}
-          title="Nova aba"
+          title="Nova aba (Ctrl+T)"
         >
           <Plus className="h-4 w-4" />
         </Button>
@@ -486,7 +683,7 @@ export default function FloatingBrowser({
                       {bookmarks.map((b, i) => (
                         <div
                           key={i}
-                          className="flex items-center gap-2 p-1.5 hover:bg-muted rounded cursor-pointer text-xs"
+                          className="flex items-center gap-2 p-1.5 hover:bg-muted rounded cursor-pointer text-xs group"
                           onClick={() => navigateToUrl(b.url)}
                         >
                           <img

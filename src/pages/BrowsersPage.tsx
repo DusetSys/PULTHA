@@ -2345,6 +2345,7 @@ export default function BrowsersPage() {
         }}
         onAddHistory={addToHistory}
         onClearHistory={clearHistory}
+        userId={user?.id}
       />
     </div>
   );
