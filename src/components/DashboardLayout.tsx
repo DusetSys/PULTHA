@@ -49,13 +49,10 @@ interface DashboardLayoutProps {
   description?: string;
 }
 
-// Simplified nav items - 4 main areas for users
+// Simplified nav items - only Dashboard and Services
 const navItems = [
   { id: "dashboard", name: "Dashboard", icon: Home, path: "/dashboard" },
-  { id: "social-networks", name: "Redes Sociais", icon: Smartphone, path: "/social-networks", highlight: true },
-  { id: "scraping-tools", name: "Raspagens", icon: ScanSearch, path: "/scraping-tools", highlight: true },
-  { id: "marketing-tools", name: "Marketing", icon: Rocket, path: "/marketing-tools", highlight: true },
-  { id: "services", name: "Serviços", icon: Settings, path: "/services", highlight: true },
+  { id: "services", name: "Serviços", icon: Settings, path: "/services" },
 ];
 
 // Admin-only items (shown in admin dropdown, not main nav)
@@ -200,16 +197,12 @@ export default function DashboardLayout({ children, title, description }: Dashbo
             )}
           </div>
 
-          {/* Navigation - Simplified for users */}
+          {/* Navigation - Only Dashboard and Services */}
           <div className="mb-6">
-            <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-              Menu Principal
-            </h2>
             <div className="space-y-2">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = location.pathname === item.path;
-                const isHighlighted = 'highlight' in item && item.highlight;
                 return (
                   <button
                     key={item.id}
@@ -217,8 +210,6 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                     className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
                       isActive
                         ? "bg-primary text-primary-foreground shadow-neon"
-                        : isHighlighted
-                        ? "bg-gradient-to-r from-telegram/20 to-whatsapp/20 border border-telegram/30 text-telegram hover:bg-telegram/30"
                         : "hover:bg-muted text-muted-foreground hover:text-foreground"
                     }`}
                   >
@@ -227,6 +218,16 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                   </button>
                 );
               })}
+              
+              {/* Logout button - big, right after services */}
+              <Button
+                variant="destructive"
+                onClick={handleLogout}
+                className="w-full justify-start gap-3 px-4 py-6 text-lg font-bold mt-4"
+              >
+                <LogOut className="w-6 h-6" />
+                Sair
+              </Button>
             </div>
           </div>
 
@@ -261,16 +262,6 @@ export default function DashboardLayout({ children, title, description }: Dashbo
 
           {/* Spacer */}
           <div className="flex-1" />
-
-          {/* Logout */}
-          <Button
-            variant="ghost"
-            onClick={handleLogout}
-            className="w-full justify-start text-muted-foreground hover:text-destructive"
-          >
-            <LogOut className="w-5 h-5 mr-2" />
-            Sair
-          </Button>
         </div>
       </aside>
 
