@@ -4,6 +4,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "@/hooks/use-toast";
 import { 
   Globe, 
@@ -14,11 +18,10 @@ import {
   RefreshCw,
   Wifi,
   WifiOff,
-  Chrome,
   Loader2,
-  X
+  X,
+  Chrome
 } from "lucide-react";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import ScrapingAnalyticsDashboard from "@/components/ScrapingAnalyticsDashboard";
 import FloatingBrowser from "@/components/FloatingBrowser";
@@ -36,6 +39,24 @@ interface Proxy {
   is_healthy: boolean | null;
   latency_ms: number | null;
 }
+
+// Browser options
+const BROWSER_OPTIONS = [
+  { 
+    id: "chrome", 
+    name: "Google Chrome", 
+    icon: "🌐", 
+    color: "#4285F4",
+    description: "Navegador mais popular" 
+  },
+  { 
+    id: "edge", 
+    name: "Microsoft Edge", 
+    icon: "🌊", 
+    color: "#0078D7",
+    description: "Baseado em Chromium" 
+  },
+];
 
 // Country flags mapping
 const COUNTRY_FLAGS: Record<string, string> = {
@@ -74,9 +95,16 @@ export default function BrowsersPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("browser");
   
+  // Selection modal
+  const [showSelectionModal, setShowSelectionModal] = useState(false);
+  const [selectedBrowserType, setSelectedBrowserType] = useState<string>("chrome");
+  const [selectedProxyId, setSelectedProxyId] = useState<string>("none");
+  
   // Browser state
   const [showBrowser, setShowBrowser] = useState(false);
-  const [selectedProxy, setSelectedProxy] = useState<Proxy | null>(null);
+  const [activeProxy, setActiveProxy] = useState<Proxy | null>(null);
+  const [activeBrowserType, setActiveBrowserType] = useState<string>("chrome");
+  const [proxyEnabled, setProxyEnabled] = useState(true);
   const [browserKey, setBrowserKey] = useState(0);
   const [browserBookmarks, setBrowserBookmarks] = useState<{url: string; title: string; favicon?: string}[]>([]);
   const [browserHistory, setBrowserHistory] = useState<{url: string; visitedAt: string}[]>([]);
@@ -142,29 +170,42 @@ export default function BrowsersPage() {
     }
   };
 
-  const openBrowserWithProxy = (proxy: Proxy) => {
-    setSelectedProxy(proxy);
-    setBrowserKey(prev => prev + 1);
-    setShowBrowser(true);
-    toast({ 
-      title: "Navegador aberto!", 
-      description: `Conectado via ${proxy.name} (${proxy.host}:${proxy.port})` 
-    });
+  const openSelectionModal = () => {
+    setSelectedBrowserType("chrome");
+    setSelectedProxyId("none");
+    setShowSelectionModal(true);
   };
 
-  const openBrowserDirect = () => {
-    setSelectedProxy(null);
+  const confirmAndOpenBrowser = () => {
+    const proxy = selectedProxyId !== "none" ? proxies.find(p => p.id === selectedProxyId) : null;
+    
+    setActiveBrowserType(selectedBrowserType);
+    setActiveProxy(proxy || null);
+    setProxyEnabled(!!proxy);
     setBrowserKey(prev => prev + 1);
+    setShowSelectionModal(false);
     setShowBrowser(true);
+    
+    const browserName = BROWSER_OPTIONS.find(b => b.id === selectedBrowserType)?.name || "Navegador";
+    const proxyInfo = proxy ? `${proxy.name} (${proxy.host}:${proxy.port})` : "Sem proxy";
+    
     toast({ 
-      title: "Navegador aberto!", 
-      description: "Modo direto (sem proxy)" 
+      title: `${browserName} aberto!`, 
+      description: proxyInfo 
     });
   };
 
   const closeBrowser = () => {
     setShowBrowser(false);
-    setSelectedProxy(null);
+    setActiveProxy(null);
+  };
+
+  const toggleProxy = () => {
+    setProxyEnabled(!proxyEnabled);
+    toast({
+      title: proxyEnabled ? "Proxy desligado" : "Proxy ligado",
+      description: proxyEnabled ? "Conexão direta ativa" : `Conectado via ${activeProxy?.name}`,
+    });
   };
 
   const getCountryDisplay = (countryCode: string | null) => {
@@ -173,13 +214,6 @@ export default function BrowsersPage() {
       flag: COUNTRY_FLAGS[countryCode] || "🌐",
       name: COUNTRY_NAMES[countryCode] || countryCode,
     };
-  };
-
-  const getProxyString = (proxy: Proxy): string => {
-    if (proxy.username && proxy.password) {
-      return `${proxy.proxy_type}://${proxy.username}:${proxy.password}@${proxy.host}:${proxy.port}`;
-    }
-    return `${proxy.proxy_type}://${proxy.host}:${proxy.port}`;
   };
 
   // Group proxies by country
@@ -221,12 +255,9 @@ export default function BrowsersPage() {
             <RefreshCw className="h-4 w-4 mr-2" />
             Atualizar
           </Button>
-          <Button 
-            onClick={openBrowserDirect}
-            variant="secondary"
-          >
-            <Globe className="h-4 w-4 mr-2" />
-            Abrir Sem Proxy
+          <Button onClick={openSelectionModal}>
+            <Play className="h-4 w-4 mr-2" />
+            Abrir Navegador
           </Button>
         </div>
       </div>
@@ -244,129 +275,224 @@ export default function BrowsersPage() {
         </TabsList>
 
         <TabsContent value="browser" className="space-y-6">
-          {/* Status Card */}
+          {/* Active Browser Status */}
           {showBrowser && (
             <Card className="border-primary/50 bg-primary/5">
               <CardContent className="p-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between flex-wrap gap-3">
                   <div className="flex items-center gap-3">
                     <div className="h-3 w-3 bg-green-500 rounded-full animate-pulse" />
-                    <span className="font-medium">Navegador ativo</span>
-                    {selectedProxy ? (
-                      <Badge variant="secondary">
-                        {getCountryDisplay(selectedProxy.country_code).flag} {selectedProxy.name}
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline">Conexão Direta</Badge>
-                    )}
+                    <span className="font-medium">
+                      {BROWSER_OPTIONS.find(b => b.id === activeBrowserType)?.icon}{" "}
+                      {BROWSER_OPTIONS.find(b => b.id === activeBrowserType)?.name} ativo
+                    </span>
                   </div>
-                  <Button variant="ghost" size="sm" onClick={closeBrowser}>
-                    <X className="h-4 w-4 mr-1" />
-                    Fechar
-                  </Button>
+                  
+                  <div className="flex items-center gap-2">
+                    {activeProxy && (
+                      <Button
+                        variant={proxyEnabled ? "default" : "outline"}
+                        size="sm"
+                        onClick={toggleProxy}
+                        className="gap-2"
+                      >
+                        {proxyEnabled ? (
+                          <>
+                            <Shield className="h-4 w-4" />
+                            {getCountryDisplay(activeProxy.country_code).flag} Proxy Ativo
+                          </>
+                        ) : (
+                          <>
+                            <WifiOff className="h-4 w-4" />
+                            Proxy Desligado
+                          </>
+                        )}
+                      </Button>
+                    )}
+                    {!activeProxy && (
+                      <Badge variant="outline">
+                        <Globe className="h-3 w-3 mr-1" />
+                        Conexão Direta
+                      </Badge>
+                    )}
+                    <Button variant="ghost" size="sm" onClick={closeBrowser}>
+                      <X className="h-4 w-4 mr-1" />
+                      Fechar
+                    </Button>
+                  </div>
                 </div>
               </CardContent>
             </Card>
           )}
 
-          {/* Proxies List */}
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold flex items-center gap-2">
-              <Shield className="h-5 w-5" />
-              Seus Proxies ({proxies.length})
-            </h2>
-
-            {proxies.length === 0 ? (
-              <Card>
-                <CardContent className="p-8 text-center">
+          {/* Proxies Info */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Shield className="h-5 w-5" />
+                Proxies Disponíveis ({proxies.length})
+              </CardTitle>
+              <CardDescription>
+                Configure seus proxies no Gerenciador de Proxies para usar aqui
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {proxies.length === 0 ? (
+                <div className="text-center py-8">
                   <WifiOff className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                  <h3 className="font-semibold text-lg mb-2">Nenhum proxy configurado</h3>
-                  <p className="text-muted-foreground mb-4">
-                    Adicione proxies na página de Gerenciador de Proxies para usar o navegador virtual com diferentes localizações.
+                  <p className="text-muted-foreground">
+                    Nenhum proxy configurado. Você ainda pode usar o navegador em modo direto.
                   </p>
-                  <Button variant="outline" onClick={openBrowserDirect}>
-                    <Globe className="h-4 w-4 mr-2" />
-                    Usar Sem Proxy
-                  </Button>
-                </CardContent>
-              </Card>
-            ) : (
-              <ScrollArea className="h-[500px]">
-                <div className="space-y-6 pr-4">
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
                   {Object.entries(groupedProxies).map(([country, countryProxies]) => {
                     const { flag, name } = getCountryDisplay(country === "OTHER" ? null : country);
+                    const healthyCount = countryProxies.filter(p => p.is_healthy).length;
                     return (
-                      <div key={country} className="space-y-3">
-                        <h3 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                          <span className="text-lg">{flag}</span>
-                          {name} ({countryProxies.length})
-                        </h3>
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                          {countryProxies.map((proxy) => (
-                            <Card 
-                              key={proxy.id} 
-                              className={`cursor-pointer transition-all hover:shadow-md hover:border-primary/50 ${
-                                selectedProxy?.id === proxy.id ? 'border-primary ring-2 ring-primary/20' : ''
-                              }`}
-                              onClick={() => openBrowserWithProxy(proxy)}
-                            >
-                              <CardContent className="p-4">
-                                <div className="flex items-start justify-between mb-3">
-                                  <div className="flex items-center gap-2">
-                                    <div className={`h-2 w-2 rounded-full ${proxy.is_healthy ? 'bg-green-500' : 'bg-red-500'}`} />
-                                    <span className="font-medium truncate max-w-[150px]">{proxy.name}</span>
-                                  </div>
-                                  <Badge variant={proxy.is_healthy ? "default" : "destructive"} className="text-xs">
-                                    {proxy.is_healthy ? "Online" : "Offline"}
-                                  </Badge>
-                                </div>
-                                
-                                <div className="space-y-2 text-sm text-muted-foreground">
-                                  <div className="flex items-center gap-2">
-                                    <Wifi className="h-3 w-3" />
-                                    <span className="font-mono text-xs">{proxy.host}:{proxy.port}</span>
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <Shield className="h-3 w-3" />
-                                    <span className="uppercase">{proxy.proxy_type}</span>
-                                  </div>
-                                  {proxy.latency_ms && (
-                                    <div className="flex items-center gap-2">
-                                      <MapPin className="h-3 w-3" />
-                                      <span>{proxy.latency_ms}ms</span>
-                                    </div>
-                                  )}
-                                </div>
-
-                                <Button 
-                                  className="w-full mt-3" 
-                                  size="sm"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openBrowserWithProxy(proxy);
-                                  }}
-                                  disabled={!proxy.is_healthy}
-                                >
-                                  <Play className="h-4 w-4 mr-2" />
-                                  Abrir Navegador
-                                </Button>
-                              </CardContent>
-                            </Card>
-                          ))}
-                        </div>
+                      <div key={country} className="text-center p-3 rounded-lg bg-muted/50">
+                        <span className="text-2xl">{flag}</span>
+                        <p className="text-sm font-medium mt-1">{name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {healthyCount}/{countryProxies.length} online
+                        </p>
                       </div>
                     );
                   })}
                 </div>
-              </ScrollArea>
-            )}
-          </div>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="analytics">
           <ScrapingAnalyticsDashboard />
         </TabsContent>
       </Tabs>
+
+      {/* Selection Modal */}
+      <Dialog open={showSelectionModal} onOpenChange={setShowSelectionModal}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Monitor className="h-5 w-5" />
+              Configurar Navegador
+            </DialogTitle>
+            <DialogDescription>
+              Escolha o navegador e proxy antes de abrir
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-6 py-4">
+            {/* Browser Selection */}
+            <div className="space-y-3">
+              <Label className="text-sm font-medium">Navegador</Label>
+              <RadioGroup 
+                value={selectedBrowserType} 
+                onValueChange={setSelectedBrowserType}
+                className="grid grid-cols-2 gap-3"
+              >
+                {BROWSER_OPTIONS.map((browser) => (
+                  <div key={browser.id}>
+                    <RadioGroupItem
+                      value={browser.id}
+                      id={browser.id}
+                      className="peer sr-only"
+                    />
+                    <Label
+                      htmlFor={browser.id}
+                      className="flex flex-col items-center justify-center rounded-lg border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary cursor-pointer"
+                    >
+                      <span className="text-3xl mb-2">{browser.icon}</span>
+                      <span className="font-medium">{browser.name}</span>
+                      <span className="text-xs text-muted-foreground">{browser.description}</span>
+                    </Label>
+                  </div>
+                ))}
+              </RadioGroup>
+            </div>
+
+            {/* Proxy Selection */}
+            <div className="space-y-3">
+              <Label className="text-sm font-medium">Proxy</Label>
+              <RadioGroup 
+                value={selectedProxyId} 
+                onValueChange={setSelectedProxyId}
+              >
+                <ScrollArea className="h-[200px] rounded-md border p-2">
+                  {/* No proxy option */}
+                  <div className="flex items-center space-x-3 p-2 rounded hover:bg-muted/50">
+                    <RadioGroupItem value="none" id="proxy-none" />
+                    <Label htmlFor="proxy-none" className="flex items-center gap-2 cursor-pointer flex-1">
+                      <Globe className="h-4 w-4" />
+                      <div>
+                        <p className="font-medium">Sem Proxy</p>
+                        <p className="text-xs text-muted-foreground">Conexão direta</p>
+                      </div>
+                    </Label>
+                  </div>
+
+                  {/* Proxy options grouped by country */}
+                  {Object.entries(groupedProxies).map(([country, countryProxies]) => {
+                    const { flag, name } = getCountryDisplay(country === "OTHER" ? null : country);
+                    return (
+                      <div key={country} className="mt-3">
+                        <p className="text-xs font-medium text-muted-foreground mb-2 px-2">
+                          {flag} {name}
+                        </p>
+                        {countryProxies.map((proxy) => (
+                          <div 
+                            key={proxy.id} 
+                            className={`flex items-center space-x-3 p-2 rounded hover:bg-muted/50 ${!proxy.is_healthy ? 'opacity-50' : ''}`}
+                          >
+                            <RadioGroupItem 
+                              value={proxy.id} 
+                              id={`proxy-${proxy.id}`}
+                              disabled={!proxy.is_healthy}
+                            />
+                            <Label 
+                              htmlFor={`proxy-${proxy.id}`} 
+                              className="flex items-center gap-2 cursor-pointer flex-1"
+                            >
+                              <div className={`h-2 w-2 rounded-full ${proxy.is_healthy ? 'bg-green-500' : 'bg-red-500'}`} />
+                              <div className="flex-1">
+                                <p className="font-medium text-sm">{proxy.name}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {proxy.host}:{proxy.port}
+                                  {proxy.latency_ms && ` • ${proxy.latency_ms}ms`}
+                                </p>
+                              </div>
+                              <Badge variant={proxy.is_healthy ? "default" : "destructive"} className="text-xs">
+                                {proxy.is_healthy ? "Online" : "Offline"}
+                              </Badge>
+                            </Label>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
+
+                  {proxies.length === 0 && (
+                    <p className="text-center text-muted-foreground py-4 text-sm">
+                      Nenhum proxy configurado
+                    </p>
+                  )}
+                </ScrollArea>
+              </RadioGroup>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setShowSelectionModal(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={confirmAndOpenBrowser}>
+              <Play className="h-4 w-4 mr-2" />
+              Abrir Navegador
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Floating Browser */}
       {showBrowser && (
