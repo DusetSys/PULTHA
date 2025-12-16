@@ -40,7 +40,11 @@ import {
   Phone,
   Image,
   UserPlus,
-  BarChart3
+  BarChart3,
+  ArrowLeft,
+  ArrowRight,
+  Home,
+  Lock
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -169,6 +173,8 @@ export default function BrowsersPage() {
   const [savingContacts, setSavingContacts] = useState(false);
   const [showEmbeddedBrowser, setShowEmbeddedBrowser] = useState(false);
   const [embeddedBrowserUrl, setEmbeddedBrowserUrl] = useState<string>("");
+  const [browserNavUrl, setBrowserNavUrl] = useState<string>("");
+  const [browserKey, setBrowserKey] = useState(0);
 
   useEffect(() => {
     if (user) {
@@ -2051,10 +2057,11 @@ export default function BrowsersPage() {
       <Dialog open={showEmbeddedBrowser} onOpenChange={setShowEmbeddedBrowser}>
         <DialogContent className="max-w-[95vw] w-[95vw] h-[90vh] max-h-[90vh] p-0">
           <div className="flex flex-col h-full">
-            <div className="flex items-center justify-between p-3 border-b bg-muted/50">
+            {/* Header com título e botões */}
+            <div className="flex items-center justify-between px-3 py-2 border-b bg-muted/50">
               <div className="flex items-center gap-3">
                 <Monitor className="h-5 w-5 text-green-600" />
-                <span className="font-medium">Navegador Virtual</span>
+                <span className="font-medium text-sm">Navegador Virtual</span>
                 {launchResult?.hyperbrowser?.sessionId && (
                   <Badge variant="outline" className="text-xs">
                     ID: {launchResult.hyperbrowser.sessionId.slice(0, 8)}...
@@ -2065,28 +2072,126 @@ export default function BrowsersPage() {
                 <Button 
                   size="sm" 
                   variant="outline"
-                  className="gap-1"
+                  className="gap-1 h-7 text-xs"
                   onClick={() => window.open(embeddedBrowserUrl, '_blank')}
                 >
                   <ExternalLink className="h-3 w-3" />
-                  Abrir em Nova Aba
+                  Nova Aba
                 </Button>
                 <Button 
                   size="sm" 
                   variant="ghost"
+                  className="h-7 w-7 p-0"
                   onClick={() => setShowEmbeddedBrowser(false)}
                 >
                   <X className="h-4 w-4" />
                 </Button>
               </div>
             </div>
-            <div className="flex-1 bg-black">
+
+            {/* Barra de navegação estilo navegador */}
+            <div className="flex items-center gap-2 px-3 py-2 border-b bg-background">
+              {/* Controles de navegação */}
+              <div className="flex items-center gap-1">
+                <Button 
+                  size="icon" 
+                  variant="ghost" 
+                  className="h-8 w-8"
+                  onClick={() => {
+                    // Reload iframe to simulate back (limited in cross-origin)
+                    setBrowserKey(prev => prev + 1);
+                  }}
+                  title="Recarregar"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </Button>
+                <Button 
+                  size="icon" 
+                  variant="ghost" 
+                  className="h-8 w-8"
+                  disabled
+                  title="Avançar"
+                >
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+                <Button 
+                  size="icon" 
+                  variant="ghost" 
+                  className="h-8 w-8"
+                  onClick={() => setBrowserKey(prev => prev + 1)}
+                  title="Recarregar página"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </Button>
+                <Button 
+                  size="icon" 
+                  variant="ghost" 
+                  className="h-8 w-8"
+                  onClick={() => {
+                    setBrowserNavUrl("https://www.google.com");
+                    setBrowserKey(prev => prev + 1);
+                  }}
+                  title="Página inicial"
+                >
+                  <Home className="h-4 w-4" />
+                </Button>
+              </div>
+
+              {/* Barra de URL */}
+              <div className="flex-1 flex items-center gap-2">
+                <div className="flex-1 relative">
+                  <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center">
+                    <Lock className="h-3 w-3 text-green-600" />
+                  </div>
+                  <Input
+                    value={browserNavUrl || embeddedBrowserUrl}
+                    onChange={(e) => setBrowserNavUrl(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && browserNavUrl.trim()) {
+                        let url = browserNavUrl.trim();
+                        if (!url.startsWith('http://') && !url.startsWith('https://')) {
+                          url = 'https://' + url;
+                        }
+                        setBrowserNavUrl(url);
+                        setEmbeddedBrowserUrl(url);
+                        setBrowserKey(prev => prev + 1);
+                      }
+                    }}
+                    placeholder="Digite uma URL e pressione Enter"
+                    className="pl-8 h-8 text-sm font-mono bg-muted/50"
+                  />
+                </div>
+                <Button 
+                  size="sm"
+                  variant="secondary"
+                  className="h-8 gap-1"
+                  onClick={() => {
+                    if (browserNavUrl.trim()) {
+                      let url = browserNavUrl.trim();
+                      if (!url.startsWith('http://') && !url.startsWith('https://')) {
+                        url = 'https://' + url;
+                      }
+                      setBrowserNavUrl(url);
+                      setEmbeddedBrowserUrl(url);
+                      setBrowserKey(prev => prev + 1);
+                    }
+                  }}
+                >
+                  <Globe className="h-3 w-3" />
+                  Ir
+                </Button>
+              </div>
+            </div>
+
+            {/* Área do navegador */}
+            <div className="flex-1 bg-white">
               {embeddedBrowserUrl && (
                 <iframe
-                  src={embeddedBrowserUrl}
+                  key={browserKey}
+                  src={browserNavUrl || embeddedBrowserUrl}
                   className="w-full h-full border-0"
                   title="Navegador Virtual Hyperbrowser"
-                  sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals"
+                  sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals allow-top-navigation"
                   allow="clipboard-read; clipboard-write"
                 />
               )}
