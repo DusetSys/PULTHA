@@ -406,22 +406,41 @@ async function handleSmsMan(
       const balanceResp = await fetch(`${baseUrl}?token=${apiKey}&action=getBalance`);
       const balanceText = await balanceResp.text();
       console.log('SMS-Man get_balance response:', balanceText);
+      if (!balanceText || balanceText.trim() === '') {
+        return jsonResponse({ balance: 0, currency: 'RUB', error: 'Resposta vazia' });
+      }
       try {
         const balanceData = JSON.parse(balanceText);
         return jsonResponse({ balance: parseFloat(balanceData.balance || 0), currency: 'RUB' });
       } catch {
-        throw new Error(`SMS-Man API error: ${balanceText}`);
+        return jsonResponse({ balance: 0, currency: 'RUB', error: `Erro ao processar resposta` });
       }
 
     case 'get_countries':
       const countriesResp = await fetch(`${baseUrl}?token=${apiKey}&action=getCountries`);
-      const countriesData = await countriesResp.json();
-      return jsonResponse(countriesData);
+      const countriesText = await countriesResp.text();
+      if (!countriesText || countriesText.trim() === '') {
+        return jsonResponse({});
+      }
+      try {
+        const countriesData = JSON.parse(countriesText);
+        return jsonResponse(countriesData);
+      } catch {
+        return jsonResponse({});
+      }
 
     case 'get_products':
       const productsResp = await fetch(`${baseUrl}?token=${apiKey}&action=getServices&country_id=${params.country || '1'}`);
-      const productsData = await productsResp.json();
-      return jsonResponse(productsData);
+      const productsText = await productsResp.text();
+      if (!productsText || productsText.trim() === '') {
+        return jsonResponse({});
+      }
+      try {
+        const productsData = JSON.parse(productsText);
+        return jsonResponse(productsData);
+      } catch {
+        return jsonResponse({});
+      }
 
     case 'buy_number':
       const buyResp = await fetch(`${baseUrl}?token=${apiKey}&action=getNumber&service=${params.product}&country_id=${params.country || '1'}`);
