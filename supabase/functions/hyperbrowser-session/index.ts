@@ -15,6 +15,38 @@ interface HyperbrowserRequest {
   userAgent?: string;
 }
 
+// Helper function to safely parse API responses
+async function parseApiResponse(response: Response, context: string): Promise<{ ok: boolean; data?: any; error?: string }> {
+  const contentType = response.headers.get('content-type') || '';
+  const responseText = await response.text();
+  
+  console.log(`${context} - Status: ${response.status}, Content-Type: ${contentType}`);
+  
+  if (!response.ok) {
+    console.error(`${context} - Error response: ${responseText.substring(0, 500)}`);
+    return { 
+      ok: false, 
+      error: `API returned ${response.status}: ${contentType.includes('html') ? 'HTML error page (check API key and endpoint)' : responseText.substring(0, 200)}` 
+    };
+  }
+  
+  if (!contentType.includes('application/json')) {
+    console.error(`${context} - Non-JSON response: ${responseText.substring(0, 500)}`);
+    return { 
+      ok: false, 
+      error: `Expected JSON but got ${contentType}. Response: ${responseText.substring(0, 100)}` 
+    };
+  }
+  
+  try {
+    const data = JSON.parse(responseText);
+    return { ok: true, data };
+  } catch (e) {
+    console.error(`${context} - JSON parse error: ${e}`);
+    return { ok: false, error: `Failed to parse JSON: ${responseText.substring(0, 100)}` };
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -24,6 +56,7 @@ serve(async (req) => {
     const HYPERBROWSER_API_KEY = Deno.env.get('HYPERBROWSER_API_KEY');
     
     if (!HYPERBROWSER_API_KEY) {
+      console.error('HYPERBROWSER_API_KEY not configured');
       return new Response(
         JSON.stringify({ error: 'Hyperbrowser API key not configured' }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -59,14 +92,12 @@ serve(async (req) => {
 
     switch (request.action) {
       case 'create_session': {
-        // Create a new browser session with Hyperbrowser
         const sessionConfig: any = {
           profile: {
             persistProfile: true,
           },
         };
 
-        // Add proxy configuration if specified
         if (request.proxyCountry) {
           sessionConfig.proxy = {
             type: 'hyperbrowser',
@@ -74,7 +105,6 @@ serve(async (req) => {
           };
         }
 
-        // Add custom user agent if specified
         if (request.userAgent) {
           sessionConfig.profile.userAgent = request.userAgent;
         }
@@ -90,20 +120,18 @@ serve(async (req) => {
           body: JSON.stringify(sessionConfig),
         });
 
-        const createData = await createResponse.json();
-        console.log('Hyperbrowser create response:', JSON.stringify(createData));
-
-        if (!createResponse.ok) {
+        const parsed = await parseApiResponse(createResponse, 'create_session');
+        
+        if (!parsed.ok) {
           return new Response(
-            JSON.stringify({ 
-              error: 'Failed to create Hyperbrowser session', 
-              details: createData 
-            }),
-            { status: createResponse.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            JSON.stringify({ error: parsed.error }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
           );
         }
 
-        // Update browser_sessions table with Hyperbrowser session info
+        const createData = parsed.data;
+        console.log('Hyperbrowser create response:', JSON.stringify(createData));
+
         if (request.browserSessionId) {
           await supabase
             .from('browser_sessions')
@@ -149,10 +177,8 @@ serve(async (req) => {
           },
         });
 
-        const stopData = await stopResponse.json();
-        console.log('Hyperbrowser stop response:', JSON.stringify(stopData));
+        const parsed = await parseApiResponse(stopResponse, 'stop_session');
 
-        // Update browser_sessions if linked
         if (request.browserSessionId) {
           await supabase
             .from('browser_sessions')
@@ -167,7 +193,7 @@ serve(async (req) => {
         }
 
         return new Response(
-          JSON.stringify({ success: true, data: stopData }),
+          JSON.stringify({ success: true, data: parsed.data || null }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
@@ -187,10 +213,17 @@ serve(async (req) => {
           },
         });
 
-        const sessionData = await getResponse.json();
+        const parsed = await parseApiResponse(getResponse, 'get_session');
+
+        if (!parsed.ok) {
+          return new Response(
+            JSON.stringify({ error: parsed.error }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
 
         return new Response(
-          JSON.stringify({ success: true, session: sessionData }),
+          JSON.stringify({ success: true, session: parsed.data }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
@@ -205,7 +238,6 @@ serve(async (req) => {
 
         console.log(`Navigating session ${request.sessionId} to ${request.url}`);
 
-        // Use scrape endpoint for navigation
         const navResponse = await fetch(`${baseUrl}/scrape`, {
           method: 'POST',
           headers: {
@@ -221,10 +253,17 @@ serve(async (req) => {
           }),
         });
 
-        const navData = await navResponse.json();
+        const parsed = await parseApiResponse(navResponse, 'navigate');
+
+        if (!parsed.ok) {
+          return new Response(
+            JSON.stringify({ error: parsed.error }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
 
         return new Response(
-          JSON.stringify({ success: true, data: navData }),
+          JSON.stringify({ success: true, data: parsed.data }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
@@ -254,10 +293,17 @@ serve(async (req) => {
           }),
         });
 
-        const screenshotData = await screenshotResponse.json();
+        const parsed = await parseApiResponse(screenshotResponse, 'screenshot');
+
+        if (!parsed.ok) {
+          return new Response(
+            JSON.stringify({ error: parsed.error }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
 
         return new Response(
-          JSON.stringify({ success: true, data: screenshotData }),
+          JSON.stringify({ success: true, data: parsed.data }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
@@ -292,10 +338,17 @@ serve(async (req) => {
           body: JSON.stringify(scrapeConfig),
         });
 
-        const scrapeData = await scrapeResponse.json();
+        const parsed = await parseApiResponse(scrapeResponse, 'scrape');
+
+        if (!parsed.ok) {
+          return new Response(
+            JSON.stringify({ error: parsed.error }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
 
         return new Response(
-          JSON.stringify({ success: true, data: scrapeData }),
+          JSON.stringify({ success: true, data: parsed.data }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
@@ -330,14 +383,24 @@ serve(async (req) => {
           body: JSON.stringify(scrapeWithSSConfig),
         });
 
-        const scrapeWithSSData = await scrapeWithSSResponse.json();
+        const parsed = await parseApiResponse(scrapeWithSSResponse, 'scrape_with_screenshot');
+
+        if (!parsed.ok) {
+          return new Response(
+            JSON.stringify({ error: parsed.error }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
         console.log('Scrape with screenshot response received');
 
         return new Response(
-          JSON.stringify({ success: true, data: scrapeWithSSData }),
+          JSON.stringify({ success: true, data: parsed.data }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
+
+      default:
         return new Response(
           JSON.stringify({ error: 'Invalid action' }),
           { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
