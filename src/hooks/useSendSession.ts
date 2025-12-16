@@ -147,7 +147,7 @@ export function useSendSession(campaignId: string | undefined) {
     async (entry: ActivityLogEntry) => {
       if (!session) return;
 
-      const newLog = [...(session.activity_log || []), entry].slice(-100) as unknown[];
+      const newLog: ActivityLogEntry[] = [...(session.activity_log || []), entry].slice(-100);
 
       await supabase
         .from("send_sessions")
