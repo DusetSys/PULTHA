@@ -11,7 +11,14 @@ import {
   Home,
   ExternalLink,
   Globe,
+  Plus,
 } from "lucide-react";
+
+interface BrowserTab {
+  id: string;
+  url: string;
+  title: string;
+}
 
 interface FloatingBrowserProps {
   isOpen: boolean;
@@ -26,9 +33,14 @@ const FloatingBrowser = ({
 }: FloatingBrowserProps) => {
   const [isMinimized, setIsMinimized] = useState(false);
   const [isMaximized, setIsMaximized] = useState(true);
+  const [tabs, setTabs] = useState<BrowserTab[]>([
+    { id: "1", url: initialUrl, title: "Nova aba" }
+  ]);
+  const [activeTabId, setActiveTabId] = useState("1");
   const [url, setUrl] = useState(initialUrl);
-  const [currentUrl, setCurrentUrl] = useState(initialUrl);
   const [key, setKey] = useState(0);
+
+  const activeTab = tabs.find(t => t.id === activeTabId);
 
   const handleNavigate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,7 +48,9 @@ const FloatingBrowser = ({
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
       finalUrl = "https://" + url;
     }
-    setCurrentUrl(finalUrl);
+    setTabs(prev => prev.map(t => 
+      t.id === activeTabId ? { ...t, url: finalUrl, title: finalUrl } : t
+    ));
     setUrl(finalUrl);
     setKey(prev => prev + 1);
   };
@@ -46,13 +60,53 @@ const FloatingBrowser = ({
   };
 
   const handleHome = () => {
-    setCurrentUrl("https://www.google.com");
-    setUrl("https://www.google.com");
+    const homeUrl = "https://www.google.com";
+    setTabs(prev => prev.map(t => 
+      t.id === activeTabId ? { ...t, url: homeUrl, title: "Google" } : t
+    ));
+    setUrl(homeUrl);
     setKey(prev => prev + 1);
   };
 
   const openInNewTab = () => {
-    window.open(currentUrl, "_blank");
+    window.open(activeTab?.url || url, "_blank");
+  };
+
+  const addNewTab = () => {
+    const newTab: BrowserTab = {
+      id: Date.now().toString(),
+      url: "https://www.google.com",
+      title: "Nova aba",
+    };
+    setTabs(prev => [...prev, newTab]);
+    setActiveTabId(newTab.id);
+    setUrl(newTab.url);
+    setKey(prev => prev + 1);
+  };
+
+  const closeTab = (tabId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (tabs.length === 1) {
+      onClose();
+      return;
+    }
+    const newTabs = tabs.filter(t => t.id !== tabId);
+    setTabs(newTabs);
+    if (activeTabId === tabId) {
+      const newActiveTab = newTabs[newTabs.length - 1];
+      setActiveTabId(newActiveTab.id);
+      setUrl(newActiveTab.url);
+      setKey(prev => prev + 1);
+    }
+  };
+
+  const selectTab = (tabId: string) => {
+    setActiveTabId(tabId);
+    const tab = tabs.find(t => t.id === tabId);
+    if (tab) {
+      setUrl(tab.url);
+      setKey(prev => prev + 1);
+    }
   };
 
   if (!isOpen) return null;
@@ -64,7 +118,7 @@ const FloatingBrowser = ({
         onClick={() => setIsMinimized(false)}
       >
         <Monitor className="h-4 w-4" />
-        <span className="text-sm font-medium">Navegador</span>
+        <span className="text-sm font-medium">Navegador ({tabs.length})</span>
       </div>
     );
   }
@@ -92,6 +146,35 @@ const FloatingBrowser = ({
             <X className="h-3 w-3" />
           </Button>
         </div>
+      </div>
+
+      {/* Tabs bar */}
+      <div className="flex items-center bg-muted/30 border-b px-2 py-1 gap-1 overflow-x-auto">
+        {tabs.map((tab) => (
+          <div
+            key={tab.id}
+            className={`flex items-center gap-1 px-3 py-1.5 rounded-t text-sm cursor-pointer max-w-[180px] min-w-[100px] group transition-colors ${
+              activeTabId === tab.id 
+                ? "bg-background border-t border-l border-r border-border" 
+                : "hover:bg-muted/50"
+            }`}
+            onClick={() => selectTab(tab.id)}
+          >
+            <Globe className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
+            <span className="truncate flex-1 text-xs">{tab.title}</span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-4 w-4 opacity-0 group-hover:opacity-100 flex-shrink-0 hover:bg-destructive/20"
+              onClick={(e) => closeTab(tab.id, e)}
+            >
+              <X className="h-2 w-2" />
+            </Button>
+          </div>
+        ))}
+        <Button variant="ghost" size="icon" className="h-7 w-7 flex-shrink-0" onClick={addNewTab}>
+          <Plus className="h-3 w-3" />
+        </Button>
       </div>
 
       {/* Navigation bar */}
@@ -124,7 +207,7 @@ const FloatingBrowser = ({
       <div className="flex-1 bg-white relative">
         <iframe
           key={key}
-          src={currentUrl}
+          src={activeTab?.url || url}
           className="w-full h-full border-0"
           sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-downloads"
           title="Browser"
