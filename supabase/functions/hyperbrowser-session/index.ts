@@ -112,7 +112,7 @@ serve(async (req) => {
       }
     }
 
-    if (authError || !user) {
+    if (!user) {
       return new Response(
         JSON.stringify({ success: false, error: 'Sessão expirada. Faça login novamente.', code: 'SESSION_EXPIRED' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

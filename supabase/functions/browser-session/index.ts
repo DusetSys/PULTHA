@@ -224,7 +224,7 @@ serve(async (req) => {
       }
     }
 
-    if (authError || !user) {
+    if (!user) {
       console.error("[Browser Session] Auth error:", authError?.message || "No user found");
       return new Response(
         JSON.stringify({ success: false, error: "Sessão expirada. Faça login novamente.", code: "SESSION_EXPIRED" }),
