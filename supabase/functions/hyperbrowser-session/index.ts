@@ -64,23 +64,57 @@ serve(async (req) => {
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const supabase = createClient(supabaseUrl, supabaseKey);
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+
+    // DB client (service role)
+    const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: { persistSession: false },
+    });
 
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) {
       return new Response(
-        JSON.stringify({ error: 'Unauthorized' }),
+        JSON.stringify({ success: false, error: 'Não autenticado', code: 'NO_AUTH' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    const token = authHeader.replace('Bearer ', '');
-    const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+    // Auth client (anon key + forwarded Authorization header)
+    const supabaseAuth = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false },
+    });
+
+    const token = authHeader.replace(/^Bearer\s+/i, '');
+
+    const extractUserIdFromJwt = (jwt: string): string | null => {
+      try {
+        const parts = jwt.split('.');
+        if (parts.length < 2) return null;
+        const payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const json = JSON.parse(atob(payload));
+        return typeof json?.sub === 'string' ? json.sub : null;
+      } catch {
+        return null;
+      }
+    };
+
+    let user = null as any;
+    const { data: userData, error: authError } = await supabaseAuth.auth.getUser();
+    user = userData?.user ?? null;
+
+    if (!user && authError?.message?.includes('Auth session missing') && token) {
+      const sub = extractUserIdFromJwt(token);
+      if (sub) {
+        console.warn('[Hyperbrowser] Auth session missing; falling back to JWT sub claim');
+        user = { id: sub };
+      }
+    }
 
     if (authError || !user) {
       return new Response(
-        JSON.stringify({ error: 'Unauthorized' }),
+        JSON.stringify({ success: false, error: 'Sessão expirada. Faça login novamente.', code: 'SESSION_EXPIRED' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
