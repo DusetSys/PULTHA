@@ -128,24 +128,30 @@ const platformCategories = [
   },
 ];
 
-// User nav items - operational tools only (proxies only for admin)
+// Simplified nav items - 4 main areas for users
 const navItems = [
   { id: "dashboard", name: "Dashboard", icon: Home, path: "/dashboard" },
-  { id: "user-preferences", name: "Preferências", icon: UserCog, path: "/user-preferences" },
-  
-  { id: "monitor", name: "Monitor", icon: Activity, path: "/monitor", highlight: true },
+  { id: "social-networks", name: "Redes Sociais", icon: Smartphone, path: "/social-networks", highlight: true },
+  { id: "scraping-tools", name: "Raspagens", icon: ScanSearch, path: "/scraping-tools", highlight: true },
+  { id: "marketing-tools", name: "Marketing", icon: Rocket, path: "/marketing-tools", highlight: true },
+  { id: "services", name: "Serviços", icon: Settings, path: "/services", highlight: true },
+];
+
+// Admin-only items (shown in admin dropdown, not main nav)
+const adminNavItems = [
+  { id: "proxies", name: "Proxies", icon: Shield, path: "/proxies" },
+  { id: "monitor", name: "Monitor", icon: Activity, path: "/monitor" },
   { id: "notifications", name: "Notificações", icon: Bell, path: "/notifications" },
-  { id: "accounts", name: "Contas Unificadas", icon: Smartphone, path: "/accounts", highlight: true },
-  { id: "accounts-config", name: "Configurar Login", icon: Settings, path: "/accounts-config", highlight: true },
-  { id: "cloud-scraping", name: "Google & Microsoft", icon: Globe, path: "/cloud-scraping", highlight: true },
-  { id: "virtual-numbers", name: "Números Virtuais", icon: Phone, path: "/virtual-numbers", highlight: true },
-  { id: "proxies", name: "Proxies", icon: Shield, path: "/proxies", adminOnly: true },
+  { id: "accounts", name: "Contas Unificadas", icon: Smartphone, path: "/accounts" },
+  { id: "accounts-config", name: "Configurar Login", icon: Settings, path: "/accounts-config" },
+  { id: "cloud-scraping", name: "Google & Microsoft", icon: Globe, path: "/cloud-scraping" },
+  { id: "virtual-numbers", name: "Números Virtuais", icon: Phone, path: "/virtual-numbers" },
   { id: "contacts", name: "Contatos", icon: Users, path: "/contacts" },
   { id: "validation", name: "Validação", icon: CheckCircle, path: "/validation" },
   { id: "leads", name: "Leads & Opt-in", icon: UserPlus, path: "/leads" },
   { id: "lists", name: "Listas", icon: Database, path: "/lists" },
   { id: "campaigns", name: "Campanhas", icon: Rocket, path: "/campaigns" },
-  { id: "scraping-central", name: "Central Scraping", icon: ScanSearch, path: "/scraping-central", highlight: true },
+  { id: "scraping-central", name: "Central Scraping", icon: ScanSearch, path: "/scraping-central" },
   { id: "keyword-monitor", name: "Monitoramento", icon: Globe, path: "/keyword-monitor" },
   { id: "analytics", name: "Analytics", icon: BarChart3, path: "/analytics" },
   { id: "my-referrals", name: "Meus Convites", icon: Link2, path: "/my-referrals" },
@@ -305,15 +311,13 @@ export default function DashboardLayout({ children, title, description }: Dashbo
             )}
           </div>
 
-          {/* Navigation - Operational tools only */}
+          {/* Navigation - Simplified for users */}
           <div className="mb-6">
             <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-              Menu
+              Menu Principal
             </h2>
-            <div className="space-y-1 max-h-[280px] overflow-y-auto">
-              {navItems
-                .filter((item) => !('adminOnly' in item && item.adminOnly) || isAdmin)
-                .map((item) => {
+            <div className="space-y-2">
+              {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = location.pathname === item.path;
                 const isHighlighted = 'highlight' in item && item.highlight;
@@ -321,7 +325,7 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                   <button
                     key={item.id}
                     onClick={() => handleNavClick(item.path)}
-                    className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all duration-300 ${
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300 ${
                       isActive
                         ? "bg-primary text-primary-foreground shadow-neon"
                         : isHighlighted
@@ -329,16 +333,42 @@ export default function DashboardLayout({ children, title, description }: Dashbo
                         : "hover:bg-muted text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    <Icon className="w-4 h-4" />
-                    <span className="font-medium text-sm">{item.name}</span>
-                    {isHighlighted && !isActive && (
-                      <span className="ml-auto px-1.5 py-0.5 text-[10px] bg-telegram text-white rounded font-bold">NEW</span>
-                    )}
+                    <Icon className="w-5 h-5" />
+                    <span className="font-semibold">{item.name}</span>
                   </button>
                 );
               })}
             </div>
           </div>
+
+          {/* Admin extra navigation */}
+          {isAdmin && (
+            <div className="mb-6">
+              <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
+                Acesso Completo (Admin)
+              </h2>
+              <div className="space-y-1 max-h-[200px] overflow-y-auto">
+                {adminNavItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = location.pathname === item.path;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => handleNavClick(item.path)}
+                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-all duration-300 text-sm ${
+                        isActive
+                          ? "bg-admin-primary/20 text-admin-primary border border-admin-primary/30"
+                          : "hover:bg-muted text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                      <span>{item.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Platform Search */}
           <div className="mb-3 px-2">
