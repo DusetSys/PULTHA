@@ -59,8 +59,12 @@ const SUGGESTIONS: Record<string, string[]> = {
   ],
 };
 
-export default function BadaroChat() {
-  const [isOpen, setIsOpen] = useState(false);
+interface BadaroChatProps {
+  embedded?: boolean;
+}
+
+export default function BadaroChat({ embedded = false }: BadaroChatProps) {
+  const [isOpen, setIsOpen] = useState(embedded);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -181,6 +185,164 @@ export default function BadaroChat() {
     toast({ title: "Chat limpo", description: "Histórico de conversa apagado" });
   };
 
+  // If embedded, render chat content directly without floating button
+  if (embedded) {
+    return (
+      <div className="w-full h-full flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between p-4 border-b border-border bg-gradient-to-r from-whatsapp/10 via-telegram/10 to-facebook/10">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl overflow-hidden relative">
+              <img src={badaroBear} alt="BADARO IA" className="w-full h-full object-cover" />
+              <Sparkles className="w-4 h-4 text-yellow-400 absolute -top-1 -right-1 animate-pulse" />
+            </div>
+            <div>
+              <h3 className="font-display font-bold text-lg text-foreground flex items-center gap-2">
+                BADARO IA
+                <span className="text-xs px-2 py-0.5 bg-gradient-to-r from-whatsapp to-telegram rounded-full text-white font-bold">
+                  PRO
+                </span>
+              </h3>
+              <p className="text-xs text-muted-foreground font-semibold">Assistente Multifuncional</p>
+            </div>
+          </div>
+          {messages.length > 0 && (
+            <Button variant="ghost" size="icon" onClick={clearChat} title="Limpar chat">
+              <Trash2 className="w-4 h-4 text-muted-foreground" />
+            </Button>
+          )}
+        </div>
+
+        {/* Category Tabs */}
+        <div className="p-2 border-b border-border bg-muted/30">
+          <Tabs value={activeCategory} onValueChange={setActiveCategory}>
+            <TabsList className="w-full h-auto flex-wrap gap-1 bg-transparent">
+              {CATEGORIES.map((cat) => {
+                const Icon = cat.icon;
+                return (
+                  <TabsTrigger
+                    key={cat.id}
+                    value={cat.id}
+                    className="flex-1 min-w-[60px] text-xs py-1.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                  >
+                    <Icon className={`w-3 h-3 mr-1 ${cat.color}`} />
+                    {cat.label}
+                  </TabsTrigger>
+                );
+              })}
+            </TabsList>
+          </Tabs>
+        </div>
+
+        {/* Messages */}
+        <ScrollArea className="flex-1 p-4" ref={scrollRef}>
+          {messages.length === 0 ? (
+            <div className="space-y-4">
+              <div className="text-center py-4">
+                <div className="w-20 h-20 mx-auto mb-4 rounded-2xl bg-gradient-to-r from-whatsapp/20 via-telegram/20 to-facebook/20 flex items-center justify-center relative">
+                  <Wand2 className="w-10 h-10 text-primary" />
+                  <div className="absolute inset-0 rounded-2xl bg-gradient-to-r from-whatsapp via-telegram to-facebook opacity-20 animate-pulse" />
+                </div>
+                <h4 className="font-display font-bold text-xl text-foreground mb-1">
+                  Olá! Sou o BADARO IA
+                </h4>
+                <p className="text-sm text-muted-foreground font-medium mb-2">
+                  Assistente multifuncional para marketing, design, código e muito mais!
+                </p>
+              </div>
+              
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground uppercase font-semibold flex items-center gap-2">
+                  <Sparkles className="w-3 h-3" />
+                  Sugestões de {CATEGORIES.find(c => c.id === activeCategory)?.label}:
+                </p>
+                {SUGGESTIONS[activeCategory]?.map((suggestion, i) => (
+                  <button
+                    key={i}
+                    onClick={() => handleSend(suggestion)}
+                    className="w-full text-left p-3 rounded-lg bg-muted/50 hover:bg-muted text-sm text-foreground transition-all hover:translate-x-1 border border-transparent hover:border-primary/20"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {messages.map((msg, i) => (
+                <div
+                  key={i}
+                  className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                >
+                  <div
+                    className={`max-w-[90%] p-3 rounded-2xl ${
+                      msg.role === "user"
+                        ? "bg-gradient-to-r from-primary to-primary/80 text-primary-foreground rounded-br-md"
+                        : "bg-muted text-foreground rounded-bl-md border border-border"
+                    }`}
+                  >
+                    <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                    {msg.role === "assistant" && msg.content && (
+                      <button
+                        onClick={() => copyMessage(msg.content, i)}
+                        className="mt-2 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
+                      >
+                        {copiedIndex === i ? (
+                          <>
+                            <Check className="w-3 h-3 text-green-500" /> Copiado!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" /> Copiar resposta
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {isLoading && messages[messages.length - 1]?.role === "user" && (
+                <div className="flex justify-start">
+                  <div className="bg-muted p-3 rounded-2xl rounded-bl-md flex items-center gap-2">
+                    <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                    <span className="text-xs text-muted-foreground">BADARO está pensando...</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </ScrollArea>
+
+        {/* Input */}
+        <div className="p-4 border-t border-border bg-muted/20">
+          <div className="flex gap-2">
+            <Input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Digite sua mensagem..."
+              disabled={isLoading}
+              className="flex-1 bg-background"
+            />
+            <Button 
+              onClick={() => handleSend()} 
+              disabled={isLoading || !input.trim()} 
+              size="icon"
+              className="bg-gradient-to-r from-primary to-secondary hover:opacity-90"
+            >
+              {isLoading ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : (
+                <Send className="w-5 h-5" />
+              )}
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Floating button when not open
   if (!isOpen) {
     return (
       <button

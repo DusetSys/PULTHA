@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,8 @@ import {
   LogOut,
   Zap,
   ArrowLeft,
-  Bell,
+  MessageCircle,
+  X,
 } from "lucide-react";
 import BadaroChat from "@/components/BadaroChat";
 import NotificationsPopover from "@/components/NotificationsPopover";
@@ -25,6 +26,7 @@ export default function DashboardLayout({ children, title, description }: Dashbo
   const { toast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
+  const [isChatOpen, setIsChatOpen] = useState(false);
   useKeyboardShortcuts();
   usePushNotifications();
 
@@ -76,8 +78,16 @@ export default function DashboardLayout({ children, title, description }: Dashbo
             )}
           </div>
 
-          {/* Right side - User info, notifications, logout */}
+          {/* Right side - Chat button, notifications, logout */}
           <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              onClick={() => setIsChatOpen(true)}
+              className="gap-2 bg-gradient-to-r from-primary/10 to-secondary/10 border-primary/30 hover:bg-primary/20"
+            >
+              <MessageCircle className="w-4 h-4 text-primary" />
+              <span className="hidden sm:inline font-semibold text-primary">Badaro IA</span>
+            </Button>
             <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-muted/50">
               <span className="text-xs text-muted-foreground">ID:</span>
               <span className="text-sm font-display font-bold text-primary tracking-wider">{userCode}</span>
@@ -110,8 +120,28 @@ export default function DashboardLayout({ children, title, description }: Dashbo
         </div>
       </main>
 
-      {/* BADARO AI Chat */}
-      <BadaroChat />
+      {/* BADARO AI Chat Modal */}
+      {isChatOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <div 
+            className="absolute inset-0 bg-background/80 backdrop-blur-sm"
+            onClick={() => setIsChatOpen(false)}
+          />
+          <div className="relative w-full max-w-2xl h-[80vh] bg-card rounded-2xl shadow-2xl border border-border overflow-hidden">
+            <div className="absolute top-4 right-4 z-10">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setIsChatOpen(false)}
+                className="rounded-full bg-muted/50 hover:bg-muted"
+              >
+                <X className="w-5 h-5" />
+              </Button>
+            </div>
+            <BadaroChat embedded />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
