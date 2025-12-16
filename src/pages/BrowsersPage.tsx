@@ -163,7 +163,7 @@ export default function BrowsersPage() {
   const [scrapeUrl, setScrapeUrl] = useState<string>("");
   const [scraping, setScraping] = useState(false);
   const [scrapeResult, setScrapeResult] = useState<any>(null);
-  const [extractedContacts, setExtractedContacts] = useState<{ emails: string[]; phones: string[] }>({ emails: [], phones: [] });
+  const [extractedContacts, setExtractedContacts] = useState<{ emails: string[]; phones: string[]; invalidEmails: string[]; invalidPhones: string[] }>({ emails: [], phones: [], invalidEmails: [], invalidPhones: [] });
   const [savingContacts, setSavingContacts] = useState(false);
 
   useEffect(() => {
@@ -610,17 +610,50 @@ export default function BrowsersPage() {
     }
   };
 
-  // Extract emails and phones from text content
-  const extractContactsFromText = (text: string): { emails: string[]; phones: string[] } => {
+  // Validate email format
+  const validateEmail = (email: string): boolean => {
+    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+    if (!emailRegex.test(email)) return false;
+    // Check for common invalid patterns
+    const invalidPatterns = [
+      /^(test|example|demo|sample|fake)@/i,
+      /@(example|test|localhost)\./i,
+      /\.(test|example|invalid)$/i,
+    ];
+    return !invalidPatterns.some(p => p.test(email));
+  };
+
+  // Validate phone format
+  const validatePhone = (phone: string): boolean => {
+    const cleaned = phone.replace(/\D/g, '');
+    // Must have at least 8 digits and max 15
+    if (cleaned.length < 8 || cleaned.length > 15) return false;
+    // Check for obvious fake patterns
+    const fakePatterns = [
+      /^0{8,}$/,
+      /^1{8,}$/,
+      /^(\d)\1{7,}$/, // Repeated digits
+      /^12345678/,
+      /^123456789/,
+    ];
+    return !fakePatterns.some(p => p.test(cleaned));
+  };
+
+  // Extract emails and phones from text content with validation
+  const extractContactsFromText = (text: string): { emails: string[]; phones: string[]; invalidEmails: string[]; invalidPhones: string[] } => {
     // Email regex
     const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
-    const emails = [...new Set(text.match(emailRegex) || [])];
+    const rawEmails = [...new Set(text.match(emailRegex) || [])];
+    const validEmails = rawEmails.filter(validateEmail);
+    const invalidEmails = rawEmails.filter(e => !validateEmail(e));
 
     // Phone regex - international formats
     const phoneRegex = /(?:\+?\d{1,3}[-.\s]?)?(?:\(?\d{2,4}\)?[-.\s]?)?\d{4,5}[-.\s]?\d{4}/g;
-    const phones = [...new Set((text.match(phoneRegex) || []).filter(p => p.replace(/\D/g, '').length >= 8))];
+    const rawPhones = [...new Set((text.match(phoneRegex) || []).filter(p => p.replace(/\D/g, '').length >= 8))];
+    const validPhones = rawPhones.filter(validatePhone);
+    const invalidPhones = rawPhones.filter(p => !validatePhone(p));
 
-    return { emails, phones };
+    return { emails: validEmails, phones: validPhones, invalidEmails, invalidPhones };
   };
 
   const scrapeWebpage = async () => {
@@ -631,7 +664,7 @@ export default function BrowsersPage() {
 
     setScraping(true);
     setScrapeResult(null);
-    setExtractedContacts({ emails: [], phones: [] });
+    setExtractedContacts({ emails: [], phones: [], invalidEmails: [], invalidPhones: [] });
     try {
       const sessionId = launchResult?.hyperbrowser?.sessionId;
       
@@ -720,7 +753,7 @@ export default function BrowsersPage() {
         });
         
         // Clear extracted contacts after saving
-        setExtractedContacts({ emails: [], phones: [] });
+        setExtractedContacts({ emails: [], phones: [], invalidEmails: [], invalidPhones: [] });
       }
     } catch (error: any) {
       console.error("Error saving contacts:", error);
@@ -1596,40 +1629,42 @@ export default function BrowsersPage() {
                         )}
 
                         {/* Extracted Contacts */}
-                        {(extractedContacts.emails.length > 0 || extractedContacts.phones.length > 0) && (
+                        {(extractedContacts.emails.length > 0 || extractedContacts.phones.length > 0 || extractedContacts.invalidEmails.length > 0 || extractedContacts.invalidPhones.length > 0) && (
                           <div className="space-y-3 border-t pt-3">
                             <div className="flex items-center justify-between">
                               <p className="text-sm font-medium text-green-600 flex items-center gap-2">
                                 <UserPlus className="h-4 w-4" />
                                 Contatos Encontrados
                               </p>
-                              <Button
-                                size="sm"
-                                onClick={saveExtractedContacts}
-                                disabled={savingContacts}
-                                className="gap-1 bg-green-600 hover:bg-green-700"
-                              >
-                                {savingContacts ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" />
-                                ) : (
-                                  <Save className="h-3 w-3" />
-                                )}
-                                Salvar Todos
-                              </Button>
+                              {(extractedContacts.emails.length > 0 || extractedContacts.phones.length > 0) && (
+                                <Button
+                                  size="sm"
+                                  onClick={saveExtractedContacts}
+                                  disabled={savingContacts}
+                                  className="gap-1 bg-green-600 hover:bg-green-700"
+                                >
+                                  {savingContacts ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <Save className="h-3 w-3" />
+                                  )}
+                                  Salvar Válidos ({extractedContacts.emails.length + extractedContacts.phones.length})
+                                </Button>
+                              )}
                             </div>
 
-                            {/* Emails Found */}
+                            {/* Valid Emails */}
                             {extractedContacts.emails.length > 0 && (
                               <div className="space-y-2">
-                                <p className="text-xs font-medium flex items-center gap-1 text-blue-600">
+                                <p className="text-xs font-medium flex items-center gap-1 text-green-600">
                                   <Mail className="h-3 w-3" />
-                                  {extractedContacts.emails.length} email(s) encontrado(s)
+                                  {extractedContacts.emails.length} email(s) válido(s)
                                 </p>
-                                <ScrollArea className="h-20 border rounded p-2 bg-blue-50/50">
+                                <ScrollArea className="h-20 border rounded p-2 bg-green-50/50 dark:bg-green-950/20">
                                   <div className="space-y-1">
                                     {extractedContacts.emails.map((email, idx) => (
                                       <div key={idx} className="flex items-center gap-2">
-                                        <Mail className="h-3 w-3 text-blue-500" />
+                                        <Mail className="h-3 w-3 text-green-500" />
                                         <span className="text-xs font-mono">{email}</span>
                                       </div>
                                     ))}
@@ -1638,19 +1673,59 @@ export default function BrowsersPage() {
                               </div>
                             )}
 
-                            {/* Phones Found */}
+                            {/* Invalid Emails */}
+                            {extractedContacts.invalidEmails.length > 0 && (
+                              <div className="space-y-2">
+                                <p className="text-xs font-medium flex items-center gap-1 text-red-500">
+                                  <Mail className="h-3 w-3" />
+                                  {extractedContacts.invalidEmails.length} email(s) inválido(s)
+                                </p>
+                                <ScrollArea className="h-16 border rounded p-2 bg-red-50/50 dark:bg-red-950/20 border-red-200 dark:border-red-800">
+                                  <div className="space-y-1">
+                                    {extractedContacts.invalidEmails.map((email, idx) => (
+                                      <div key={idx} className="flex items-center gap-2 opacity-60">
+                                        <Mail className="h-3 w-3 text-red-400" />
+                                        <span className="text-xs font-mono line-through">{email}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </ScrollArea>
+                              </div>
+                            )}
+
+                            {/* Valid Phones */}
                             {extractedContacts.phones.length > 0 && (
                               <div className="space-y-2">
-                                <p className="text-xs font-medium flex items-center gap-1 text-emerald-600">
+                                <p className="text-xs font-medium flex items-center gap-1 text-green-600">
                                   <Phone className="h-3 w-3" />
-                                  {extractedContacts.phones.length} telefone(s) encontrado(s)
+                                  {extractedContacts.phones.length} telefone(s) válido(s)
                                 </p>
-                                <ScrollArea className="h-20 border rounded p-2 bg-emerald-50/50">
+                                <ScrollArea className="h-20 border rounded p-2 bg-green-50/50 dark:bg-green-950/20">
                                   <div className="space-y-1">
                                     {extractedContacts.phones.map((phone, idx) => (
                                       <div key={idx} className="flex items-center gap-2">
-                                        <Phone className="h-3 w-3 text-emerald-500" />
+                                        <Phone className="h-3 w-3 text-green-500" />
                                         <span className="text-xs font-mono">{phone}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </ScrollArea>
+                              </div>
+                            )}
+
+                            {/* Invalid Phones */}
+                            {extractedContacts.invalidPhones.length > 0 && (
+                              <div className="space-y-2">
+                                <p className="text-xs font-medium flex items-center gap-1 text-red-500">
+                                  <Phone className="h-3 w-3" />
+                                  {extractedContacts.invalidPhones.length} telefone(s) inválido(s)
+                                </p>
+                                <ScrollArea className="h-16 border rounded p-2 bg-red-50/50 dark:bg-red-950/20 border-red-200 dark:border-red-800">
+                                  <div className="space-y-1">
+                                    {extractedContacts.invalidPhones.map((phone, idx) => (
+                                      <div key={idx} className="flex items-center gap-2 opacity-60">
+                                        <Phone className="h-3 w-3 text-red-400" />
+                                        <span className="text-xs font-mono line-through">{phone}</span>
                                       </div>
                                     ))}
                                   </div>
