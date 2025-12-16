@@ -294,10 +294,32 @@ export default function BrowsersPage() {
     toast({ title: "Histórico limpo" });
   };
 
-  const navigateToUrl = (url: string) => {
+  const navigateToUrl = async (url: string) => {
+    const sessionId = launchResult?.hyperbrowser?.sessionId;
+    if (!sessionId) {
+      toast({ title: "Erro", description: "Sessão Hyperbrowser não encontrada", variant: "destructive" });
+      return;
+    }
+
     setBrowserNavUrl(url);
-    setEmbeddedBrowserUrl(url);
-    setBrowserKey(prev => prev + 1);
+    try {
+      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: {
+          action: "navigate",
+          sessionId: sessionId,
+          url: url,
+        },
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error || "Falha na navegação");
+
+      addToHistory(url);
+      toast({ title: "Navegando...", description: url });
+    } catch (error: any) {
+      console.error("Navigation error:", error);
+      toast({ title: "Erro na navegação", description: error.message, variant: "destructive" });
+    }
     addToHistory(url);
     setShowBookmarksPanel(false);
     setShowHistoryPanel(false);
@@ -2571,7 +2593,7 @@ export default function BrowsersPage() {
               {embeddedBrowserUrl && (
                 <iframe
                   key={browserKey}
-                  src={browserNavUrl || embeddedBrowserUrl}
+                  src={embeddedBrowserUrl}
                   className="w-full h-full border-0"
                   title="Navegador Virtual Hyperbrowser"
                   sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals allow-top-navigation"
