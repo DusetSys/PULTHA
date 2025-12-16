@@ -278,8 +278,14 @@ export default function UnifiedAccountsPage() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'q') {
         e.preventDefault();
-        window.open('https://web.whatsapp.com', '_blank');
+        // Copia o link como fallback (alguns navegadores bloqueiam abertura direta)
+        navigator.clipboard?.writeText("https://web.whatsapp.com").catch(() => undefined);
+        window.open("https://web.whatsapp.com", "_blank", "noopener,noreferrer");
         if (showWhatsAppDialog) {
+          toast({
+            title: "Abrindo WhatsApp Web…",
+            description: "Se aparecer bloqueado, cole o link que já foi copiado na barra de endereço.",
+          });
           setConnectionStatus("scanning");
         }
       }
@@ -517,8 +523,12 @@ export default function UnifiedAccountsPage() {
   };
 
   const handleOpenWhatsAppManually = () => {
-    // Copy URL to clipboard as backup
-    navigator.clipboard?.writeText("https://web.whatsapp.com");
+    // Copia URL como fallback (se abrir em nova aba ficar bloqueado)
+    navigator.clipboard?.writeText("https://web.whatsapp.com").catch(() => undefined);
+    toast({
+      title: "Link copiado",
+      description: "Se abrir bloqueado, cole na barra de endereço e pressione Enter.",
+    });
     setConnectionStatus("scanning");
   };
 
@@ -1158,6 +1168,7 @@ export default function UnifiedAccountsPage() {
                     href="https://web.whatsapp.com"
                     target="_blank"
                     rel="noopener noreferrer"
+                    referrerPolicy="no-referrer"
                     onClick={handleOpenWhatsAppManually}
                     className="inline-flex items-center gap-2 px-6 py-3 bg-whatsapp hover:bg-whatsapp/90 text-white font-bold rounded-xl transition-colors"
                   >
@@ -1252,6 +1263,7 @@ export default function UnifiedAccountsPage() {
                   href="https://web.whatsapp.com"
                   target="_blank"
                   rel="noopener noreferrer"
+                  referrerPolicy="no-referrer"
                   className="inline-flex items-center justify-center gap-2 px-4 py-2 border border-input bg-background hover:bg-accent hover:text-accent-foreground rounded-md text-sm font-medium transition-colors"
                 >
                   <ExternalLink className="w-4 h-4" /> Reabrir WhatsApp Web
