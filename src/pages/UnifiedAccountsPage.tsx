@@ -145,6 +145,7 @@ export default function UnifiedAccountsPage() {
   const [saving, setSaving] = useState(false);
   const [automationLoading, setAutomationLoading] = useState(false);
   const [showPasswords, setShowPasswords] = useState<Record<string, boolean>>({});
+  const [refreshing, setRefreshing] = useState(false);
 
   const [newAccount, setNewAccount] = useState({
     platform: "whatsapp",
@@ -202,8 +203,13 @@ export default function UnifiedAccountsPage() {
     };
   }, [user]);
 
-  const fetchAccounts = async () => {
-    setLoading(true);
+  const fetchAccounts = async (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    
     const { data, error } = await supabase
       .from("social_accounts")
       .select("*")
@@ -218,7 +224,17 @@ export default function UnifiedAccountsPage() {
       })));
     }
     if (error) console.error(error);
-    setLoading(false);
+    
+    if (isRefresh) {
+      setRefreshing(false);
+      toast({ title: "Atualizado", description: "Status das contas atualizado" });
+    } else {
+      setLoading(false);
+    }
+  };
+
+  const handleRefresh = () => {
+    fetchAccounts(true);
   };
 
   const handleAddAccount = async () => {
@@ -533,9 +549,20 @@ export default function UnifiedAccountsPage() {
               </TabsTrigger>
             </TabsList>
 
-            <Button onClick={() => setShowAddDialog(true)} className="font-bold">
-              <Plus className="w-4 h-4 mr-2" /> Nova Conta
-            </Button>
+            <div className="flex gap-2">
+              <Button 
+                variant="outline" 
+                onClick={handleRefresh} 
+                disabled={refreshing}
+                className="font-bold"
+              >
+                <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? "animate-spin" : ""}`} /> 
+                Atualizar
+              </Button>
+              <Button onClick={() => setShowAddDialog(true)} className="font-bold">
+                <Plus className="w-4 h-4 mr-2" /> Nova Conta
+              </Button>
+            </div>
           </div>
 
           <TabsContent value="accounts">
