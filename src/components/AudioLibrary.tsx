@@ -86,25 +86,39 @@ export default function AudioLibrary({ onSelectAudio }: AudioLibraryProps) {
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    if (user) {
+    if (user?.id) {
       loadAudios();
+    } else {
+      setIsLoading(false);
+      setAudios([]);
     }
-  }, [user]);
+  }, [user?.id]);
 
   const loadAudios = async () => {
+    if (!user?.id) {
+      setIsLoading(false);
+      return;
+    }
+    
     setIsLoading(true);
     try {
       const { data, error } = await supabase
         .from("audio_library")
         .select("*")
-        .eq("user_id", user?.id)
+        .eq("user_id", user.id)
         .order("created_at", { ascending: false });
 
-      if (error) throw error;
+      if (error) {
+        console.error("Error loading audios:", error);
+        // Silently fail - empty library is fine
+        setAudios([]);
+        return;
+      }
       setAudios(data || []);
     } catch (error) {
       console.error("Error loading audios:", error);
-      toast({ title: "Erro", description: "Falha ao carregar biblioteca", variant: "destructive" });
+      // Don't show error toast for library loading - just show empty state
+      setAudios([]);
     } finally {
       setIsLoading(false);
     }
