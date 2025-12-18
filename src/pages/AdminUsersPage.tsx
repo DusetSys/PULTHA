@@ -11,7 +11,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { 
   Users, Shield, ShieldOff, Trash2, Coins, UserPlus, 
   Search, RefreshCw, Crown, Ban, CheckCircle, History, Sparkles,
-  Database, HardDrive, FileText, Bell, BarChart3
+  Database, HardDrive, FileText, Bell, BarChart3, Key, Copy, Plus, Power
 } from "lucide-react";
 import {
   Table,
@@ -49,6 +49,16 @@ interface UserData {
   balance: number;
 }
 
+interface AccessCode {
+  id: string;
+  code: string;
+  is_active: boolean;
+  max_uses: number;
+  current_uses: number;
+  expires_at: string | null;
+  created_at: string;
+}
+
 export default function AdminUsersPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedUser, setSelectedUser] = useState<UserData | null>(null);
@@ -58,8 +68,11 @@ export default function AdminUsersPage() {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showHistoryDialog, setShowHistoryDialog] = useState(false);
+  const [showCreateCodeDialog, setShowCreateCodeDialog] = useState(false);
   const [newUserPassword, setNewUserPassword] = useState("");
   const [newUserRole, setNewUserRole] = useState<"admin" | "user" | "funcional">("user");
+  const [newCodeMaxUses, setNewCodeMaxUses] = useState("1");
+  const [newCodeExpireDays, setNewCodeExpireDays] = useState("");
   
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -87,6 +100,20 @@ export default function AdminUsersPage() {
         role: roles?.find((r) => r.user_id === profile.id)?.role || "user",
         balance: credits?.find((c) => c.user_id === profile.id)?.balance || 0,
       })) as UserData[];
+    },
+  });
+
+  // Access codes query
+  const { data: accessCodes = [], isLoading: isLoadingCodes, refetch: refetchCodes } = useQuery({
+    queryKey: ["access-codes"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("referral_codes")
+        .select("*")
+        .order("created_at", { ascending: false });
+      
+      if (error) throw error;
+      return data as AccessCode[];
     },
   });
 
@@ -156,7 +183,6 @@ export default function AdminUsersPage() {
       });
       if (error) throw error;
       
-      // Fetch updated balance
       const { data: creditData } = await supabase
         .from("user_credits")
         .select("balance")
@@ -167,7 +193,7 @@ export default function AdminUsersPage() {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
-      refetch(); // Force immediate refetch
+      refetch();
       setShowCreditDialog(false);
       setCreditAmount("");
       setCreditDescription("");
@@ -233,10 +259,8 @@ export default function AdminUsersPage() {
       if (error) throw error;
       if (!data.user) throw new Error("Failed to create user");
 
-      // Wait a bit for the trigger to create the profile
       await new Promise((resolve) => setTimeout(resolve, 1000));
 
-      // Update role if not default user
       if (newUserRole !== "user") {
         await supabase.rpc("admin_change_user_role", {
           p_user_id: data.user.id,
@@ -244,7 +268,6 @@ export default function AdminUsersPage() {
         });
       }
 
-      // Auto-approve the user
       const { data: { user: currentUser } } = await supabase.auth.getUser();
       if (currentUser) {
         await supabase.rpc("approve_user", {
@@ -266,6 +289,84 @@ export default function AdminUsersPage() {
       toast({ title: "Erro", description: error.message, variant: "destructive" });
     },
   });
+
+  // Create access code mutation
+  const createCodeMutation = useMutation({
+    mutationFn: async () => {
+      const code = `BAD-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+      const maxUses = parseInt(newCodeMaxUses) || 1;
+      const expiresAt = newCodeExpireDays 
+        ? new Date(Date.now() + parseInt(newCodeExpireDays) * 24 * 60 * 60 * 1000).toISOString()
+        : null;
+
+      const { error } = await supabase
+        .from("referral_codes")
+        .insert({
+          code,
+          max_uses: maxUses,
+          expires_at: expiresAt,
+          is_active: true,
+          current_uses: 0,
+        });
+
+      if (error) throw error;
+      return code;
+    },
+    onSuccess: (code) => {
+      queryClient.invalidateQueries({ queryKey: ["access-codes"] });
+      setShowCreateCodeDialog(false);
+      setNewCodeMaxUses("1");
+      setNewCodeExpireDays("");
+      toast({ 
+        title: "Código criado!", 
+        description: `Código: ${code}` 
+      });
+    },
+    onError: (error) => {
+      toast({ title: "Erro", description: error.message, variant: "destructive" });
+    },
+  });
+
+  // Toggle code status mutation
+  const toggleCodeMutation = useMutation({
+    mutationFn: async ({ codeId, isActive }: { codeId: string; isActive: boolean }) => {
+      const { error } = await supabase
+        .from("referral_codes")
+        .update({ is_active: isActive, updated_at: new Date().toISOString() })
+        .eq("id", codeId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["access-codes"] });
+      toast({ title: "Código atualizado!" });
+    },
+    onError: (error) => {
+      toast({ title: "Erro", description: error.message, variant: "destructive" });
+    },
+  });
+
+  // Delete code mutation
+  const deleteCodeMutation = useMutation({
+    mutationFn: async (codeId: string) => {
+      const { error } = await supabase
+        .from("referral_codes")
+        .delete()
+        .eq("id", codeId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["access-codes"] });
+      toast({ title: "Código removido!" });
+    },
+    onError: (error) => {
+      toast({ title: "Erro", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    toast({ title: "Copiado!", description: "Código copiado para a área de transferência" });
+  };
 
   // Functional users storage stats query
   const { data: functionalUsersStats = [], isLoading: isLoadingStats } = useQuery({
@@ -290,6 +391,9 @@ export default function AdminUsersPage() {
     if (!user.storageStats) return acc;
     return acc + Object.values(user.storageStats).reduce((sum, stat) => sum + (stat?.estimated_size_kb || 0), 0);
   }, 0);
+
+  const activeCodesCount = accessCodes.filter(c => c.is_active && c.current_uses < c.max_uses).length;
+  const usedCodesCount = accessCodes.reduce((acc, c) => acc + c.current_uses, 0);
 
   return (
     <DashboardLayout title="Gerenciamento de Usuários">
@@ -321,6 +425,10 @@ export default function AdminUsersPage() {
               <Users className="w-4 h-4" />
               Todos Usuários
             </TabsTrigger>
+            <TabsTrigger value="codes" className="gap-2">
+              <Key className="w-4 h-4" />
+              Códigos de Acesso
+            </TabsTrigger>
             <TabsTrigger value="protected" className="gap-2">
               <Shield className="w-4 h-4" />
               Usuários Protegidos
@@ -329,161 +437,334 @@ export default function AdminUsersPage() {
 
           <TabsContent value="users">
             <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle className="flex items-center gap-2">
-                  <Users className="w-5 h-5" />
-                  Usuários ({filteredUsers.length})
-                </CardTitle>
-                <CardDescription>Lista completa de usuários do sistema</CardDescription>
-              </div>
-              <div className="relative w-64">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input
-                  placeholder="Buscar por ID ou email..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-9"
-                />
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <RefreshCw className="w-6 h-6 animate-spin text-primary" />
-              </div>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>ID</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Nível</TableHead>
-                    <TableHead>Saldo</TableHead>
-                    <TableHead className="text-right">Ações</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredUsers.map((user) => (
-                    <TableRow key={user.id}>
-                      <TableCell className="font-mono font-bold">
-                        {user.user_code}
-                        {user.user_code === "0000000" && (
-                          <Crown className="w-4 h-4 inline ml-2 text-yellow-500" />
-                        )}
-                        {user.role === "funcional" && (
-                          <Sparkles className="w-4 h-4 inline ml-2 text-purple-500" />
-                        )}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground text-sm">
-                        {user.email}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex gap-1">
-                          {user.is_blocked ? (
-                            <Badge variant="destructive">Bloqueado</Badge>
-                          ) : user.is_approved ? (
-                            <Badge className="bg-green-500">Aprovado</Badge>
-                          ) : (
-                            <Badge variant="secondary">Pendente</Badge>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Select
-                          value={user.role}
-                          onValueChange={(value: "admin" | "user" | "funcional") =>
-                            changeRoleMutation.mutate({ userId: user.id, role: value })
-                          }
-                          disabled={user.user_code === "0000000"}
-                        >
-                          <SelectTrigger className="w-28">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="admin">Admin</SelectItem>
-                            <SelectItem value="funcional">Funcional</SelectItem>
-                            <SelectItem value="user">User</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell>
-                        <span className="font-mono text-green-500">
-                          R$ {Number(user.balance).toFixed(2)}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex gap-1 justify-end">
-                          {!user.is_approved && !user.is_blocked && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => approveMutation.mutate(user.id)}
-                              className="text-green-500"
-                            >
-                              <CheckCircle className="w-4 h-4" />
-                            </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setSelectedUser(user);
-                              setShowHistoryDialog(true);
-                            }}
-                          >
-                            <History className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setSelectedUser(user);
-                              setShowCreditDialog(true);
-                            }}
-                          >
-                            <Coins className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              toggleBlockMutation.mutate({
-                                userId: user.id,
-                                blocked: !user.is_blocked,
-                              })
-                            }
-                            disabled={user.user_code === "0000000"}
-                          >
-                            {user.is_blocked ? (
-                              <ShieldOff className="w-4 h-4 text-green-500" />
-                            ) : (
-                              <Ban className="w-4 h-4 text-destructive" />
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="flex items-center gap-2">
+                      <Users className="w-5 h-5" />
+                      Usuários ({filteredUsers.length})
+                    </CardTitle>
+                    <CardDescription>Lista completa de usuários do sistema</CardDescription>
+                  </div>
+                  <div className="relative w-64">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Buscar por ID ou email..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className="pl-9"
+                    />
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {isLoading ? (
+                  <div className="flex items-center justify-center py-8">
+                    <RefreshCw className="w-6 h-6 animate-spin text-primary" />
+                  </div>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>ID</TableHead>
+                        <TableHead>Email</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Nível</TableHead>
+                        <TableHead>Saldo</TableHead>
+                        <TableHead className="text-right">Ações</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredUsers.map((user) => (
+                        <TableRow key={user.id}>
+                          <TableCell className="font-mono font-bold">
+                            {user.user_code}
+                            {user.user_code === "0000000" && (
+                              <Crown className="w-4 h-4 inline ml-2 text-yellow-500" />
                             )}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setSelectedUser(user);
-                              setShowDeleteDialog(true);
-                            }}
-                            disabled={user.user_code === "0000000"}
-                          >
-                            <Trash2 className="w-4 h-4 text-destructive" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
+                            {user.role === "funcional" && (
+                              <Sparkles className="w-4 h-4 inline ml-2 text-purple-500" />
+                            )}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground text-sm">
+                            {user.email}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex gap-1">
+                              {user.is_blocked ? (
+                                <Badge variant="destructive">Bloqueado</Badge>
+                              ) : user.is_approved ? (
+                                <Badge className="bg-green-500">Aprovado</Badge>
+                              ) : (
+                                <Badge variant="secondary">Pendente</Badge>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Select
+                              value={user.role}
+                              onValueChange={(value: "admin" | "user" | "funcional") =>
+                                changeRoleMutation.mutate({ userId: user.id, role: value })
+                              }
+                              disabled={user.user_code === "0000000"}
+                            >
+                              <SelectTrigger className="w-28">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="admin">Admin</SelectItem>
+                                <SelectItem value="funcional">Funcional</SelectItem>
+                                <SelectItem value="user">User</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </TableCell>
+                          <TableCell>
+                            <span className="font-mono text-green-500">
+                              R$ {Number(user.balance).toFixed(2)}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex gap-1 justify-end">
+                              {!user.is_approved && !user.is_blocked && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => approveMutation.mutate(user.id)}
+                                  className="text-green-500"
+                                >
+                                  <CheckCircle className="w-4 h-4" />
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setSelectedUser(user);
+                                  setShowHistoryDialog(true);
+                                }}
+                              >
+                                <History className="w-4 h-4" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setSelectedUser(user);
+                                  setShowCreditDialog(true);
+                                }}
+                              >
+                                <Coins className="w-4 h-4" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  toggleBlockMutation.mutate({
+                                    userId: user.id,
+                                    blocked: !user.is_blocked,
+                                  })
+                                }
+                                disabled={user.user_code === "0000000"}
+                              >
+                                {user.is_blocked ? (
+                                  <ShieldOff className="w-4 h-4 text-green-500" />
+                                ) : (
+                                  <Ban className="w-4 h-4 text-destructive" />
+                                )}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setSelectedUser(user);
+                                  setShowDeleteDialog(true);
+                                }}
+                                disabled={user.user_code === "0000000"}
+                              >
+                                <Trash2 className="w-4 h-4 text-destructive" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="codes">
+            <div className="space-y-4">
+              {/* Summary Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <Card>
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-primary/20">
+                        <Key className="w-5 h-5 text-primary" />
+                      </div>
+                      <div>
+                        <p className="text-2xl font-bold">{accessCodes.length}</p>
+                        <p className="text-xs text-muted-foreground">Total de Códigos</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-green-500/20">
+                        <CheckCircle className="w-5 h-5 text-green-500" />
+                      </div>
+                      <div>
+                        <p className="text-2xl font-bold">{activeCodesCount}</p>
+                        <p className="text-xs text-muted-foreground">Códigos Ativos</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-blue-500/20">
+                        <Users className="w-5 h-5 text-blue-500" />
+                      </div>
+                      <div>
+                        <p className="text-2xl font-bold">{usedCodesCount}</p>
+                        <p className="text-xs text-muted-foreground">Usos Totais</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <Card>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle className="flex items-center gap-2">
+                        <Key className="w-5 h-5" />
+                        Códigos de Acesso
+                      </CardTitle>
+                      <CardDescription>
+                        Gere códigos para novos usuários se registrarem no sistema
+                      </CardDescription>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button variant="outline" onClick={() => refetchCodes()}>
+                        <RefreshCw className="w-4 h-4 mr-2" />
+                        Atualizar
+                      </Button>
+                      <Button onClick={() => setShowCreateCodeDialog(true)}>
+                        <Plus className="w-4 h-4 mr-2" />
+                        Novo Código
+                      </Button>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  {isLoadingCodes ? (
+                    <div className="flex items-center justify-center py-8">
+                      <RefreshCw className="w-6 h-6 animate-spin text-primary" />
+                    </div>
+                  ) : accessCodes.length === 0 ? (
+                    <div className="text-center py-8 text-muted-foreground">
+                      <Key className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                      <p>Nenhum código criado ainda</p>
+                      <p className="text-sm">Clique em "Novo Código" para criar um código de acesso</p>
+                    </div>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Código</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Usos</TableHead>
+                          <TableHead>Expiração</TableHead>
+                          <TableHead>Criado em</TableHead>
+                          <TableHead className="text-right">Ações</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {accessCodes.map((code) => {
+                          const isExpired = code.expires_at && new Date(code.expires_at) < new Date();
+                          const isExhausted = code.current_uses >= code.max_uses;
+                          const isAvailable = code.is_active && !isExpired && !isExhausted;
+
+                          return (
+                            <TableRow key={code.id}>
+                              <TableCell>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono font-bold text-primary">
+                                    {code.code}
+                                  </span>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-6 w-6 p-0"
+                                    onClick={() => copyToClipboard(code.code)}
+                                  >
+                                    <Copy className="w-3 h-3" />
+                                  </Button>
+                                </div>
+                              </TableCell>
+                              <TableCell>
+                                {isAvailable ? (
+                                  <Badge className="bg-green-500">Disponível</Badge>
+                                ) : isExpired ? (
+                                  <Badge variant="secondary">Expirado</Badge>
+                                ) : isExhausted ? (
+                                  <Badge variant="secondary">Esgotado</Badge>
+                                ) : (
+                                  <Badge variant="destructive">Desativado</Badge>
+                                )}
+                              </TableCell>
+                              <TableCell>
+                                <span className="font-mono">
+                                  {code.current_uses} / {code.max_uses}
+                                </span>
+                              </TableCell>
+                              <TableCell className="text-sm text-muted-foreground">
+                                {code.expires_at
+                                  ? new Date(code.expires_at).toLocaleDateString("pt-BR")
+                                  : "Sem expiração"}
+                              </TableCell>
+                              <TableCell className="text-sm text-muted-foreground">
+                                {new Date(code.created_at).toLocaleDateString("pt-BR")}
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex gap-1 justify-end">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                      toggleCodeMutation.mutate({
+                                        codeId: code.id,
+                                        isActive: !code.is_active,
+                                      })
+                                    }
+                                  >
+                                    <Power className={`w-4 h-4 ${code.is_active ? "text-green-500" : "text-muted-foreground"}`} />
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => deleteCodeMutation.mutate(code.id)}
+                                  >
+                                    <Trash2 className="w-4 h-4 text-destructive" />
+                                  </Button>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           </TabsContent>
 
           <TabsContent value="protected">
@@ -778,6 +1059,57 @@ export default function AdminUsersPage() {
                 disabled={newUserPassword.length < 6 || createUserMutation.isPending}
               >
                 Criar Usuário
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Create Access Code Dialog */}
+        <Dialog open={showCreateCodeDialog} onOpenChange={setShowCreateCodeDialog}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Criar Código de Acesso</DialogTitle>
+              <DialogDescription>
+                Gere um código para novos usuários se registrarem
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div>
+                <Label>Número de usos</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  placeholder="1"
+                  value={newCodeMaxUses}
+                  onChange={(e) => setNewCodeMaxUses(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Quantas vezes este código pode ser usado
+                </p>
+              </div>
+              <div>
+                <Label>Expiração (dias)</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  placeholder="Sem expiração"
+                  value={newCodeExpireDays}
+                  onChange={(e) => setNewCodeExpireDays(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Deixe vazio para código sem expiração
+                </p>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowCreateCodeDialog(false)}>
+                Cancelar
+              </Button>
+              <Button
+                onClick={() => createCodeMutation.mutate()}
+                disabled={createCodeMutation.isPending}
+              >
+                Criar Código
               </Button>
             </DialogFooter>
           </DialogContent>
