@@ -61,6 +61,7 @@ import ScrapingToolsPage from "./pages/ScrapingToolsPage";
 import MarketingToolsPage from "./pages/MarketingToolsPage";
 import ServicesPage from "./pages/ServicesPage";
 import BulkSenderPage from "./pages/BulkSenderPage";
+import AuthPage from "./pages/AuthPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -68,7 +69,8 @@ const queryClient = new QueryClient();
 function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/" element={<Navigate to="/auth" replace />} />
+      <Route path="/auth" element={<AuthPage />} />
       <Route path="/install" element={<InstallPage />} />
       <Route path="/dashboard" element={<Dashboard />} />
       <Route path="/contacts" element={<ContactsPage />} />
