@@ -125,11 +125,13 @@ export default function AudioLibrary({ onSelectAudio }: AudioLibraryProps) {
   };
 
   const deleteAudio = async (id: string) => {
+    if (!user?.id) return;
     try {
       const { error } = await supabase
         .from("audio_library")
         .delete()
-        .eq("id", id);
+        .eq("id", id)
+        .eq("user_id", user.id);
 
       if (error) throw error;
       setAudios((prev) => prev.filter((a) => a.id !== id));
@@ -141,11 +143,12 @@ export default function AudioLibrary({ onSelectAudio }: AudioLibraryProps) {
   };
 
   const duplicateAudio = async (audio: AudioItem) => {
+    if (!user?.id) return;
     try {
       const { data, error } = await supabase
         .from("audio_library")
         .insert({
-          user_id: user?.id,
+          user_id: user.id,
           name: `${audio.name} (cópia)`,
           description: audio.description,
           audio_type: audio.audio_type,
@@ -181,7 +184,7 @@ export default function AudioLibrary({ onSelectAudio }: AudioLibraryProps) {
   };
 
   const saveAudioEdit = async () => {
-    if (!editingAudio || !editName.trim()) return;
+    if (!editingAudio || !editName.trim() || !user?.id) return;
     
     setIsSaving(true);
     try {
@@ -221,6 +224,7 @@ export default function AudioLibrary({ onSelectAudio }: AudioLibraryProps) {
   };
 
   const addTagToAudio = async (audioId: string, tag: string) => {
+    if (!user?.id) return;
     const audio = audios.find(a => a.id === audioId);
     if (!audio || !tag.trim()) return;
 
@@ -249,6 +253,7 @@ export default function AudioLibrary({ onSelectAudio }: AudioLibraryProps) {
   };
 
   const removeTagFromAudio = async (audioId: string, tag: string) => {
+    if (!user?.id) return;
     const audio = audios.find(a => a.id === audioId);
     if (!audio) return;
 
