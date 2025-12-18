@@ -18,6 +18,7 @@ import {
   Settings,
   ChevronDown,
   Shield,
+  LogOut,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
@@ -121,6 +122,15 @@ export default function Dashboard() {
     }
   };
 
+  const handleLogout = () => {
+    localStorage.removeItem("badaro_user_session");
+    toast({
+      title: "Sessão encerrada",
+      description: "Você saiu do sistema com sucesso.",
+    });
+    navigate("/auth");
+  };
+
   return (
     <>
       {/* Onboarding Modal for first-time PWA users */}
@@ -185,6 +195,11 @@ export default function Dashboard() {
                   <DropdownMenuItem onClick={() => navigate("/settings")} className="gap-2">
                     <Settings className="w-4 h-4" />
                     Configurações
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={handleLogout} className="gap-2 text-destructive focus:text-destructive">
+                    <LogOut className="w-4 h-4" />
+                    Sair
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
