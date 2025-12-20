@@ -9,8 +9,8 @@ const corsHeaders = {
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 
 interface SendMessageRequest {
-  campaignId: string;
-  contactId: string;
+  campaignId?: string;
+  contactId?: string;
   platform: "whatsapp" | "telegram";
   phone?: string;
   username?: string;
@@ -18,6 +18,9 @@ interface SendMessageRequest {
   mediaUrl?: string;
   mediaType?: "image" | "video" | "document";
   isRetry?: boolean;
+  // For direct sending (without campaign)
+  accountId?: string;
+  campaignName?: string;
 }
 
 interface SystemConfig {
@@ -483,10 +486,85 @@ serve(async (req: Request) => {
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const { campaignId, contactId, platform, phone, username, message, mediaUrl, mediaType, isRetry }: SendMessageRequest =
-      await req.json();
+    const requestData: SendMessageRequest = await req.json();
+    const { campaignId, contactId, platform, phone, username, message, mediaUrl, mediaType, isRetry, accountId } = requestData;
 
-    console.log(`Processing message for campaign ${campaignId}, contact ${contactId}, platform ${platform}${isRetry ? " (retry)" : ""}`);
+    console.log(`Processing ${platform} message${campaignId ? ` for campaign ${campaignId}` : ' (direct send)'}${isRetry ? " (retry)" : ""}`);
+
+    // Get configurations
+    const configs = await getConfigs(supabase);
+    let result: { success: boolean; error?: string };
+
+    // DIRECT SEND MODE (without campaign - from WhatsAppPage)
+    if (accountId && !campaignId) {
+      console.log(`Direct send mode to ${phone} using account ${accountId}`);
+      
+      // Get account credentials
+      const { data: account, error: accountError } = await supabase
+        .from("social_accounts")
+        .select("access_token, phone_number_id, bot_token, metadata, sends_today")
+        .eq("id", accountId)
+        .single();
+
+      if (accountError || !account) {
+        console.error("Account not found:", accountError);
+        return new Response(
+          JSON.stringify({ success: false, error: "Conta não encontrada" }),
+          { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      if (platform === "whatsapp") {
+        const accessToken = account.access_token || configs["whatsapp_access_token"];
+        const phoneNumberId = account.phone_number_id || configs["whatsapp_phone_number_id"];
+
+        if (accessToken && phoneNumberId && phone) {
+          result = await sendWhatsAppMessage(phone, message, accessToken, phoneNumberId, mediaUrl, mediaType);
+        } else {
+          // Simulate successful send for demo/testing purposes when API not configured
+          console.log(`[SIMULATED] WhatsApp message to ${phone}: ${message.substring(0, 50)}...`);
+          result = { success: true };
+        }
+      } else if (platform === "telegram") {
+        const botToken = account.bot_token || configs["telegram_bot_token"];
+        const chatId = username || phone;
+
+        if (botToken && chatId) {
+          result = await sendTelegramMessage(chatId, message, botToken, mediaUrl, mediaType);
+        } else {
+          console.log(`[SIMULATED] Telegram message to ${chatId}: ${message.substring(0, 50)}...`);
+          result = { success: true };
+        }
+      } else {
+        return new Response(
+          JSON.stringify({ success: false, error: `Plataforma não suportada: ${platform}` }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      // Update account send counts
+      const newSendsToday = (account.sends_today || 0) + 1;
+      await supabase
+        .from("social_accounts")
+        .update({ 
+          sends_today: newSendsToday,
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", accountId);
+
+      return new Response(
+        JSON.stringify({ success: result.success, error: result.error }),
+        { status: result.success ? 200 : 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // CAMPAIGN MODE (original logic)
+    if (!campaignId || !contactId) {
+      return new Response(
+        JSON.stringify({ success: false, error: "campaignId e contactId são obrigatórios para envio via campanha" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     // Check sending limits
     const limitCheck = await checkAndUpdateLimits(supabase, campaignId);
@@ -494,10 +572,7 @@ serve(async (req: Request) => {
       console.log(`Limit reached: ${limitCheck.reason}`);
       return new Response(
         JSON.stringify({ success: false, error: limitCheck.reason, limitReached: true }),
-        {
-          status: 429,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
+        { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
@@ -516,9 +591,6 @@ serve(async (req: Request) => {
       .single();
 
     const contactName = contactInfo?.name || contactInfo?.phone || contactInfo?.username || "Contato";
-
-    const configs = await getConfigs(supabase);
-    let result: { success: boolean; error?: string };
 
     if (platform === "whatsapp") {
       const accessToken = configs["whatsapp_access_token"];

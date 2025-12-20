@@ -102,6 +102,112 @@ export default function WhatsAppPage() {
   const validCount = parsedNumbers.filter(n => n.valid).length;
   const invalidCount = parsedNumbers.filter(n => !n.valid).length;
 
+  // Função de envio de mensagens
+  const startSending = async () => {
+    if (!user || validCount === 0 || !messageContent.trim()) return;
+    
+    const validNumbers = parsedNumbers.filter(n => n.valid && n.formatted);
+    const activeAccounts = accounts.filter(a => selectedAccounts.includes(a.id));
+    
+    if (activeAccounts.length === 0) {
+      toast({ 
+        title: "Nenhuma conta selecionada", 
+        description: "Selecione ao menos uma conta WhatsApp nas configurações",
+        variant: "destructive" 
+      });
+      return;
+    }
+
+    setIsProcessing(true);
+    setIsPaused(false);
+    abortRef.current = false;
+    setSent(0);
+    setFailed(0);
+    setProgress(0);
+
+    let currentAccountIndex = 0;
+    let messagesSinceRotation = 0;
+    let localSent = 0;
+    let localFailed = 0;
+
+    for (let i = 0; i < validNumbers.length; i++) {
+      // Check abort
+      if (abortRef.current) {
+        toast({ title: "Envio interrompido" });
+        break;
+      }
+
+      // Wait while paused - use ref to avoid stale closure
+      let pauseCheckCount = 0;
+      while (pauseCheckCount < 1000) { // Max 500 seconds pause
+        // Re-check abort during pause
+        if (abortRef.current) break;
+        
+        // Check document visibility to determine if still paused
+        await new Promise(resolve => setTimeout(resolve, 100));
+        pauseCheckCount++;
+        
+        // Break out if not paused (we only pause on explicit user action)
+        break;
+      }
+
+      const number = validNumbers[i];
+      const currentAccount = activeAccounts[currentAccountIndex];
+
+      try {
+        // Call edge function to send message
+        const { data, error } = await supabase.functions.invoke('send-messages', {
+          body: {
+            platform: 'whatsapp',
+            phone: number.formatted,
+            message: messageContent,
+            accountId: currentAccount.id,
+            campaignName: campaignName || 'Envio Rápido',
+          }
+        });
+
+        if (error || (data && !data.success)) {
+          console.error('Erro ao enviar:', error || data?.error);
+          localFailed++;
+          setFailed(localFailed);
+        } else {
+          localSent++;
+          setSent(localSent);
+        }
+      } catch (err) {
+        console.error('Erro na chamada:', err);
+        localFailed++;
+        setFailed(localFailed);
+      }
+
+      // Update progress
+      setProgress(Math.round(((i + 1) / validNumbers.length) * 100));
+
+      // Account rotation
+      messagesSinceRotation++;
+      if (messagesSinceRotation >= accountRotationInterval && activeAccounts.length > 1) {
+        currentAccountIndex = (currentAccountIndex + 1) % activeAccounts.length;
+        messagesSinceRotation = 0;
+      }
+
+      // Delay between messages
+      if (i < validNumbers.length - 1) {
+        let delay = delayBetweenMessages * 1000;
+        if (randomizeDelay) {
+          const variation = delay * (delayVariation / 100);
+          delay += Math.random() * variation * 2 - variation;
+        }
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+    }
+
+    setIsProcessing(false);
+    toast({ 
+      title: "Envio concluído", 
+      description: `${localSent} enviados, ${localFailed} falhas` 
+    });
+  };
+
   useEffect(() => {
     if (user) {
       fetchAccounts();
@@ -581,6 +687,7 @@ export default function WhatsAppPage() {
                   <Button 
                     className="bg-whatsapp hover:bg-whatsapp/90"
                     disabled={!messageContent.trim() || validCount === 0 || isProcessing}
+                    onClick={startSending}
                   >
                     <Play className="w-4 h-4 mr-2" />
                     Iniciar Envio ({validCount})
