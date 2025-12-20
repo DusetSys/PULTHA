@@ -41,29 +41,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const parsedSession = JSON.parse(stored);
           setSession(parsedSession);
           
-          // Buscar dados do usuário no banco usando o código
-          const { data: profileData } = await supabase
-            .from("profiles")
-            .select("id, is_approved")
-            .eq("user_code", parsedSession.code)
-            .single();
+          // Buscar dados do usuário no banco usando a função RPC (bypass RLS)
+          const { data: userData, error } = await supabase
+            .rpc("get_user_by_code", { p_code: parsedSession.code });
           
-          if (profileData) {
-            setUserId(profileData.id);
-            setIsApproved(profileData.is_approved || false);
-            
-            // Buscar role do usuário
-            const { data: roleData } = await supabase
-              .from("user_roles")
-              .select("role")
-              .eq("user_id", profileData.id)
-              .single();
-            
-            if (roleData) {
-              setUserRole(roleData.role as "admin" | "user" | "funcional");
-            } else {
-              setUserRole("user");
-            }
+          if (error) {
+            console.error("Error fetching user data:", error);
+          }
+          
+          if (userData && userData.length > 0) {
+            const user = userData[0];
+            setUserId(user.user_id);
+            setIsApproved(user.is_approved || false);
+            setUserRole(user.role as "admin" | "user" | "funcional");
+            console.log("User loaded:", { code: parsedSession.code, role: user.role, isApproved: user.is_approved });
+          } else {
+            console.warn("No user found for code:", parsedSession.code);
           }
         } catch (error) {
           console.error("Error loading session:", error);
