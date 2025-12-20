@@ -73,30 +73,23 @@ const queryClient = new QueryClient();
 function AppRoutes() {
   return (
     <Routes>
+      {/* Auth & Install */}
       <Route path="/" element={<Navigate to="/auth" replace />} />
       <Route path="/auth" element={<AuthPage />} />
       <Route path="/install" element={<InstallPage />} />
+      
+      {/* Dashboard */}
       <Route path="/dashboard" element={<Dashboard />} />
-      <Route path="/contacts" element={<ContactsPage />} />
-      <Route path="/campaigns" element={<CampaignsPage />} />
-      <Route path="/lists" element={<ListsPage />} />
-      <Route path="/analytics" element={<AnalyticsPage />} />
-      <Route path="/admin" element={<AdminPage />} />
-      <Route path="/settings" element={<SettingsPage />} />
-      <Route path="/scraping" element={<ScrapingPage />} />
-      <Route path="/web-scraping" element={<WebScrapingPage />} />
-      <Route path="/keyword-monitor" element={<KeywordMonitorPage />} />
-      <Route path="/notifications" element={<NotificationsPage />} />
-      <Route path="/notifications/settings" element={<NotificationSettingsPage />} />
-      <Route path="/scraping/analytics" element={<ScrapingAnalyticsPage />} />
-      <Route path="/leads" element={<LeadsPage />} />
-      <Route path="/retries" element={<RetriesPage />} />
+      
+      {/* Módulo: Redes Sociais */}
+      <Route path="/social-networks" element={<SocialNetworksPage />} />
       <Route path="/accounts" element={<UnifiedAccountsPage />} />
       <Route path="/accounts/whatsapp" element={<SocialAccountsPage />} />
       <Route path="/accounts/settings" element={<WhatsAppSettingsPage />} />
-      <Route path="/validation" element={<NumberValidationPage />} />
       <Route path="/whatsapp" element={<WhatsAppPage />} />
-      <Route path="/optin/:slug" element={<OptInFormPage />} />
+      <Route path="/social-accounts-config" element={<SocialAccountsConfigPage />} />
+      
+      {/* Plataformas individuais */}
       <Route path="/platform/facebook" element={<FacebookPage />} />
       <Route path="/platform/instagram" element={<InstagramPage />} />
       <Route path="/platform/telegram" element={<TelegramAccountsPage />} />
@@ -117,30 +110,51 @@ function AppRoutes() {
       <Route path="/platform/linkedin" element={<LinkedInAccountsPage />} />
       <Route path="/platform/tumblr" element={<TumblrAccountsPage />} />
       <Route path="/platform/quora" element={<QuoraAccountsPage />} />
-      <Route path="/proxies" element={<ProxyManagerPage />} />
-      <Route path="/monitor" element={<AutomationMonitorPage />} />
-      <Route path="/scraping-central" element={<UnifiedScrapingPage />} />
-      <Route path="/accounts-config" element={<SocialAccountsConfigPage />} />
-      <Route path="/cloud-scraping" element={<CloudAccountsScrapingPage />} />
-      <Route path="/formatting" element={<FormattingPage />} />
-      <Route path="/admin/data-retention" element={<AdminDataRetentionPage />} />
-      <Route path="/admin/users" element={<AdminUsersPage />} />
-      <Route path="/badaro-settings" element={<BadaroAISettingsPage />} />
-      <Route path="/virtual-numbers" element={<VirtualNumbersPage />} />
-      <Route path="/user-preferences" element={<UserPreferencesPage />} />
-      <Route path="/social-networks" element={<SocialNetworksPage />} />
+      
+      {/* Módulo: Raspagens */}
       <Route path="/scraping-tools" element={<ScrapingToolsPage />} />
+      <Route path="/scraping" element={<ScrapingPage />} />
+      <Route path="/scraping-central" element={<UnifiedScrapingPage />} />
+      <Route path="/web-scraping" element={<WebScrapingPage />} />
+      <Route path="/cloud-scraping" element={<CloudAccountsScrapingPage />} />
+      <Route path="/keyword-monitor" element={<KeywordMonitorPage />} />
+      <Route path="/scraping-analytics" element={<ScrapingAnalyticsPage />} />
+      <Route path="/contacts" element={<ContactsPage />} />
+      <Route path="/lists" element={<ListsPage />} />
+      
+      {/* Módulo: Marketing */}
       <Route path="/marketing-tools" element={<MarketingToolsPage />} />
-      <Route path="/services" element={<ServicesPage />} />
+      <Route path="/campaigns" element={<CampaignsPage />} />
       <Route path="/bulk-sender/:campaignId" element={<BulkSenderPage />} />
+      <Route path="/leads" element={<LeadsPage />} />
+      <Route path="/optin/:slug" element={<OptInFormPage />} />
+      <Route path="/retries" element={<RetriesPage />} />
+      <Route path="/analytics" element={<AnalyticsPage />} />
+      <Route path="/formatting" element={<FormattingPage />} />
+      
+      {/* Módulo: Serviços */}
+      <Route path="/services" element={<ServicesPage />} />
+      <Route path="/virtual-numbers" element={<VirtualNumbersPage />} />
+      <Route path="/validation" element={<NumberValidationPage />} />
       <Route path="/credits" element={<CreditsPage />} />
       <Route path="/plans" element={<PlansPage />} />
       <Route path="/my-referrals" element={<MyReferralsPage />} />
       <Route path="/proxy-manager" element={<ProxyManagerPage />} />
       <Route path="/badaro-ai-settings" element={<BadaroAISettingsPage />} />
+      
+      {/* Configurações */}
+      <Route path="/settings" element={<SettingsPage />} />
+      <Route path="/user-preferences" element={<UserPreferencesPage />} />
+      <Route path="/notifications" element={<NotificationsPage />} />
       <Route path="/notification-settings" element={<NotificationSettingsPage />} />
-      <Route path="/social-accounts-config" element={<SocialAccountsConfigPage />} />
+      
+      {/* Admin */}
+      <Route path="/admin" element={<AdminPage />} />
+      <Route path="/admin/users" element={<AdminUsersPage />} />
+      <Route path="/admin/data-retention" element={<AdminDataRetentionPage />} />
       <Route path="/automation-monitor" element={<AutomationMonitorPage />} />
+      
+      {/* 404 */}
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

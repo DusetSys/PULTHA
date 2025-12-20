@@ -10,16 +10,14 @@ import {
   Globe,
   Mic,
   CreditCard,
-  Link2,
   ArrowRight,
-  Wrench,
   DollarSign,
   Users,
   Shield,
   Zap,
-  Database,
   Settings,
-  LayoutGrid,
+  Bell,
+  Bot,
 } from "lucide-react";
 
 interface Service {
@@ -45,12 +43,12 @@ const serviceCategories: ServiceCategory[] = [
     id: "tools",
     name: "Ferramentas",
     description: "Utilitários para processamento de dados",
-    icon: Wrench,
+    icon: Settings,
     services: [
       {
         id: "virtual-numbers",
         name: "Números Virtuais",
-        description: "Comprar números temporários para verificação de contas",
+        description: "Números temporários para verificação de contas",
         icon: Phone,
         route: "/virtual-numbers",
         color: "bg-emerald-500",
@@ -58,7 +56,7 @@ const serviceCategories: ServiceCategory[] = [
       },
       {
         id: "validation",
-        name: "Validação",
+        name: "Validação de Números",
         description: "Verificar se números existem no WhatsApp",
         icon: CheckCircle,
         route: "/validation",
@@ -83,16 +81,16 @@ const serviceCategories: ServiceCategory[] = [
       {
         id: "cloud",
         name: "Google & Microsoft",
-        description: "Sincronizar contatos e dados da nuvem",
+        description: "Sincronizar contatos da nuvem",
         icon: Globe,
         route: "/cloud-scraping",
         color: "bg-sky-500",
       },
       {
-        id: "audio",
+        id: "badaro-ai",
         name: "BADARO IA",
         description: "Gerar áudios, textos e imagens com IA",
-        icon: Mic,
+        icon: Bot,
         route: "/badaro-ai-settings",
         color: "bg-orange-500",
         badge: "IA",
@@ -132,9 +130,9 @@ const serviceCategories: ServiceCategory[] = [
     ],
   },
   {
-    id: "management",
-    name: "Gerenciamento",
-    description: "Configurações e dados",
+    id: "config",
+    name: "Configurações",
+    description: "Preferências e ajustes do sistema",
     icon: Settings,
     services: [
       {
@@ -146,9 +144,17 @@ const serviceCategories: ServiceCategory[] = [
         color: "bg-slate-600",
       },
       {
+        id: "notifications",
+        name: "Notificações",
+        description: "Configurar alertas e avisos",
+        icon: Bell,
+        route: "/notification-settings",
+        color: "bg-red-500",
+      },
+      {
         id: "preferences",
         name: "Preferências",
-        description: "Configurações de usuário e sistema",
+        description: "Configurações gerais do sistema",
         icon: Settings,
         route: "/settings",
         color: "bg-gray-500",
@@ -160,8 +166,10 @@ const serviceCategories: ServiceCategory[] = [
 export default function ServicesPage() {
   const navigate = useNavigate();
 
+  const totalServices = serviceCategories.reduce((acc, cat) => acc + cat.services.length, 0);
+
   return (
-    <DashboardLayout title="Serviços" description="Ferramentas e serviços operacionais">
+    <DashboardLayout title="Serviços" description="Ferramentas e utilitários do sistema">
       <div className="space-y-8">
         {serviceCategories.map((category) => {
           const CategoryIcon = category.icon;
@@ -226,30 +234,18 @@ export default function ServicesPage() {
 
         {/* Quick Stats */}
         <div className="mt-8 p-4 rounded-xl bg-muted/30 border border-border/50">
-          <div className="flex items-center gap-2 mb-3">
-            <LayoutGrid className="w-4 h-4 text-muted-foreground" />
-            <span className="text-sm font-medium text-muted-foreground">Resumo Rápido</span>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="text-center p-3 rounded-lg bg-background/50">
-              <div className="text-2xl font-bold text-primary">
-                {serviceCategories.reduce((acc, cat) => acc + cat.services.length, 0)}
-              </div>
+          <div className="grid grid-cols-3 gap-4 text-center">
+            <div className="p-3 rounded-lg bg-background/50">
+              <div className="text-2xl font-bold text-primary">{totalServices}</div>
               <div className="text-xs text-muted-foreground">Serviços</div>
             </div>
-            <div className="text-center p-3 rounded-lg bg-background/50">
-              <div className="text-2xl font-bold text-emerald-500">
-                {serviceCategories.length}
-              </div>
+            <div className="p-3 rounded-lg bg-background/50">
+              <div className="text-2xl font-bold text-emerald-500">{serviceCategories.length}</div>
               <div className="text-xs text-muted-foreground">Categorias</div>
             </div>
-            <div className="text-center p-3 rounded-lg bg-background/50">
+            <div className="p-3 rounded-lg bg-background/50">
               <div className="text-2xl font-bold text-blue-500">24/7</div>
               <div className="text-xs text-muted-foreground">Disponível</div>
-            </div>
-            <div className="text-center p-3 rounded-lg bg-background/50">
-              <div className="text-2xl font-bold text-orange-500">IA</div>
-              <div className="text-xs text-muted-foreground">Integrada</div>
             </div>
           </div>
         </div>
