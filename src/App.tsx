@@ -25,6 +25,7 @@ import UnifiedAccountsPage from "./pages/UnifiedAccountsPage";
 import WhatsAppSettingsPage from "./pages/WhatsAppSettingsPage";
 import NumberValidationPage from "./pages/NumberValidationPage";
 import WhatsAppPage from "./pages/WhatsAppPage";
+import WhatsAppConnectionPage from "./pages/WhatsAppConnectionPage";
 import FacebookPage from "./pages/FacebookPage";
 import InstagramPage from "./pages/InstagramPage";
 import TelegramAccountsPage from "./pages/TelegramAccountsPage";
@@ -87,6 +88,7 @@ function AppRoutes() {
       <Route path="/accounts/whatsapp" element={<SocialAccountsPage />} />
       <Route path="/accounts/settings" element={<WhatsAppSettingsPage />} />
       <Route path="/whatsapp" element={<WhatsAppPage />} />
+      <Route path="/whatsapp/connect" element={<WhatsAppConnectionPage />} />
       <Route path="/social-accounts-config" element={<SocialAccountsConfigPage />} />
       
       {/* Plataformas individuais */}
