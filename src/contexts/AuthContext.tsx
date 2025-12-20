@@ -34,39 +34,74 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isApproved, setIsApproved] = useState(false);
 
   useEffect(() => {
-    const loadSession = async () => {
-      const stored = localStorage.getItem("badaro_user_session");
-      if (stored) {
-        try {
-          const parsedSession = JSON.parse(stored);
-          setSession(parsedSession);
-          
-          // Buscar dados do usuário no banco usando a função RPC (bypass RLS)
-          const { data: userData, error } = await supabase
-            .rpc("get_user_by_code", { p_code: parsedSession.code });
-          
-          if (error) {
-            console.error("Error fetching user data:", error);
-          }
-          
-          if (userData && userData.length > 0) {
-            const user = userData[0];
-            setUserId(user.user_id);
-            setIsApproved(user.is_approved || false);
-            setUserRole(user.role as "admin" | "user" | "funcional");
-            console.log("User loaded:", { code: parsedSession.code, role: user.role, isApproved: user.is_approved });
-          } else {
-            console.warn("No user found for code:", parsedSession.code);
-          }
-        } catch (error) {
-          console.error("Error loading session:", error);
-          localStorage.removeItem("badaro_user_session");
-        }
+    let cancelled = false;
+
+    // Load access-code session (used for UX, not for permissions)
+    const stored = localStorage.getItem("badaro_user_session");
+    if (stored) {
+      try {
+        const parsedSession = JSON.parse(stored);
+        setSession(parsedSession);
+      } catch {
+        localStorage.removeItem("badaro_user_session");
+        setSession(null);
       }
-      setIsLoading(false);
+    }
+
+    const hydrateFromAuthSession = (authSession: any) => {
+      const uid = authSession?.user?.id ?? null;
+      setUserId(uid);
+
+      if (!uid) {
+        setUserRole(null);
+        setIsApproved(false);
+        return;
+      }
+
+      // Defer any backend calls to avoid deadlocks in auth callbacks
+      setTimeout(async () => {
+        try {
+          if (cancelled) return;
+
+          const [isAdminRes, isFuncionalRes, profileRes] = await Promise.all([
+            supabase.rpc("has_role", { _user_id: uid, _role: "admin" }),
+            supabase.rpc("has_role", { _user_id: uid, _role: "funcional" }),
+            supabase.from("profiles").select("is_approved").eq("id", uid).maybeSingle(),
+          ]);
+
+          if (cancelled) return;
+
+          const isAdminRole = Boolean(isAdminRes.data);
+          const isFuncionalRole = Boolean(isFuncionalRes.data);
+
+          setUserRole(isAdminRole ? "admin" : isFuncionalRole ? "funcional" : "user");
+          setIsApproved(Boolean(profileRes.data?.is_approved));
+        } catch (error) {
+          // Keep UI safe if role fetch fails
+          setUserRole(null);
+          setIsApproved(false);
+        }
+      }, 0);
     };
 
-    loadSession();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, authSession) => {
+      hydrateFromAuthSession(authSession);
+    });
+
+    supabase.auth
+      .getSession()
+      .then(({ data: { session: authSession } }) => {
+        if (cancelled) return;
+        hydrateFromAuthSession(authSession);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const isAdmin = userRole === "admin";
@@ -87,6 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signIn: async () => ({ error: null }),
     signOut: async () => {
       localStorage.removeItem("badaro_user_session");
+      await supabase.auth.signOut();
       setSession(null);
       setUserId(null);
       setUserRole(null);
