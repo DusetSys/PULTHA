@@ -2,10 +2,11 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -30,6 +31,22 @@ import {
   Shield,
   Calendar,
   BarChart3,
+  Settings,
+  Key,
+  Database,
+  Bell,
+  Globe,
+  Trash2,
+  Bot,
+  Radio,
+  Network,
+  UserCheck,
+  CreditCard,
+  Wallet,
+  ChevronRight,
+  Zap,
+  Server,
+  Lock,
 } from "lucide-react";
 
 interface UserProfile {
@@ -46,6 +63,93 @@ interface UserDetails {
   campaigns: Array<{ id: string; name: string; status: string; platform: string }>;
   templates: Array<{ id: string; name: string; platform: string }>;
 }
+
+const adminMenuItems = [
+  {
+    title: "Gerenciar Usuários",
+    description: "Usuários, créditos, bloqueios e aprovações",
+    icon: UserCheck,
+    href: "/admin/users",
+    color: "from-blue-500 to-cyan-500",
+  },
+  {
+    title: "Códigos de Acesso",
+    description: "Criar e gerenciar códigos de referência",
+    icon: Key,
+    href: "/admin/users",
+    color: "from-purple-500 to-pink-500",
+  },
+  {
+    title: "Configurações API",
+    description: "WhatsApp, Telegram e tokens",
+    icon: Settings,
+    href: "/settings",
+    color: "from-green-500 to-emerald-500",
+  },
+  {
+    title: "Retenção de Dados",
+    description: "Limpeza automática e armazenamento",
+    icon: Database,
+    href: "/admin/data-retention",
+    color: "from-orange-500 to-amber-500",
+  },
+  {
+    title: "Preços e Créditos",
+    description: "Configurar preços por plataforma",
+    icon: CreditCard,
+    href: "/admin/users",
+    color: "from-yellow-500 to-orange-500",
+  },
+  {
+    title: "Gerenciar Proxies",
+    description: "Pool de proxies e rotação",
+    icon: Network,
+    href: "/proxy-manager",
+    color: "from-indigo-500 to-purple-500",
+  },
+  {
+    title: "Badaro AI",
+    description: "Configurações do assistente IA",
+    icon: Bot,
+    href: "/badaro-ai-settings",
+    color: "from-pink-500 to-rose-500",
+  },
+  {
+    title: "Notificações",
+    description: "Configurar alertas do sistema",
+    icon: Bell,
+    href: "/notification-settings",
+    color: "from-red-500 to-pink-500",
+  },
+  {
+    title: "Números Virtuais",
+    description: "Gerenciar números virtuais",
+    icon: Radio,
+    href: "/virtual-numbers",
+    color: "from-teal-500 to-cyan-500",
+  },
+  {
+    title: "Contas Sociais",
+    description: "Configurar contas de redes sociais",
+    icon: Globe,
+    href: "/social-accounts-config",
+    color: "from-sky-500 to-blue-500",
+  },
+  {
+    title: "Automação",
+    description: "Monitor de automações",
+    icon: Zap,
+    href: "/automation-monitor",
+    color: "from-violet-500 to-purple-500",
+  },
+  {
+    title: "Analytics",
+    description: "Estatísticas e relatórios",
+    icon: BarChart3,
+    href: "/analytics",
+    color: "from-emerald-500 to-green-500",
+  },
+];
 
 export default function AdminPage() {
   const { isAdmin, isLoading } = useAuth();
@@ -177,7 +281,7 @@ export default function AdminPage() {
   }
 
   return (
-    <DashboardLayout title="Painel Administrativo" description="Gerencie todos os usuários do sistema">
+    <DashboardLayout title="Painel Administrativo" description="Controle total do sistema">
       <div className="space-y-6">
         {/* Admin Header */}
         <div className="admin-card p-6 mb-6">
@@ -187,7 +291,7 @@ export default function AdminPage() {
             </div>
             <div>
               <h2 className="admin-header">ÁREA ADMINISTRATIVA</h2>
-              <p className="text-admin font-bold">Gerenciamento completo do sistema</p>
+              <p className="text-admin font-bold">Acesso completo a todas as configurações</p>
             </div>
           </div>
         </div>
@@ -216,78 +320,129 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* Search */}
-        <div className="flex gap-4">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input
-              placeholder="Buscar por ID do usuário..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
-            />
+        {/* Quick Access Menu */}
+        <div className="space-y-4">
+          <h3 className="text-lg font-bold flex items-center gap-2">
+            <Lock className="w-5 h-5 text-admin-primary" />
+            Configurações do Sistema
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {adminMenuItems.map((item) => (
+              <Link key={item.title} to={item.href}>
+                <Card className="hover:shadow-lg transition-all duration-200 hover:scale-[1.02] cursor-pointer border-muted/50 hover:border-primary/30">
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-4">
+                      <div className={`p-3 rounded-xl bg-gradient-to-br ${item.color}`}>
+                        <item.icon className="w-6 h-6 text-white" />
+                      </div>
+                      <div className="flex-1">
+                        <h4 className="font-bold text-sm">{item.title}</h4>
+                        <p className="text-xs text-muted-foreground">{item.description}</p>
+                      </div>
+                      <ChevronRight className="w-5 h-5 text-muted-foreground" />
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            ))}
           </div>
         </div>
 
-        {/* Users table */}
-        <div className="admin-card rounded-xl overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>ID</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Contatos</TableHead>
-                <TableHead>Campanhas</TableHead>
-                <TableHead>Cadastro</TableHead>
-                <TableHead className="text-right">Ações</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
+        {/* Users Section */}
+        <div className="space-y-4">
+          <h3 className="text-lg font-bold flex items-center gap-2">
+            <Users className="w-5 h-5 text-admin-primary" />
+            Usuários do Sistema
+          </h3>
+          
+          {/* Search */}
+          <div className="flex gap-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                placeholder="Buscar por ID do usuário..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+            <Button onClick={() => navigate("/admin/users")} variant="outline">
+              <UserCheck className="w-4 h-4 mr-2" />
+              Gerenciar Todos
+            </Button>
+          </div>
+
+          {/* Users table */}
+          <div className="admin-card rounded-xl overflow-hidden">
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8">
-                    Carregando...
-                  </TableCell>
+                  <TableHead>ID</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead>Contatos</TableHead>
+                  <TableHead>Campanhas</TableHead>
+                  <TableHead>Cadastro</TableHead>
+                  <TableHead className="text-right">Ações</TableHead>
                 </TableRow>
-              ) : filteredUsers.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                    Nenhum usuário encontrado
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filteredUsers.map((user) => (
-                  <TableRow key={user.id}>
-                    <TableCell>
-                      <span className="font-display font-bold tracking-widest">{user.user_code}</span>
-                    </TableCell>
-                    <TableCell>
-                      {user.role === "admin" ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-gradient-to-r from-whatsapp/20 to-telegram/20 text-foreground">
-                          <Shield className="w-3 h-3" /> ADMIN
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground text-sm">Usuário</span>
-                      )}
-                    </TableCell>
-                    <TableCell>{user.contacts_count}</TableCell>
-                    <TableCell>{user.campaigns_count}</TableCell>
-                    <TableCell>
-                      <span className="flex items-center gap-1 text-sm text-muted-foreground">
-                        <Calendar className="w-3 h-3" />
-                        {new Date(user.created_at).toLocaleDateString("pt-BR")}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button size="sm" variant="ghost" onClick={() => viewUserDetails(user)}>
-                        <Eye className="w-4 h-4" />
-                      </Button>
+              </TableHeader>
+              <TableBody>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8">
+                      Carregando...
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+                ) : filteredUsers.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                      Nenhum usuário encontrado
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredUsers.slice(0, 10).map((user) => (
+                    <TableRow key={user.id}>
+                      <TableCell>
+                        <span className="font-display font-bold tracking-widest">{user.user_code}</span>
+                      </TableCell>
+                      <TableCell>
+                        {user.role === "admin" ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-gradient-to-r from-whatsapp/20 to-telegram/20 text-foreground">
+                            <Shield className="w-3 h-3" /> ADMIN
+                          </span>
+                        ) : user.role === "funcional" ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-primary/20 text-primary">
+                            FUNCIONAL
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground text-sm">Usuário</span>
+                        )}
+                      </TableCell>
+                      <TableCell>{user.contacts_count}</TableCell>
+                      <TableCell>{user.campaigns_count}</TableCell>
+                      <TableCell>
+                        <span className="flex items-center gap-1 text-sm text-muted-foreground">
+                          <Calendar className="w-3 h-3" />
+                          {new Date(user.created_at).toLocaleDateString("pt-BR")}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button size="sm" variant="ghost" onClick={() => viewUserDetails(user)}>
+                          <Eye className="w-4 h-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+            {filteredUsers.length > 10 && (
+              <div className="p-4 text-center border-t border-border">
+                <Button variant="link" onClick={() => navigate("/admin/users")}>
+                  Ver todos os {filteredUsers.length} usuários
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* User details dialog */}
