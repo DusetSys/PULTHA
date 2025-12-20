@@ -63,6 +63,9 @@ import MarketingToolsPage from "./pages/MarketingToolsPage";
 import ServicesPage from "./pages/ServicesPage";
 import BulkSenderPage from "./pages/BulkSenderPage";
 import AuthPage from "./pages/AuthPage";
+import CreditsPage from "./pages/CreditsPage";
+import PlansPage from "./pages/PlansPage";
+import MyReferralsPage from "./pages/MyReferralsPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -130,6 +133,14 @@ function AppRoutes() {
       <Route path="/marketing-tools" element={<MarketingToolsPage />} />
       <Route path="/services" element={<ServicesPage />} />
       <Route path="/bulk-sender/:campaignId" element={<BulkSenderPage />} />
+      <Route path="/credits" element={<CreditsPage />} />
+      <Route path="/plans" element={<PlansPage />} />
+      <Route path="/my-referrals" element={<MyReferralsPage />} />
+      <Route path="/proxy-manager" element={<ProxyManagerPage />} />
+      <Route path="/badaro-ai-settings" element={<BadaroAISettingsPage />} />
+      <Route path="/notification-settings" element={<NotificationSettingsPage />} />
+      <Route path="/social-accounts-config" element={<SocialAccountsConfigPage />} />
+      <Route path="/automation-monitor" element={<AutomationMonitorPage />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );
