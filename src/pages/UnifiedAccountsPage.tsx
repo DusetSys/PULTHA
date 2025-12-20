@@ -337,6 +337,16 @@ export default function UnifiedAccountsPage() {
 
     setSaving(true);
     try {
+      // Verificar sessão antes de inserir
+      const { data: { session: authSession } } = await supabase.auth.getSession();
+      const currentUserId = authSession?.user?.id;
+      
+      if (!currentUserId) {
+        toast({ title: "Erro", description: "Sessão expirada. Faça login novamente.", variant: "destructive" });
+        setSaving(false);
+        return;
+      }
+
       const metadata: SocialAccount["metadata"] = {
         email: newAccount.email || undefined,
         password: newAccount.password || undefined,
@@ -348,7 +358,7 @@ export default function UnifiedAccountsPage() {
       };
 
       const { error } = await supabase.from("social_accounts").insert({
-        user_id: user?.id,
+        user_id: currentUserId,
         platform: newAccount.platform,
         account_name: newAccount.name,
         is_verified: false,
@@ -365,6 +375,7 @@ export default function UnifiedAccountsPage() {
       resetNewAccount();
       fetchAccounts();
     } catch (error) {
+      console.error("Erro ao adicionar conta:", error);
       toast({ title: "Erro", description: "Erro ao adicionar conta", variant: "destructive" });
     } finally {
       setSaving(false);
