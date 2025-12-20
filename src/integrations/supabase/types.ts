@@ -2268,6 +2268,16 @@ export type Database = {
         }[]
       }
       get_storage_statistics: { Args: never; Returns: Json }
+      get_user_by_code: {
+        Args: { p_code: string }
+        Returns: {
+          is_approved: boolean
+          is_blocked: boolean
+          role: string
+          user_code: string
+          user_id: string
+        }[]
+      }
       get_user_storage_stats: { Args: { p_user_id: string }; Returns: Json }
       has_role: {
         Args: {
