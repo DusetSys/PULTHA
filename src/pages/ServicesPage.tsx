@@ -93,7 +93,7 @@ const serviceCategories: ServiceCategory[] = [
         name: "BADARO IA",
         description: "Gerar áudios, textos e imagens com IA",
         icon: Mic,
-        route: "/badaro-settings",
+        route: "/badaro-ai-settings",
         color: "bg-orange-500",
         badge: "IA",
       },
