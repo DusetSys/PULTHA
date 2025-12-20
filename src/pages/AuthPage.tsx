@@ -16,8 +16,11 @@ export default function AuthPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (!login.trim() || !accessCode.trim()) {
+
+    const userCode = login.trim();
+    const password = accessCode.trim();
+
+    if (!userCode || !password) {
       toast.error("Preencha todos os campos");
       return;
     }
@@ -25,49 +28,49 @@ export default function AuthPage() {
     setIsLoading(true);
 
     try {
-      // Validate the access code
-      const { data: codeData, error: codeError } = await supabase
-        .from("referral_codes")
-        .select("*")
-        .eq("code", accessCode.toUpperCase().trim())
-        .eq("is_active", true)
-        .single();
+      // 1) Lookup user by code to get their internal email
+      const { data: lookupData, error: lookupError } = await supabase.rpc("lookup_user_by_code", {
+        p_code: userCode,
+      });
 
-      if (codeError || !codeData) {
-        toast.error("Código de acesso inválido ou inativo");
-        setIsLoading(false);
+      const record = Array.isArray(lookupData) ? lookupData[0] : null;
+      const email = record?.email as string | undefined;
+
+      if (lookupError || !email) {
+        toast.error("Usuário não encontrado");
         return;
       }
 
-      // Check if code has expired
-      if (codeData.expires_at && new Date(codeData.expires_at) < new Date()) {
-        toast.error("Código de acesso expirado");
-        setIsLoading(false);
+      if (record?.is_blocked) {
+        toast.error("Usuário bloqueado. Fale com o administrador.");
         return;
       }
 
-      // Check if code has reached max uses
-      if (codeData.max_uses && codeData.current_uses >= codeData.max_uses) {
-        toast.error("Código de acesso atingiu o limite de uso");
-        setIsLoading(false);
+      if (!record?.is_approved) {
+        toast.error("Conta pendente de aprovação.");
         return;
       }
 
-      // Increment the usage count
-      await supabase
-        .from("referral_codes")
-        .update({ current_uses: (codeData.current_uses || 0) + 1 })
-        .eq("id", codeData.id);
+      // 2) Authenticate with email/password
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
 
-      // Store user session in localStorage (matching AuthContext expected keys)
+      if (signInError) {
+        toast.error("Código do usuário ou senha inválidos");
+        return;
+      }
+
+      // 3) Store UX session (used only for display)
       const userSession = {
-        login: login.trim(),
-        code: accessCode.toUpperCase().trim(),
+        login: userCode,
+        code: userCode,
         loginTime: new Date().toISOString(),
       };
       localStorage.setItem("badaro_user_session", JSON.stringify(userSession));
 
-      toast.success(`Bem-vindo, ${login}!`);
+      toast.success(`Bem-vindo, ${userCode}!`);
       navigate("/dashboard");
     } catch (error) {
       console.error("Login error:", error);
