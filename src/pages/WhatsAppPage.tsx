@@ -41,6 +41,7 @@ import {
   RefreshCw,
   Clock,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { validatePhoneNumber, formatPhoneDisplay } from "@/lib/phoneValidation";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -463,6 +464,37 @@ export default function WhatsAppPage() {
   return (
     <DashboardLayout title="WhatsApp" description="Gerenciamento completo de envios">
       <div className="space-y-6">
+        {/* Connection Banner */}
+        {accounts.length === 0 && (
+          <Card className="border-whatsapp/30 bg-whatsapp/5">
+            <CardContent className="p-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <Phone className="w-6 h-6 text-whatsapp" />
+                <div>
+                  <p className="font-medium text-whatsapp">Conecte seu WhatsApp</p>
+                  <p className="text-sm text-muted-foreground">Configure uma conta para iniciar os envios</p>
+                </div>
+              </div>
+              <Link to="/whatsapp/connect">
+                <Button className="bg-whatsapp hover:bg-whatsapp/90">
+                  <Settings className="w-4 h-4 mr-2" />
+                  Configurar Conexão
+                </Button>
+              </Link>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Quick Access to Connection */}
+        <div className="flex justify-end">
+          <Link to="/whatsapp/connect">
+            <Button variant="outline" size="sm">
+              <Settings className="w-4 h-4 mr-2" />
+              Gerenciar Contas WhatsApp
+            </Button>
+          </Link>
+        </div>
+
         {/* Stats Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <Card className="glass">
