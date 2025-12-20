@@ -6,7 +6,7 @@ import { useNavigate, Link } from "react-router-dom";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -30,23 +30,16 @@ import {
   Eye,
   Shield,
   Calendar,
-  BarChart3,
-  Settings,
   Key,
   Database,
   Bell,
   Globe,
-  Trash2,
   Bot,
-  Radio,
-  Network,
-  UserCheck,
   CreditCard,
-  Wallet,
   ChevronRight,
-  Zap,
-  Server,
   Lock,
+  BarChart3,
+  Zap,
 } from "lucide-react";
 
 interface UserProfile {
@@ -64,13 +57,16 @@ interface UserDetails {
   templates: Array<{ id: string; name: string; platform: string }>;
 }
 
+// Menu admin organizado por categoria
 const adminMenuItems = [
+  // Usuários e Acesso
   {
     title: "Gerenciar Usuários",
     description: "Usuários, créditos, bloqueios e aprovações",
-    icon: UserCheck,
+    icon: Users,
     href: "/admin/users",
     color: "from-blue-500 to-cyan-500",
+    category: "users",
   },
   {
     title: "Códigos de Acesso",
@@ -78,55 +74,33 @@ const adminMenuItems = [
     icon: Key,
     href: "/admin/users",
     color: "from-purple-500 to-pink-500",
+    category: "users",
   },
-  {
-    title: "Configurações API",
-    description: "WhatsApp, Telegram e tokens",
-    icon: Settings,
-    href: "/settings",
-    color: "from-green-500 to-emerald-500",
-  },
+  // Dados e Sistema
   {
     title: "Retenção de Dados",
     description: "Limpeza automática e armazenamento",
     icon: Database,
     href: "/admin/data-retention",
     color: "from-orange-500 to-amber-500",
+    category: "system",
   },
   {
     title: "Preços e Créditos",
     description: "Configurar preços por plataforma",
     icon: CreditCard,
     href: "/admin/users",
-    color: "from-yellow-500 to-orange-500",
+    color: "from-green-500 to-emerald-500",
+    category: "system",
   },
-  {
-    title: "Gerenciar Proxies",
-    description: "Pool de proxies e rotação",
-    icon: Network,
-    href: "/proxy-manager",
-    color: "from-indigo-500 to-purple-500",
-  },
+  // Integrações
   {
     title: "Badaro AI",
     description: "Configurações do assistente IA",
     icon: Bot,
     href: "/badaro-ai-settings",
     color: "from-pink-500 to-rose-500",
-  },
-  {
-    title: "Notificações",
-    description: "Configurar alertas do sistema",
-    icon: Bell,
-    href: "/notification-settings",
-    color: "from-red-500 to-pink-500",
-  },
-  {
-    title: "Números Virtuais",
-    description: "Gerenciar números virtuais",
-    icon: Radio,
-    href: "/virtual-numbers",
-    color: "from-teal-500 to-cyan-500",
+    category: "integrations",
   },
   {
     title: "Contas Sociais",
@@ -134,13 +108,16 @@ const adminMenuItems = [
     icon: Globe,
     href: "/social-accounts-config",
     color: "from-sky-500 to-blue-500",
+    category: "integrations",
   },
+  // Monitoramento
   {
     title: "Automação",
-    description: "Monitor de automações",
+    description: "Monitor de automações ativas",
     icon: Zap,
     href: "/automation-monitor",
     color: "from-violet-500 to-purple-500",
+    category: "monitoring",
   },
   {
     title: "Analytics",
@@ -148,6 +125,15 @@ const adminMenuItems = [
     icon: BarChart3,
     href: "/analytics",
     color: "from-emerald-500 to-green-500",
+    category: "monitoring",
+  },
+  {
+    title: "Notificações",
+    description: "Configurar alertas do sistema",
+    icon: Bell,
+    href: "/notification-settings",
+    color: "from-red-500 to-pink-500",
+    category: "monitoring",
   },
 ];
 
@@ -162,7 +148,6 @@ export default function AdminPage() {
   const [userDetails, setUserDetails] = useState<UserDetails | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
 
-  // Stats
   const [stats, setStats] = useState({
     totalUsers: 0,
     totalContacts: 0,
@@ -186,7 +171,6 @@ export default function AdminPage() {
   const fetchUsers = async () => {
     setLoading(true);
     try {
-      // Get all profiles
       const { data: profiles } = await supabase
         .from("profiles")
         .select("*")
@@ -194,18 +178,9 @@ export default function AdminPage() {
 
       if (!profiles) return;
 
-      // Get roles
       const { data: roles } = await supabase.from("user_roles").select("*");
-
-      // Get contacts count per user
-      const { data: contactsCounts } = await supabase
-        .from("contacts")
-        .select("user_id");
-
-      // Get campaigns count per user
-      const { data: campaignsCounts } = await supabase
-        .from("campaigns")
-        .select("user_id");
+      const { data: contactsCounts } = await supabase.from("contacts").select("user_id");
+      const { data: campaignsCounts } = await supabase.from("campaigns").select("user_id");
 
       const usersWithData = profiles.map((profile) => {
         const role = roles?.find((r) => r.user_id === profile.id)?.role || "user";
@@ -320,7 +295,7 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* Quick Access Menu */}
+        {/* Quick Access Menu - Reorganizado */}
         <div className="space-y-4">
           <h3 className="text-lg font-bold flex items-center gap-2">
             <Lock className="w-5 h-5 text-admin-primary" />
@@ -367,7 +342,7 @@ export default function AdminPage() {
               />
             </div>
             <Button onClick={() => navigate("/admin/users")} variant="outline">
-              <UserCheck className="w-4 h-4 mr-2" />
+              <Users className="w-4 h-4 mr-2" />
               Gerenciar Todos
             </Button>
           </div>
@@ -478,11 +453,6 @@ export default function AdminPage() {
                           </span>
                         </div>
                       ))}
-                      {userDetails.contacts.length > 10 && (
-                        <p className="text-sm text-muted-foreground col-span-2">
-                          +{userDetails.contacts.length - 10} mais...
-                        </p>
-                      )}
                     </div>
                   )}
                 </div>
@@ -490,16 +460,22 @@ export default function AdminPage() {
                 {/* Campaigns */}
                 <div>
                   <h3 className="font-medium mb-2 flex items-center gap-2">
-                    <BarChart3 className="w-4 h-4" /> Campanhas ({userDetails.campaigns.length})
+                    <Send className="w-4 h-4" /> Campanhas ({userDetails.campaigns.length})
                   </h3>
                   {userDetails.campaigns.length === 0 ? (
                     <p className="text-sm text-muted-foreground">Nenhuma campanha</p>
                   ) : (
                     <div className="space-y-2">
                       {userDetails.campaigns.map((campaign) => (
-                        <div key={campaign.id} className="p-2 rounded bg-muted/50 flex items-center justify-between">
+                        <div key={campaign.id} className="p-2 rounded bg-muted/50 flex justify-between items-center">
                           <span className="text-sm font-medium">{campaign.name}</span>
-                          <span className="text-xs px-2 py-1 rounded bg-muted">{campaign.status}</span>
+                          <span className={`text-xs px-2 py-0.5 rounded ${
+                            campaign.status === "completed" ? "bg-green-500/20 text-green-500" :
+                            campaign.status === "running" ? "bg-blue-500/20 text-blue-500" :
+                            "bg-gray-500/20 text-gray-500"
+                          }`}>
+                            {campaign.status}
+                          </span>
                         </div>
                       ))}
                     </div>
@@ -514,11 +490,11 @@ export default function AdminPage() {
                   {userDetails.templates.length === 0 ? (
                     <p className="text-sm text-muted-foreground">Nenhum template</p>
                   ) : (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                       {userDetails.templates.map((template) => (
-                        <span key={template.id} className="px-3 py-1 rounded-full bg-muted text-sm">
+                        <div key={template.id} className="p-2 rounded bg-muted/50 text-sm">
                           {template.name}
-                        </span>
+                        </div>
                       ))}
                     </div>
                   )}
