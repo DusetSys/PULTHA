@@ -502,7 +502,7 @@ serve(async (req: Request) => {
       // Get account credentials
       const { data: account, error: accountError } = await supabase
         .from("social_accounts")
-        .select("access_token, phone_number_id, bot_token, metadata, sends_today")
+        .select("access_token, phone_number_id, bot_token, metadata, sends_today, user_id")
         .eq("id", accountId)
         .single();
 
@@ -519,11 +519,104 @@ serve(async (req: Request) => {
         const phoneNumberId = account.phone_number_id || configs["whatsapp_phone_number_id"];
 
         if (accessToken && phoneNumberId && phone) {
+          // Use official WhatsApp Cloud API
           result = await sendWhatsAppMessage(phone, message, accessToken, phoneNumberId, mediaUrl, mediaType);
         } else {
-          // Simulate successful send for demo/testing purposes when API not configured
-          console.log(`[SIMULATED] WhatsApp message to ${phone}: ${message.substring(0, 50)}...`);
-          result = { success: true };
+          // Try Hyperbrowser automation for WhatsApp Web
+          const browserStatus = account.metadata?.browser_status;
+          const hyperbrowserSessionId = account.metadata?.hyperbrowser_session_id;
+          
+          if (browserStatus === 'connected' && hyperbrowserSessionId) {
+            console.log(`[HYPERBROWSER] Sending WhatsApp message via automation to ${phone}`);
+            
+            try {
+              const HYPERBROWSER_API_KEY = Deno.env.get('HYPERBROWSER_API_KEY');
+              
+              if (!HYPERBROWSER_API_KEY) {
+                throw new Error('Hyperbrowser API key not configured');
+              }
+
+              // Use Hyperbrowser to send the message via WhatsApp Web
+              const formattedPhone = (phone || '').replace(/\D/g, "");
+              if (!formattedPhone) {
+                throw new Error('Phone number is required');
+              }
+              const whatsappUrl = `https://web.whatsapp.com/send?phone=${formattedPhone}&text=${encodeURIComponent(message)}`;
+              
+              // Navigate to the WhatsApp send URL
+              const scrapeResponse = await fetch(`https://api.hyperbrowser.ai/api/session/${hyperbrowserSessionId}/scrape`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-api-key': HYPERBROWSER_API_KEY,
+                },
+                body: JSON.stringify({
+                  url: whatsappUrl,
+                  waitFor: 5000, // Wait 5 seconds for the page to load and auto-fill
+                }),
+              });
+              
+              if (!scrapeResponse.ok) {
+                const errorText = await scrapeResponse.text();
+                console.error('[HYPERBROWSER] Navigation failed:', errorText);
+                throw new Error(`Navigation failed: ${scrapeResponse.status}`);
+              }
+              
+              // Wait a bit more for WhatsApp to process
+              await new Promise(resolve => setTimeout(resolve, 2000));
+              
+              // Execute script to click send button
+              const executeResponse = await fetch(`https://api.hyperbrowser.ai/api/session/${hyperbrowserSessionId}/execute`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-api-key': HYPERBROWSER_API_KEY,
+                },
+                body: JSON.stringify({
+                  script: `
+                    // Try to find and click the send button
+                    const sendButton = document.querySelector('button[aria-label="Send"], button[data-icon="send"], span[data-icon="send"]');
+                    if (sendButton) {
+                      sendButton.click();
+                      return { success: true, clicked: 'send_button' };
+                    }
+                    
+                    // Alternative: press Enter on the input
+                    const input = document.querySelector('div[contenteditable="true"][data-tab="10"]');
+                    if (input) {
+                      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true }));
+                      return { success: true, clicked: 'enter_key' };
+                    }
+                    
+                    return { success: false, error: 'No send button found' };
+                  `,
+                }),
+              });
+              
+              if (executeResponse.ok) {
+                const executeResult = await executeResponse.json();
+                console.log('[HYPERBROWSER] Execute result:', JSON.stringify(executeResult));
+                
+                if (executeResult.data?.success || executeResult.result?.success) {
+                  result = { success: true };
+                  console.log(`[HYPERBROWSER] Message sent successfully to ${phone}`);
+                } else {
+                  result = { success: false, error: 'Could not find send button' };
+                }
+              } else {
+                console.error('[HYPERBROWSER] Execute failed');
+                result = { success: false, error: 'Failed to execute send script' };
+              }
+              
+            } catch (automationError) {
+              console.error('[HYPERBROWSER] Automation error:', automationError);
+              result = { success: false, error: `Automation error: ${automationError}` };
+            }
+          } else {
+            // No automation session available - return error instead of simulating
+            console.log(`[ERROR] WhatsApp not connected for account ${accountId}. Status: ${browserStatus}`);
+            result = { success: false, error: 'Conta WhatsApp não conectada. Conecte a conta primeiro.' };
+          }
         }
       } else if (platform === "telegram") {
         const botToken = account.bot_token || configs["telegram_bot_token"];
@@ -532,8 +625,8 @@ serve(async (req: Request) => {
         if (botToken && chatId) {
           result = await sendTelegramMessage(chatId, message, botToken, mediaUrl, mediaType);
         } else {
-          console.log(`[SIMULATED] Telegram message to ${chatId}: ${message.substring(0, 50)}...`);
-          result = { success: true };
+          console.log(`[ERROR] Telegram bot token not configured`);
+          result = { success: false, error: 'Token do bot Telegram não configurado' };
         }
       } else {
         return new Response(
@@ -542,15 +635,17 @@ serve(async (req: Request) => {
         );
       }
 
-      // Update account send counts
-      const newSendsToday = (account.sends_today || 0) + 1;
-      await supabase
-        .from("social_accounts")
-        .update({ 
-          sends_today: newSendsToday,
-          updated_at: new Date().toISOString()
-        })
-        .eq("id", accountId);
+      // Update account send counts only on success
+      if (result.success) {
+        const newSendsToday = (account.sends_today || 0) + 1;
+        await supabase
+          .from("social_accounts")
+          .update({ 
+            sends_today: newSendsToday,
+            updated_at: new Date().toISOString()
+          })
+          .eq("id", accountId);
+      }
 
       return new Response(
         JSON.stringify({ success: result.success, error: result.error }),
