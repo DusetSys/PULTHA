@@ -59,11 +59,11 @@ export default function AuthPage() {
         .update({ current_uses: (codeData.current_uses || 0) + 1 })
         .eq("id", codeData.id);
 
-      // Store user session in localStorage
+      // Store user session in localStorage (matching AuthContext expected keys)
       const userSession = {
         login: login.trim(),
-        accessCode: accessCode.toUpperCase().trim(),
-        loggedInAt: new Date().toISOString(),
+        code: accessCode.toUpperCase().trim(),
+        loginTime: new Date().toISOString(),
       };
       localStorage.setItem("badaro_user_session", JSON.stringify(userSession));
 
