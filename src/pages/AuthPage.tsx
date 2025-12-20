@@ -150,7 +150,6 @@ export default function AuthPage() {
             Não tem acesso? Solicite ao administrador do sistema.
           </p>
         </CardContent>
-        </CardContent>
       </Card>
     </div>
   );
