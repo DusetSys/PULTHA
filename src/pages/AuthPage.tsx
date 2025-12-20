@@ -89,7 +89,7 @@ export default function AuthPage() {
           </div>
           <CardTitle className="text-2xl font-display">Entrar no Sistema</CardTitle>
           <CardDescription>
-            Digite seu login e o código de acesso fornecido pelo administrador
+            Digite seu código de usuário e sua senha
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -97,12 +97,12 @@ export default function AuthPage() {
             <div className="space-y-2">
               <Label htmlFor="login" className="flex items-center gap-2">
                 <User className="w-4 h-4" />
-                Login
+                Código do Usuário
               </Label>
               <Input
                 id="login"
                 type="text"
-                placeholder="Seu nome de usuário"
+                placeholder="Ex: 0000000"
                 value={login}
                 onChange={(e) => setLogin(e.target.value)}
                 disabled={isLoading}
@@ -113,23 +113,22 @@ export default function AuthPage() {
             <div className="space-y-2">
               <Label htmlFor="accessCode" className="flex items-center gap-2">
                 <KeyRound className="w-4 h-4" />
-                Código de Acesso
+                Senha
               </Label>
               <Input
                 id="accessCode"
-                type="text"
-                placeholder="Ex: ABC123"
+                type="password"
+                placeholder="Sua senha"
                 value={accessCode}
-                onChange={(e) => setAccessCode(e.target.value.toUpperCase())}
+                onChange={(e) => setAccessCode(e.target.value)}
                 disabled={isLoading}
-                className="uppercase tracking-widest font-mono"
-                maxLength={20}
+                autoComplete="current-password"
               />
             </div>
 
-            <Button 
-              type="submit" 
-              className="w-full" 
+            <Button
+              type="submit"
+              className="w-full"
               size="lg"
               disabled={isLoading}
             >
@@ -148,8 +147,9 @@ export default function AuthPage() {
           </form>
 
           <p className="text-center text-sm text-muted-foreground mt-6">
-            Não tem um código? Solicite ao administrador do sistema.
+            Não tem acesso? Solicite ao administrador do sistema.
           </p>
+        </CardContent>
         </CardContent>
       </Card>
     </div>
