@@ -5,52 +5,60 @@
   'use strict';
 
   // ===== DETECÇÃO DA EXTENSÃO =====
-  // Marca que a extensão está instalada (usado pelo app para detectar)
   document.documentElement.setAttribute('data-badaro-extension', 'installed');
   
   // Responde a mensagens do app para confirmar que está ativa
   window.addEventListener('message', (event) => {
     if (event.data && event.data.type === 'BADARO_EXTENSION_PING') {
-      window.postMessage({ type: 'BADARO_EXTENSION_PONG', version: '1.0.0' }, '*');
+      window.postMessage({ type: 'BADARO_EXTENSION_PONG', version: '2.0.0' }, '*');
+    }
+    
+    // Handle navigation command from main app
+    if (event.data && event.data.type === 'BADARO_NAVIGATE_SEND') {
+      console.log('[Badaro Extension] Recebeu comando de navegação:', event.data);
+      navigateAndSend(event.data.phone, event.data.message);
     }
   });
 
   // Dispara evento customizado para notificar que a extensão carregou
-  window.dispatchEvent(new CustomEvent('badaro-extension-loaded', { detail: { version: '1.0.0' } }));
+  window.dispatchEvent(new CustomEvent('badaro-extension-loaded', { detail: { version: '2.0.0' } }));
+
+  // ===== NAVIGATION AND SEND =====
+  function navigateAndSend(phone, message) {
+    const encodedMessage = encodeURIComponent(message);
+    const waUrl = `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}`;
+    
+    // Navigate to the new URL
+    window.location.href = waUrl;
+    
+    // The auto-send logic will kick in after page loads
+  }
 
   // ===== AUTO-ENVIO =====
-  // Verifica se é uma URL de envio automático
   const urlParams = new URLSearchParams(window.location.search);
   const hasPhone = urlParams.has('phone');
   const hasText = urlParams.has('text');
   const autoSend = urlParams.has('autosend') || (hasPhone && hasText);
   const phone = urlParams.get('phone') || '';
 
-  if (!autoSend) {
-    console.log('[Badaro Extension] Modo normal - sem auto-envio');
-    return;
-  }
-
-  console.log('[Badaro Extension] Modo auto-envio ativado para:', phone);
-
   // Função para enviar confirmação para a janela principal
-  function sendConfirmation(status, message, phone) {
+  function sendConfirmation(status, message, phoneNum) {
     const confirmationData = {
       type: 'BADARO_SEND_CONFIRMATION',
-      status: status, // 'success', 'error', 'invalid_number'
+      status: status,
       message: message,
-      phone: phone,
+      phone: phoneNum,
       timestamp: Date.now()
     };
     
     console.log('[Badaro Extension] Enviando confirmação:', confirmationData);
     
-    // Envia para a janela opener (se existir)
+    // Envia para a janela opener
     if (window.opener && !window.opener.closed) {
       window.opener.postMessage(confirmationData, '*');
     }
     
-    // Também tenta via broadcast channel para maior compatibilidade
+    // Broadcast channel
     try {
       const channel = new BroadcastChannel('badaro_whatsapp_channel');
       channel.postMessage(confirmationData);
@@ -59,22 +67,51 @@
       console.log('[Badaro Extension] BroadcastChannel não suportado');
     }
     
-    // Também salva no localStorage para fallback
+    // LocalStorage fallback
     try {
       const confirmations = JSON.parse(localStorage.getItem('badaro_confirmations') || '[]');
       confirmations.push(confirmationData);
-      // Mantém apenas as últimas 100 confirmações
-      if (confirmations.length > 100) {
-        confirmations.shift();
-      }
+      if (confirmations.length > 100) confirmations.shift();
       localStorage.setItem('badaro_confirmations', JSON.stringify(confirmations));
     } catch (e) {
-      console.log('[Badaro Extension] Erro ao salvar confirmação:', e);
+      console.log('[Badaro Extension] Erro localStorage:', e);
     }
   }
 
+  // Notifica que está pronto para receber comandos
+  function notifyReady() {
+    const readyData = {
+      type: 'BADARO_EXTENSION_READY',
+      phone: phone,
+      timestamp: Date.now()
+    };
+    
+    if (window.opener && !window.opener.closed) {
+      window.opener.postMessage(readyData, '*');
+    }
+    
+    try {
+      const channel = new BroadcastChannel('badaro_whatsapp_channel');
+      channel.postMessage(readyData);
+      channel.close();
+    } catch (e) {}
+  }
+
+  if (!autoSend) {
+    console.log('[Badaro Extension] Modo normal - aguardando comandos');
+    // Notify ready after page loads
+    if (document.readyState === 'complete') {
+      setTimeout(notifyReady, 1000);
+    } else {
+      window.addEventListener('load', () => setTimeout(notifyReady, 1000));
+    }
+    return;
+  }
+
+  console.log('[Badaro Extension] Modo auto-envio ativado para:', phone);
+
   let attempts = 0;
-  const maxAttempts = 60; // 60 segundos máximo
+  const maxAttempts = 60;
   let messageSent = false;
 
   function findAndClickSendButton() {
@@ -89,7 +126,6 @@
 
     attempts++;
 
-    // Seletores do botão enviar do WhatsApp Web (podem mudar com atualizações)
     const sendButtonSelectors = [
       'button[data-testid="compose-btn-send"]',
       'span[data-testid="send"]',
@@ -97,13 +133,12 @@
       'button[aria-label="Enviar"]',
       'button[aria-label="Send"]',
       '[data-icon="send"]',
-      'button.tvf2evcx', // Classe comum do botão
+      'button.tvf2evcx',
     ];
 
     for (const selector of sendButtonSelectors) {
       const sendButton = document.querySelector(selector);
       if (sendButton) {
-        // Verifica se o campo de mensagem tem texto
         const messageBox = document.querySelector('[data-testid="conversation-compose-box-input"]') ||
                           document.querySelector('[contenteditable="true"][data-tab="10"]') ||
                           document.querySelector('div[contenteditable="true"]');
@@ -111,17 +146,16 @@
         if (messageBox && messageBox.textContent.trim().length > 0) {
           console.log('[Badaro Extension] Botão enviar encontrado, clicando...');
           
-          // Tenta clicar no botão
           try {
             sendButton.click();
             messageSent = true;
             console.log('[Badaro Extension] Mensagem enviada com sucesso!');
             
-            // Envia confirmação de sucesso
             sendConfirmation('success', 'Mensagem enviada com sucesso', phone);
-            
-            // Mostra notificação visual
             showNotification('✓ Mensagem enviada!', 'success');
+            
+            // Notify ready for next message after sending
+            setTimeout(notifyReady, 1000);
             
             return;
           } catch (e) {
@@ -132,7 +166,7 @@
       }
     }
 
-    // Verifica se há erro de número inválido
+    // Check for invalid number
     const invalidNumberPopup = document.querySelector('[data-testid="popup-controls-ok"]');
     const bodyText = document.body.innerText.toLowerCase();
     const invalidNumber = invalidNumberPopup ||
@@ -144,15 +178,22 @@
       console.log('[Badaro Extension] Número inválido detectado');
       sendConfirmation('invalid_number', 'Número inválido', phone);
       showNotification('✗ Número inválido!', 'error');
+      
+      // Notify ready for next message even on error
+      setTimeout(notifyReady, 1000);
       return;
     }
 
-    // Continua tentando
     setTimeout(findAndClickSendButton, 1000);
   }
 
   function showNotification(message, type) {
+    // Remove existing notifications
+    const existing = document.querySelector('.badaro-notification');
+    if (existing) existing.remove();
+    
     const notification = document.createElement('div');
+    notification.className = 'badaro-notification';
     notification.style.cssText = `
       position: fixed;
       top: 20px;
@@ -166,7 +207,6 @@
       font-weight: bold;
       z-index: 999999;
       box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-      animation: slideIn 0.3s ease-out;
       display: flex;
       align-items: center;
       gap: 8px;
@@ -174,18 +214,14 @@
     notification.textContent = message;
     document.body.appendChild(notification);
 
-    setTimeout(() => {
-      notification.remove();
-    }, 3000);
+    setTimeout(() => notification.remove(), 2000);
   }
 
-  // Aguarda a página carregar completamente
+  // Start auto-send
   if (document.readyState === 'complete') {
-    setTimeout(findAndClickSendButton, 3000); // Aguarda 3s para o WhatsApp carregar
+    setTimeout(findAndClickSendButton, 3000);
   } else {
-    window.addEventListener('load', () => {
-      setTimeout(findAndClickSendButton, 3000);
-    });
+    window.addEventListener('load', () => setTimeout(findAndClickSendButton, 3000));
   }
 
 })();

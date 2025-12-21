@@ -65,6 +65,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   const [delaySeconds, setDelaySeconds] = useState(5);
   const [showSettings, setShowSettings] = useState(false);
   const [minimizedMode, setMinimizedMode] = useState(true);
+  const [reuseTabMode, setReuseTabMode] = useState(true); // New: reuse same tab
   const [lastConfirmation, setLastConfirmation] = useState<{
     phone: string;
     status: string;
@@ -77,6 +78,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   const whatsappTabRef = useRef<Window | null>(null);
   const pendingResolveRef = useRef<((value: { success: boolean; isInvalid?: boolean }) => void) | null>(null);
   const currentPhoneRef = useRef<string>("");
+  const isFirstSendRef = useRef(true);
 
   // Listen for confirmation messages from extension
   useEffect(() => {
@@ -173,8 +175,8 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     setCurrentIndex(0);
   };
 
-  // Send single message via WhatsApp Web - reuses same tab
-  const sendSingleMessage = async (phone: string, msg: string): Promise<{ success: boolean; isInvalid?: boolean }> => {
+  // Send single message via WhatsApp Web
+  const sendSingleMessage = async (phone: string, msg: string, isFirst: boolean): Promise<{ success: boolean; isInvalid?: boolean }> => {
     return new Promise((resolve) => {
       const encodedMessage = encodeURIComponent(msg);
       const waUrl = `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}&autosend=true`;
@@ -187,17 +189,30 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         ? "width=400,height=300,left=9999,top=9999,toolbar=no,menubar=no" 
         : "width=1200,height=800";
       
-      // Close existing tab if any - this ensures we don't accumulate tabs
-      if (whatsappTabRef.current && !whatsappTabRef.current.closed) {
+      if (reuseTabMode && !isFirst && whatsappTabRef.current && !whatsappTabRef.current.closed) {
+        // Reuse existing tab - navigate via URL change
+        // The extension will detect the URL change and auto-send
         try {
-          whatsappTabRef.current.close();
+          whatsappTabRef.current.location.href = waUrl;
+          console.log('[BulkSender] Navegando na mesma aba para:', phone);
         } catch (e) {
-          console.log('[BulkSender] Erro ao fechar aba anterior:', e);
+          // If navigation fails (cross-origin), open new tab
+          console.log('[BulkSender] Falha na navegação, abrindo nova aba');
+          whatsappTabRef.current = window.open(waUrl, "badaro_whatsapp_sender", windowFeatures);
         }
+      } else {
+        // First message or reuseTabMode disabled - open new tab
+        if (whatsappTabRef.current && !whatsappTabRef.current.closed) {
+          try {
+            whatsappTabRef.current.close();
+          } catch (e) {
+            console.log('[BulkSender] Erro ao fechar aba anterior:', e);
+          }
+        }
+        
+        whatsappTabRef.current = window.open(waUrl, "badaro_whatsapp_sender", windowFeatures);
+        console.log('[BulkSender] Abrindo nova aba para:', phone);
       }
-      
-      // Always open a new tab with the same name
-      whatsappTabRef.current = window.open(waUrl, "badaro_whatsapp_sender", windowFeatures);
       
       // Focus back on main window in minimized mode
       if (minimizedMode) {
@@ -236,6 +251,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     setIsPaused(false);
     pauseRef.current = false;
     stopRef.current = false;
+    isFirstSendRef.current = true; // Reset first send flag
     
     if (sendLog.length === 0 || currentIndex === 0) {
       initializeSendLog();
@@ -270,7 +286,9 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       ));
 
       try {
-        const result = await sendSingleMessage(numbers[i], message);
+        const isFirst = isFirstSendRef.current;
+        isFirstSendRef.current = false;
+        const result = await sendSingleMessage(numbers[i], message, isFirst);
         
         setSendLog(prev => prev.map((log, idx) => 
           idx === i ? { 
@@ -486,6 +504,27 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
                   disabled={isSending}
                 >
                   {minimizedMode ? "Ativado" : "Desativado"}
+                </Button>
+              </div>
+
+              {/* Reuse Tab Mode Toggle */}
+              <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+                <div className="flex items-center gap-3">
+                  <Send className="w-5 h-5 text-primary" />
+                  <div>
+                    <p className="text-sm font-medium">Reutilizar Aba</p>
+                    <p className="text-xs text-muted-foreground">
+                      Navega na mesma aba (mais rápido)
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  variant={reuseTabMode ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setReuseTabMode(!reuseTabMode)}
+                  disabled={isSending}
+                >
+                  {reuseTabMode ? "Ativado" : "Desativado"}
                 </Button>
               </div>
 
