@@ -35,7 +35,18 @@ import {
   ExternalLink,
   Wifi,
   Radio,
+  MoreVertical,
+  Settings,
+  Edit2,
+  Link,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface AccountMetadata {
@@ -623,26 +634,19 @@ export default function WhatsAppConnectionPage() {
                         </div>
 
                         <div className="flex items-center gap-2">
-                          {!isConnected && (
+                          {!isConnected ? (
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => confirmConnection(account)}
-                              disabled={confirmingConnection === account.id}
+                              onClick={() => {
+                                openWhatsAppWeb();
+                              }}
                               className="border-whatsapp text-whatsapp hover:bg-whatsapp/10"
                             >
-                              {confirmingConnection === account.id ? (
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                              ) : (
-                                <>
-                                  <CheckCircle2 className="w-4 h-4 mr-1" />
-                                  Conectar
-                                </>
-                              )}
+                              <Link className="w-4 h-4 mr-1" />
+                              Conectar
                             </Button>
-                          )}
-
-                          {isConnected && (
+                          ) : (
                             <Button
                               variant="outline"
                               size="sm"
@@ -653,14 +657,54 @@ export default function WhatsAppConnectionPage() {
                             </Button>
                           )}
 
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => deleteAccount(account)}
-                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon">
+                                <MoreVertical className="w-4 h-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {!isConnected && (
+                                <>
+                                  <DropdownMenuItem onClick={() => confirmConnection(account)}>
+                                    <CheckCircle2 className="w-4 h-4 mr-2" />
+                                    Confirmar Conexão Manual
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                </>
+                              )}
+                              <DropdownMenuItem onClick={() => {
+                                const newName = prompt("Novo nome da conta:", account.account_name);
+                                if (newName && newName.trim()) {
+                                  supabase
+                                    .from("social_accounts")
+                                    .update({ account_name: newName.trim() })
+                                    .eq("id", account.id)
+                                    .then(() => {
+                                      toast({ title: "Nome atualizado" });
+                                      fetchAccounts();
+                                    });
+                                }
+                              }}>
+                                <Edit2 className="w-4 h-4 mr-2" />
+                                Renomear
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => {
+                                window.open("https://web.whatsapp.com", "_blank");
+                              }}>
+                                <Globe className="w-4 h-4 mr-2" />
+                                Abrir WhatsApp Web
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem 
+                                onClick={() => deleteAccount(account)}
+                                className="text-destructive focus:text-destructive"
+                              >
+                                <Trash2 className="w-4 h-4 mr-2" />
+                                Excluir Conta
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                       </div>
                     </CardContent>
