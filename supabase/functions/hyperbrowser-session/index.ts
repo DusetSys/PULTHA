@@ -7,12 +7,13 @@ const corsHeaders = {
 };
 
 interface HyperbrowserRequest {
-  action: 'create_session' | 'stop_session' | 'navigate' | 'screenshot' | 'scrape' | 'scrape_with_screenshot' | 'get_session' | 'speed_test';
+  action: 'create_session' | 'stop_session' | 'navigate' | 'screenshot' | 'scrape' | 'scrape_with_screenshot' | 'get_session' | 'speed_test' | 'save_session' | 'restore_session';
   sessionId?: string;
   url?: string;
   browserSessionId?: string;
   proxyCountry?: string;
   userAgent?: string;
+  accountId?: string;
 }
 
 // Helper function to safely parse API responses
@@ -690,104 +691,192 @@ serve(async (req) => {
         );
       }
 
-      case 'speed_test': {
-        // Test connection speed to Hyperbrowser API
-        console.log('Running Hyperbrowser speed test...');
-        
-        const startTime = Date.now();
-        const tests = [];
-        
-        // Test 1: API health check (list sessions - lightweight call)
+      case 'save_session': {
+        // Save session state for persistence (cookies, localStorage, etc.)
+        if (!request.sessionId || !request.accountId) {
+          return new Response(
+            JSON.stringify({ error: 'Session ID and Account ID required' }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        console.log(`Saving session state for account ${request.accountId}`);
+
         try {
-          const test1Start = Date.now();
-          const listResp = await fetch(`${baseUrl}/sessions?pageSize=1`, {
+          // Get current session info
+          const getResponse = await fetch(`${baseUrl}/session/${request.sessionId}`, {
             method: 'GET',
             headers: { 'x-api-key': HYPERBROWSER_API_KEY },
           });
-          const test1Latency = Date.now() - test1Start;
-          const test1Parsed = await parseApiResponse(listResp, 'speed_test_list');
-          
-          tests.push({
-            name: 'API Connection',
-            latency: test1Latency,
-            success: test1Parsed.ok,
-            status: test1Parsed.ok ? 'online' : 'error',
-          });
-        } catch (e) {
-          tests.push({
-            name: 'API Connection',
-            latency: -1,
-            success: false,
-            status: 'offline',
-            error: e instanceof Error ? e.message : 'Unknown error',
-          });
-        }
-        
-        // Test 2: Check active sessions count
-        try {
-          const test2Start = Date.now();
-          const activeResp = await fetch(`${baseUrl}/sessions?status=active&pageSize=10`, {
-            method: 'GET',
-            headers: { 'x-api-key': HYPERBROWSER_API_KEY },
-          });
-          const test2Latency = Date.now() - test2Start;
-          const test2Parsed = await parseApiResponse(activeResp, 'speed_test_active');
-          
-          const activeSessions = test2Parsed.ok 
-            ? (test2Parsed.data?.sessions || []).filter((s: any) => s?.status === 'active').length 
-            : 0;
-          
-          tests.push({
-            name: 'Active Sessions',
-            latency: test2Latency,
-            success: test2Parsed.ok,
-            count: activeSessions,
-            status: activeSessions === 0 ? 'available' : 'busy',
-          });
-        } catch (e) {
-          tests.push({
-            name: 'Active Sessions',
-            latency: -1,
-            success: false,
-            status: 'unknown',
-            error: e instanceof Error ? e.message : 'Unknown error',
-          });
-        }
-        
-        const totalTime = Date.now() - startTime;
-        const avgLatency = tests.reduce((acc, t) => acc + (t.latency > 0 ? t.latency : 0), 0) / tests.filter(t => t.latency > 0).length;
-        
-        // Determine overall status
-        let overallStatus = 'ready';
-        let recommendation = 'Conexão estável, pode prosseguir';
-        
-        if (tests.some(t => !t.success)) {
-          overallStatus = 'error';
-          recommendation = 'Erro de conexão com Hyperbrowser';
-        } else if (avgLatency > 2000) {
-          overallStatus = 'slow';
-          recommendation = 'Conexão lenta, considere usar modo direto';
-        } else if (tests.find(t => t.name === 'Active Sessions')?.count > 0) {
-          overallStatus = 'busy';
-          recommendation = 'Sessão ativa detectada, será reutilizada';
-        } else if (avgLatency > 1000) {
-          overallStatus = 'warning';
-          recommendation = 'Latência moderada, conexão pode ser lenta';
-        }
-        
-        return new Response(
-          JSON.stringify({
-            success: true,
-            tests,
-            summary: {
-              totalTime,
-              avgLatency: Math.round(avgLatency),
-              status: overallStatus,
-              recommendation,
+
+          const sessionData = await parseApiResponse(getResponse, 'get_session_for_save');
+
+          if (!sessionData.ok) {
+            return new Response(
+              JSON.stringify({ success: false, error: sessionData.error }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
+
+          // Extract cookies and storage from the session using scrape
+          const scrapeResponse = await fetch(`${baseUrl}/scrape`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-api-key': HYPERBROWSER_API_KEY,
             },
-          }),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
+            body: JSON.stringify({
+              url: 'https://web.whatsapp.com',
+              sessionId: request.sessionId,
+              scrapeOptions: {
+                formats: ['html'],
+                includeCookies: true,
+              },
+            }),
+          });
+
+          const scrapeData = await parseApiResponse(scrapeResponse, 'scrape_for_session');
+          
+          // Save session state to social_accounts metadata
+          const sessionState = {
+            hyperbrowser_session_id: request.sessionId,
+            saved_at: new Date().toISOString(),
+            session_info: sessionData.data?.session || sessionData.data,
+            cookies: scrapeData.data?.cookies || null,
+            user_agent: sessionData.data?.session?.userAgent || sessionData.data?.userAgent,
+          };
+
+          const { error: updateError } = await supabase
+            .from('social_accounts')
+            .update({
+              metadata: {
+                browser_status: 'connected',
+                session_state: sessionState,
+                last_connected_at: new Date().toISOString(),
+              },
+            })
+            .eq('id', request.accountId);
+
+          if (updateError) {
+            console.error('Error saving session state:', updateError);
+            return new Response(
+              JSON.stringify({ success: false, error: 'Failed to save session state' }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
+
+          return new Response(
+            JSON.stringify({ success: true, message: 'Session state saved' }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        } catch (e) {
+          console.error('Save session error:', e);
+          return new Response(
+            JSON.stringify({ success: false, error: e instanceof Error ? e.message : 'Unknown error' }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+      }
+
+      case 'restore_session': {
+        // Restore a previously saved session
+        if (!request.accountId) {
+          return new Response(
+            JSON.stringify({ error: 'Account ID required' }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        console.log(`Restoring session for account ${request.accountId}`);
+
+        try {
+          // Get saved session state from social_accounts
+          const { data: accountData, error: accountError } = await supabase
+            .from('social_accounts')
+            .select('metadata')
+            .eq('id', request.accountId)
+            .maybeSingle();
+
+          if (accountError || !accountData) {
+            return new Response(
+              JSON.stringify({ success: false, error: 'Account not found' }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
+
+          const sessionState = accountData.metadata?.session_state;
+          
+          if (!sessionState) {
+            return new Response(
+              JSON.stringify({ success: false, error: 'No saved session found', needsNewSession: true }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
+
+          // Check if saved session is still valid (less than 7 days old)
+          const savedAt = new Date(sessionState.saved_at);
+          const now = new Date();
+          const daysSinceSave = (now.getTime() - savedAt.getTime()) / (1000 * 60 * 60 * 24);
+
+          if (daysSinceSave > 7) {
+            return new Response(
+              JSON.stringify({ 
+                success: false, 
+                error: 'Session expired (older than 7 days)', 
+                needsNewSession: true 
+              }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
+
+          // Try to check if the old session is still active
+          const oldSessionId = sessionState.hyperbrowser_session_id;
+          if (oldSessionId) {
+            const checkResponse = await fetch(`${baseUrl}/session/${oldSessionId}`, {
+              method: 'GET',
+              headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+            });
+            
+            const checkData = await parseApiResponse(checkResponse, 'check_old_session');
+            
+            if (checkData.ok && (checkData.data?.status === 'active' || checkData.data?.session?.status === 'active')) {
+              // Session still active! Return it
+              const session = checkData.data?.session || checkData.data;
+              return new Response(
+                JSON.stringify({
+                  success: true,
+                  restored: true,
+                  sessionId: oldSessionId,
+                  session,
+                  liveUrl: session?.liveUrl,
+                  wsEndpoint: session?.wsEndpoint,
+                }),
+                { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+              );
+            }
+          }
+
+          // Old session is not active, need to create a new one
+          // The cookies and user agent from the saved state can help maintain the "logged in" state
+          return new Response(
+            JSON.stringify({
+              success: false,
+              error: 'Saved session is no longer active',
+              needsNewSession: true,
+              savedState: {
+                userAgent: sessionState.user_agent,
+                savedAt: sessionState.saved_at,
+              },
+            }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        } catch (e) {
+          console.error('Restore session error:', e);
+          return new Response(
+            JSON.stringify({ success: false, error: e instanceof Error ? e.message : 'Unknown error' }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
       }
 
       default:

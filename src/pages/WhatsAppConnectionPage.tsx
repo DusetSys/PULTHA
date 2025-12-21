@@ -179,12 +179,71 @@ export default function WhatsAppConnectionPage() {
     };
   }, [showQrDialog, hyperbrowserSessionId, qrAccount]);
 
+  // Save session state for persistence
+  const saveSessionState = useCallback(async (account: WhatsAppAccount, sessionId: string) => {
+    try {
+      console.log("[WhatsApp] Saving session state for persistence...");
+      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: {
+          action: "save_session",
+          sessionId,
+          accountId: account.id,
+        },
+      });
+
+      if (error) {
+        console.error("[WhatsApp] Error saving session state:", error);
+      } else {
+        console.log("[WhatsApp] Session state saved:", data);
+      }
+    } catch (err) {
+      console.error("[WhatsApp] Save session error:", err);
+    }
+  }, []);
+
+  // Try to restore a saved session
+  const tryRestoreSession = useCallback(async (account: WhatsAppAccount): Promise<boolean> => {
+    try {
+      console.log("[WhatsApp] Trying to restore saved session...");
+      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: {
+          action: "restore_session",
+          accountId: account.id,
+        },
+      });
+
+      if (error) {
+        console.log("[WhatsApp] Restore session error:", error);
+        return false;
+      }
+
+      if (data?.success && data?.restored) {
+        console.log("[WhatsApp] Session restored successfully!");
+        setHyperbrowserSessionId(data.sessionId);
+        setLiveUrl(data.liveUrl);
+        toast({ title: "Sessão restaurada!", description: "Conexão anterior recuperada." });
+        return true;
+      }
+
+      if (data?.needsNewSession) {
+        console.log("[WhatsApp] No valid saved session, needs new one");
+      }
+
+      return false;
+    } catch (err) {
+      console.error("[WhatsApp] Restore session error:", err);
+      return false;
+    }
+  }, [toast]);
+
   // Auto-confirm when connection is detected
   const autoConfirmConnection = useCallback(async (account: WhatsAppAccount) => {
     try {
-      // Stop hyperbrowser session
+      // Save session state BEFORE stopping
       if (hyperbrowserSessionId) {
-        await stopHyperbrowserSession(hyperbrowserSessionId);
+        await saveSessionState(account, hyperbrowserSessionId);
+        // Don't stop the session - keep it alive for persistence
+        // await stopHyperbrowserSession(hyperbrowserSessionId);
       }
 
       await supabase
@@ -196,11 +255,12 @@ export default function WhatsAppConnectionPage() {
             ...account.metadata,
             browser_status: "connected",
             last_connected_at: new Date().toISOString(),
-            hyperbrowser_session_id: null,
+            hyperbrowser_session_id: hyperbrowserSessionId,
           },
         })
         .eq("id", account.id);
 
+      toast({ title: "Sessão salva!", description: "A conexão será mantida." });
       setShowQrDialog(false);
       setConnectingAccountId(null);
       setQrAccount(null);
@@ -211,7 +271,7 @@ export default function WhatsAppConnectionPage() {
     } catch (error: any) {
       console.error("Auto-confirm connection error:", error);
     }
-  }, [hyperbrowserSessionId]);
+  }, [hyperbrowserSessionId, saveSessionState, toast]);
 
   const fetchAccounts = async () => {
     setLoading(true);
@@ -372,8 +432,13 @@ export default function WhatsAppConnectionPage() {
 
       await fetchAccounts();
       
-      // Start Hyperbrowser session
-      await startHyperbrowserSession(account);
+      // Try to restore saved session first
+      const restored = await tryRestoreSession(account);
+      
+      if (!restored) {
+        // No saved session, start new Hyperbrowser session
+        await startHyperbrowserSession(account);
+      }
     } catch (error: any) {
       console.error("WhatsApp connect error:", error);
       toast({ title: "Erro ao iniciar conexão", variant: "destructive" });
@@ -383,9 +448,11 @@ export default function WhatsAppConnectionPage() {
 
   const confirmConnection = async (account: WhatsAppAccount) => {
     try {
-      // Stop hyperbrowser session
+      // Save session state for persistence BEFORE anything else
       if (hyperbrowserSessionId) {
-        await stopHyperbrowserSession(hyperbrowserSessionId);
+        await saveSessionState(account, hyperbrowserSessionId);
+        // Keep session alive for persistence instead of stopping
+        // await stopHyperbrowserSession(hyperbrowserSessionId);
       }
 
       await supabase
@@ -397,12 +464,12 @@ export default function WhatsAppConnectionPage() {
             ...account.metadata,
             browser_status: "connected",
             last_connected_at: new Date().toISOString(),
-            hyperbrowser_session_id: null,
+            hyperbrowser_session_id: hyperbrowserSessionId,
           },
         })
         .eq("id", account.id);
 
-      toast({ title: "WhatsApp conectado com sucesso!" });
+      toast({ title: "WhatsApp conectado!", description: "Sessão salva para reconexão automática." });
       setShowQrDialog(false);
       setConnectingAccountId(null);
       setQrAccount(null);
