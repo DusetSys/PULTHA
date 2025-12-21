@@ -652,10 +652,27 @@ serve(async (req) => {
           );
         }
 
+        const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+        const extract = (d: any) => {
+          const html = d?.data?.html ?? d?.html ?? null;
+          const markdown = d?.data?.markdown ?? d?.markdown ?? null;
+          const links = d?.data?.links ?? d?.links ?? null;
+          const screenshot =
+            d?.data?.screenshot ??
+            d?.screenshot ??
+            d?.data?.[0]?.screenshot ??
+            null;
+
+          return { html, markdown, links, screenshot };
+        };
+
         const scrapeWithSSConfig: any = {
           url: request.url,
           scrapeOptions: {
             formats: ['markdown', 'html', 'links', 'screenshot'],
+            timeout: 15000,
+            waitFor: 1500,
           },
         };
 
@@ -683,10 +700,60 @@ serve(async (req) => {
           );
         }
 
-        console.log('Scrape with screenshot response received');
+        const jobId = parsed.data?.jobId || parsed.data?.id;
+        let status = parsed.data?.status;
+        let result = extract(parsed.data);
+
+        // Some API responses include the result immediately.
+        if (result.screenshot || result.html || result.markdown) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: { ...result, jobId: jobId ?? null, status: status ?? 'completed' },
+              screenshot: result.screenshot,
+            }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        if (!jobId) {
+          return new Response(
+            JSON.stringify({ success: false, error: 'Scrape jobId not returned' }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        // Poll result
+        for (let attempt = 1; attempt <= 12; attempt++) {
+          await sleep(700);
+
+          const getResponse = await fetch(`${baseUrl}/scrape/${jobId}`, {
+            method: 'GET',
+            headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+          });
+
+          const got = await parseApiResponse(getResponse, `scrape_with_screenshot_get_${attempt}`);
+          if (!got.ok) continue;
+
+          status = got.data?.status ?? status;
+          const extracted = extract(got.data);
+
+          result = {
+            html: extracted.html ?? result.html,
+            markdown: extracted.markdown ?? result.markdown,
+            links: extracted.links ?? result.links,
+            screenshot: extracted.screenshot ?? result.screenshot,
+          };
+
+          if (result.screenshot || result.html || result.markdown || status === 'completed') break;
+        }
 
         return new Response(
-          JSON.stringify({ success: true, data: parsed.data }),
+          JSON.stringify({
+            success: true,
+            data: { ...result, jobId, status: status ?? 'pending' },
+            screenshot: result.screenshot,
+          }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
