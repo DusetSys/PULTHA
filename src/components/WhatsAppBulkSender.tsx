@@ -8,6 +8,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
 import { 
   Upload, 
   Play, 
@@ -26,6 +28,10 @@ import {
   Settings2,
   Minimize2,
   Maximize2,
+  Image,
+  Video,
+  File,
+  X,
 } from "lucide-react";
 import {
   Collapsible,
@@ -44,9 +50,18 @@ interface WhatsAppBulkSenderProps {
   onComplete?: () => void;
 }
 
+interface MediaFile {
+  file: File;
+  preview: string;
+  type: "image" | "video" | "document";
+  uploadedUrl?: string;
+}
+
 export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   const { toast } = useToast();
+  const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const mediaInputRef = useRef<HTMLInputElement>(null);
   
   // Numbers state
   const [numbers, setNumbers] = useState<string[]>([]);
@@ -54,6 +69,10 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   
   // Message state
   const [message, setMessage] = useState("");
+  
+  // Media state
+  const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
+  const [isUploadingMedia, setIsUploadingMedia] = useState(false);
   
   // Sending state
   const [isSending, setIsSending] = useState(false);
@@ -132,7 +151,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     }).filter(num => num.length >= 10);
   };
 
-  // Handle file upload
+  // Handle file upload for numbers
   const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -153,6 +172,104 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     // Reset file input
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
+    }
+  };
+
+  // Handle media file upload
+  const handleMediaUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+
+    const newMediaFiles: MediaFile[] = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const isImage = file.type.startsWith("image/");
+      const isVideo = file.type.startsWith("video/");
+      const type = isImage ? "image" : isVideo ? "video" : "document";
+
+      const preview = isImage || isVideo 
+        ? URL.createObjectURL(file) 
+        : "";
+
+      newMediaFiles.push({ file, preview, type });
+    }
+
+    setMediaFiles(prev => [...prev, ...newMediaFiles]);
+
+    // Reset input
+    if (mediaInputRef.current) {
+      mediaInputRef.current.value = "";
+    }
+
+    toast({
+      title: "Mídia adicionada",
+      description: `${newMediaFiles.length} arquivo(s) adicionado(s)`,
+    });
+  };
+
+  // Upload media to Supabase storage
+  const uploadMediaToStorage = async (): Promise<string[]> => {
+    if (!user?.id || mediaFiles.length === 0) return [];
+
+    setIsUploadingMedia(true);
+    const urls: string[] = [];
+
+    try {
+      for (const media of mediaFiles) {
+        if (media.uploadedUrl) {
+          urls.push(media.uploadedUrl);
+          continue;
+        }
+
+        const fileExt = media.file.name.split(".").pop();
+        const fileName = `${user.id}/${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from("whatsapp-media")
+          .upload(fileName, media.file);
+
+        if (uploadError) {
+          console.error("Upload error:", uploadError);
+          throw uploadError;
+        }
+
+        const { data: urlData } = supabase.storage
+          .from("whatsapp-media")
+          .getPublicUrl(fileName);
+
+        urls.push(urlData.publicUrl);
+        
+        // Update media with uploaded URL
+        setMediaFiles(prev => prev.map(m => 
+          m === media ? { ...m, uploadedUrl: urlData.publicUrl } : m
+        ));
+      }
+
+      return urls;
+    } finally {
+      setIsUploadingMedia(false);
+    }
+  };
+
+  // Remove media
+  const removeMedia = (index: number) => {
+    setMediaFiles(prev => {
+      const updated = [...prev];
+      if (updated[index].preview) {
+        URL.revokeObjectURL(updated[index].preview);
+      }
+      updated.splice(index, 1);
+      return updated;
+    });
+  };
+
+  // Get media icon
+  const getMediaIcon = (type: string) => {
+    switch (type) {
+      case "image": return <Image className="w-4 h-4" />;
+      case "video": return <Video className="w-4 h-4" />;
+      default: return <File className="w-4 h-4" />;
     }
   };
 
@@ -227,8 +344,8 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       toast({ title: "Adicione números primeiro", variant: "destructive" });
       return;
     }
-    if (!message.trim()) {
-      toast({ title: "Digite uma mensagem", variant: "destructive" });
+    if (!message.trim() && mediaFiles.length === 0) {
+      toast({ title: "Digite uma mensagem ou adicione mídia", variant: "destructive" });
       return;
     }
 
@@ -239,6 +356,32 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     
     if (sendLog.length === 0 || currentIndex === 0) {
       initializeSendLog();
+    }
+
+    // Upload media first if there are any
+    let mediaUrls: string[] = [];
+    if (mediaFiles.length > 0) {
+      toast({ title: "Enviando mídias para o servidor..." });
+      try {
+        mediaUrls = await uploadMediaToStorage();
+      } catch (error) {
+        toast({ 
+          title: "Erro ao enviar mídias", 
+          description: "Verifique sua conexão e tente novamente",
+          variant: "destructive" 
+        });
+        setIsSending(false);
+        return;
+      }
+    }
+
+    // Build final message with media URLs
+    let finalMessage = message.trim();
+    if (mediaUrls.length > 0) {
+      const mediaLinks = mediaUrls.join("\n");
+      finalMessage = finalMessage 
+        ? `${finalMessage}\n\n📎 Mídia:\n${mediaLinks}` 
+        : `📎 Mídia:\n${mediaLinks}`;
     }
 
     toast({
@@ -270,7 +413,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       ));
 
       try {
-        const result = await sendSingleMessage(numbers[i], message);
+        const result = await sendSingleMessage(numbers[i], finalMessage);
         
         setSendLog(prev => prev.map((log, idx) => 
           idx === i ? { 
@@ -346,6 +489,11 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     setMessage("");
     setSendLog([]);
     setCurrentIndex(0);
+    // Clear media previews
+    mediaFiles.forEach(m => {
+      if (m.preview) URL.revokeObjectURL(m.preview);
+    });
+    setMediaFiles([]);
   };
 
   // Export results
@@ -436,12 +584,15 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         </CardContent>
       </Card>
 
-      {/* Message Section */}
+      {/* Message & Media Section */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Send className="w-5 h-5" /> Mensagem
+            <Send className="w-5 h-5" /> Mensagem e Mídia
           </CardTitle>
+          <CardDescription>
+            Adicione texto, imagens, vídeos ou documentos
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <Textarea
@@ -451,6 +602,87 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
             className="min-h-[120px]"
             disabled={isSending}
           />
+
+          {/* Media Upload Section */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => mediaInputRef.current?.click()}
+                disabled={isSending || isUploadingMedia}
+              >
+                {isUploadingMedia ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                  <Image className="w-4 h-4 mr-2" />
+                )}
+                Adicionar Mídia
+              </Button>
+              <input
+                ref={mediaInputRef}
+                type="file"
+                accept="image/*,video/*,.pdf,.doc,.docx"
+                multiple
+                onChange={handleMediaUpload}
+                className="hidden"
+              />
+              {mediaFiles.length > 0 && (
+                <Badge variant="secondary">
+                  {mediaFiles.length} arquivo(s)
+                </Badge>
+              )}
+            </div>
+
+            {/* Media Preview */}
+            {mediaFiles.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {mediaFiles.map((media, idx) => (
+                  <div 
+                    key={idx}
+                    className="relative group rounded-lg border bg-muted/30 overflow-hidden"
+                  >
+                    {media.type === "image" && (
+                      <img 
+                        src={media.preview} 
+                        alt="Preview"
+                        className="w-full h-20 object-cover"
+                      />
+                    )}
+                    {media.type === "video" && (
+                      <video 
+                        src={media.preview}
+                        className="w-full h-20 object-cover"
+                      />
+                    )}
+                    {media.type === "document" && (
+                      <div className="w-full h-20 flex items-center justify-center">
+                        <File className="w-8 h-8 text-muted-foreground" />
+                      </div>
+                    )}
+                    <div className="absolute bottom-0 left-0 right-0 bg-black/60 text-white text-xs p-1 truncate flex items-center gap-1">
+                      {getMediaIcon(media.type)}
+                      <span className="truncate">{media.file.name}</span>
+                    </div>
+                    <Button
+                      variant="destructive"
+                      size="icon"
+                      className="absolute top-1 right-1 w-6 h-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                      onClick={() => removeMedia(idx)}
+                      disabled={isSending}
+                    >
+                      <X className="w-3 h-3" />
+                    </Button>
+                    {media.uploadedUrl && (
+                      <div className="absolute top-1 left-1">
+                        <CheckCircle2 className="w-4 h-4 text-green-500" />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* Settings */}
           <Collapsible open={showSettings} onOpenChange={setShowSettings}>
