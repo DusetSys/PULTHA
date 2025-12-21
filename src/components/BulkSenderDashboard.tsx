@@ -139,12 +139,75 @@ export default function BulkSenderDashboard({
     addActivityLog(entry);
   }, [addActivityLog]);
 
-  // Start automatic bulk sending via edge function
+  // Start automatic bulk sending via WhatsApp automation (single session queue)
   const handleAutoStart = async () => {
     setAutoStarting(true);
-    addLocalLog("info", "🚀 Iniciando disparo automático no servidor...");
+    addLocalLog("info", "🚀 Iniciando disparo automático em fila única...");
     
     try {
+      // First, check if we have a connected WhatsApp account
+      if (platform === "whatsapp" && selectedAccountIds.length > 0) {
+        // Get account with session
+        const { data: account } = await supabase
+          .from("social_accounts")
+          .select("id, account_name, metadata")
+          .eq("id", selectedAccountIds[0])
+          .single();
+
+        const metadata = (account?.metadata as Record<string, unknown>) || {};
+        const sessionId = metadata.hyperbrowser_session_id;
+        const browserStatus = metadata.browser_status;
+
+        // If we have a connected Hyperbrowser session, use automation
+        if (sessionId && browserStatus === "connected") {
+          addLocalLog("info", "📱 Usando automação WhatsApp Web...");
+
+          // Prepare contacts for bulk send
+          const contactsForBulk = contacts.map(c => ({
+            id: c.id,
+            phone: c.phone || "",
+            name: c.name || "",
+          })).filter(c => c.phone);
+
+          const { data, error } = await supabase.functions.invoke("whatsapp-automation", {
+            body: {
+              action: "bulk_send",
+              accountId: account?.id,
+              campaignId,
+              contacts: contactsForBulk,
+              messageTemplate: messageContent,
+              delaySeconds: delay,
+            },
+          });
+
+          if (error || !data?.success) {
+            addLocalLog("error", `❌ Erro: ${data?.error || error?.message || "Erro desconhecido"}`);
+            toast({
+              title: "Erro ao iniciar",
+              description: data?.error || error?.message || "Erro desconhecido",
+              variant: "destructive",
+            });
+            setAutoStarting(false);
+            return;
+          }
+
+          setAutoMode(true);
+          setStatus("running");
+          addLocalLog("success", `✅ Disparo automático iniciado - ${data.totalContacts} contatos em fila única`);
+          toast({
+            title: "Disparo automático iniciado",
+            description: `Processando ${data.totalContacts} contatos em fila (sem abrir múltiplas janelas)`,
+          });
+
+          startProgressPolling();
+          setAutoStarting(false);
+          return;
+        }
+      }
+
+      // Fallback to API-based bulk send
+      addLocalLog("info", "📡 Usando API oficial para envio...");
+      
       const { data, error } = await supabase.functions.invoke("bulk-send", {
         body: {
           campaignId,
@@ -173,7 +236,6 @@ export default function BulkSenderDashboard({
         description: `Processando ${data.totalContacts} contatos em segundo plano`,
       });
 
-      // Start polling for progress updates
       startProgressPolling();
     } catch (err) {
       addLocalLog("error", `❌ Erro: ${err instanceof Error ? err.message : "Erro desconhecido"}`);
