@@ -29,7 +29,9 @@ import {
   ArrowRight,
   ExternalLink,
   AlertTriangle,
+  Monitor,
 } from "lucide-react";
+import BrowserSessionsPanel from "@/components/BrowserSessionsPanel";
 
 interface WhatsAppAccount {
   id: string;
@@ -120,7 +122,7 @@ export default function WhatsAppConnectionPage() {
     return `data:image/png;base64,${raw}`;
   };
 
-  // Poll screenshot to show the QR inside the system (iframe is often blocked by CSP/X-Frame-Options)
+  // Poll screenshot to show the QR inside the system AND auto-detect connection
   useEffect(() => {
     if (!showQrDialog || !hyperbrowserSessionId) return;
 
@@ -129,31 +131,87 @@ export default function WhatsAppConnectionPage() {
     const tick = async () => {
       setQrScreenshotLoading(true);
       try {
+        // Use scrape_with_screenshot to get both HTML and screenshot
         const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
           body: {
-            action: "screenshot",
+            action: "scrape_with_screenshot",
             sessionId: hyperbrowserSessionId,
             url: "https://web.whatsapp.com",
           },
         });
 
-        if (!cancelled) {
-          const shot = data?.screenshot || data?.data?.screenshot || null;
-          if (!error && shot) setQrScreenshot(shot);
+        if (cancelled) return;
+
+        const shot = data?.data?.screenshot || data?.screenshot || null;
+        const html = data?.data?.html || data?.html || "";
+        const markdown = data?.data?.markdown || data?.markdown || "";
+
+        if (!error && shot) setQrScreenshot(shot);
+
+        // Auto-detect connection: check if the WhatsApp chat list is loaded
+        // Indicators: presence of "pane-side", "app-wrapper-web", or absence of QR code canvas
+        const isConnected =
+          html.includes("pane-side") ||
+          html.includes('data-testid="chat-list"') ||
+          html.includes('data-testid="default-user"') ||
+          markdown.includes("Mensagens") ||
+          markdown.includes("Conversas") ||
+          (html.includes("app-wrapper-web") && !html.includes("landing-wrapper"));
+
+        if (isConnected && qrAccount) {
+          console.log("[WhatsApp] Auto-detected connection!");
+          toast({ title: "WhatsApp conectado automaticamente!" });
+          void autoConfirmConnection(qrAccount);
         }
+      } catch (err) {
+        console.error("[WhatsApp] Screenshot/scrape error:", err);
       } finally {
         if (!cancelled) setQrScreenshotLoading(false);
       }
     };
 
     void tick();
-    const interval = setInterval(() => void tick(), 3000);
+    const interval = setInterval(() => void tick(), 3500);
 
     return () => {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [showQrDialog, hyperbrowserSessionId]);
+  }, [showQrDialog, hyperbrowserSessionId, qrAccount]);
+
+  // Auto-confirm when connection is detected
+  const autoConfirmConnection = useCallback(async (account: WhatsAppAccount) => {
+    try {
+      // Stop hyperbrowser session
+      if (hyperbrowserSessionId) {
+        await stopHyperbrowserSession(hyperbrowserSessionId);
+      }
+
+      await supabase
+        .from("social_accounts")
+        .update({
+          is_active: true,
+          is_verified: true,
+          metadata: {
+            ...account.metadata,
+            browser_status: "connected",
+            last_connected_at: new Date().toISOString(),
+            hyperbrowser_session_id: null,
+          },
+        })
+        .eq("id", account.id);
+
+      setShowQrDialog(false);
+      setConnectingAccountId(null);
+      setQrAccount(null);
+      setLiveUrl(null);
+      setHyperbrowserSessionId(null);
+      setQrScreenshot(null);
+      await fetchAccounts();
+    } catch (error: any) {
+      console.error("Auto-confirm connection error:", error);
+    }
+  }, [hyperbrowserSessionId]);
 
   const fetchAccounts = async () => {
     setLoading(true);
@@ -429,41 +487,45 @@ export default function WhatsAppConnectionPage() {
             <h1 className="text-xl font-semibold">Contas WhatsApp</h1>
           </div>
 
-          <Dialog open={showNewAccountDialog} onOpenChange={setShowNewAccountDialog}>
-            <DialogTrigger asChild>
-              <Button className="bg-whatsapp hover:bg-whatsapp/90">
-                <Plus className="w-4 h-4 mr-2" />
-                Nova Conta
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Adicionar Conta WhatsApp</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4 py-4">
-                <div className="space-y-2">
-                  <Label>Nome da Conta</Label>
-                  <Input
-                    placeholder="Ex: WhatsApp Comercial"
-                    value={newAccountName}
-                    onChange={(e) => setNewAccountName(e.target.value)}
-                  />
-                </div>
-                <Button
-                  onClick={createNewAccount}
-                  disabled={creatingAccount}
-                  className="w-full bg-whatsapp hover:bg-whatsapp/90"
-                >
-                  {creatingAccount ? (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  ) : (
-                    <Plus className="w-4 h-4 mr-2" />
-                  )}
-                  Criar Conta
+          <div className="flex items-center gap-2">
+            <BrowserSessionsPanel />
+
+            <Dialog open={showNewAccountDialog} onOpenChange={setShowNewAccountDialog}>
+              <DialogTrigger asChild>
+                <Button className="bg-whatsapp hover:bg-whatsapp/90">
+                  <Plus className="w-4 h-4 mr-2" />
+                  Nova Conta
                 </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Adicionar Conta WhatsApp</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4 py-4">
+                  <div className="space-y-2">
+                    <Label>Nome da Conta</Label>
+                    <Input
+                      placeholder="Ex: WhatsApp Comercial"
+                      value={newAccountName}
+                      onChange={(e) => setNewAccountName(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    onClick={createNewAccount}
+                    disabled={creatingAccount}
+                    className="w-full bg-whatsapp hover:bg-whatsapp/90"
+                  >
+                    {creatingAccount ? (
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    ) : (
+                      <Plus className="w-4 h-4 mr-2" />
+                    )}
+                    Criar Conta
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+          </div>
         </div>
 
         {/* Info Card */}
@@ -477,7 +539,7 @@ export default function WhatsAppConnectionPage() {
                   1. Clique em "Conectar" na conta desejada<br />
                   2. Aguarde o navegador abrir dentro do sistema<br />
                   3. Escaneie o QR Code com seu celular<br />
-                  4. Clique em "Confirmar Conexão"
+                  4. A conexão será detectada automaticamente!
                 </p>
               </div>
             </div>
