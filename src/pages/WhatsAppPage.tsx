@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { invokeWhatsAppAutomation } from "@/lib/whatsappAutomation";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
+import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
