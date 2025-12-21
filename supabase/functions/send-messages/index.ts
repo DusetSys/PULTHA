@@ -577,15 +577,31 @@ serve(async (req: Request) => {
                   throw new Error('Phone number is required');
                 }
 
+                // Escape message for the prompt
+                const escapedMessage = message.replace(/"/g, '\\"').replace(/\n/g, '\\n');
+                
                 const browserUseTask = [
-                  `Go to https://web.whatsapp.com/send?phone=${formattedPhone}`,
-                  `Wait for the chat UI to load.`,
-                  `If you see a QR code / login screen, reply EXACTLY with: "SEND_FAILED: NOT_LOGGED_IN" and stop.`,
-                  `Send this message EXACTLY (no extra text):`,
-                  `"""`,
-                  message,
-                  `"""`,
-                  `After sending, reply EXACTLY with: "SENT_OK".`,
+                  `IMPORTANT: Follow these steps IN ORDER.`,
+                  ``,
+                  `1. Navigate to: https://web.whatsapp.com/send?phone=${formattedPhone}`,
+                  `2. Wait up to 20 seconds for the chat interface to fully load.`,
+                  `3. CHECK: Do you see a QR code or login/scan prompt?`,
+                  `   - If YES: Reply EXACTLY with "SEND_FAILED: NOT_LOGGED_IN" and stop.`,
+                  `   - If NO: Continue to step 4.`,
+                  `4. Locate the message input field (usually at bottom of screen, with placeholder text like "Type a message").`,
+                  `5. Click on the input field to focus it.`,
+                  `6. Type this EXACT message (copy character by character):`,
+                  `   "${escapedMessage}"`,
+                  `7. Find and click the SEND button (green circle with arrow/paper plane icon on the right side of input).`,
+                  `8. VERIFICATION: Wait 3-5 seconds, then look at the chat area on the right side.`,
+                  `   - Find the LAST message bubble (the most recent message, usually at the bottom).`,
+                  `   - Check if it contains the text you just sent: "${escapedMessage.substring(0, 50)}..."`,
+                  `   - Look for a single checkmark (✓) or double checkmark (✓✓) next to your message.`,
+                  `9. RESULT:`,
+                  `   - If you see your message in the chat with checkmark(s): Reply EXACTLY "VERIFIED_SENT"`,
+                  `   - If you see an error popup or red icon: Reply EXACTLY "SEND_FAILED: ERROR_POPUP"`,
+                  `   - If you cannot find your message after 5 seconds: Reply EXACTLY "SEND_FAILED: NOT_VERIFIED"`,
+                  `   - If the page shows "Phone number shared via url is invalid": Reply EXACTLY "SEND_FAILED: INVALID_NUMBER"`,
                 ].join('\n');
 
                 console.log(`[HYPERBROWSER] Starting Browser-Use task for ${formattedPhone}...`);
@@ -686,38 +702,57 @@ serve(async (req: Request) => {
                 console.log('[HYPERBROWSER] Browser-Use finalResult (preview):', finalResult.substring(0, 250));
                 if (finalError) console.log('[HYPERBROWSER] Browser-Use error:', finalError);
 
-                const sentOk = finalResult.includes('SENT_OK');
+                // Parse result keywords for verification
+                const verifiedSent = finalResult.includes('VERIFIED_SENT');
+                const sentOk = finalResult.includes('SENT_OK') || verifiedSent;
                 const notLoggedIn = finalResult.includes('SEND_FAILED: NOT_LOGGED_IN') ||
                   /qr|login|log in|scan/i.test(finalResult) ||
                   /qr|login|log in|scan/i.test(finalError);
+                const invalidNumber = finalResult.includes('SEND_FAILED: INVALID_NUMBER') ||
+                  /invalid|inválido/i.test(finalResult);
+                const notVerified = finalResult.includes('SEND_FAILED: NOT_VERIFIED');
+                const errorPopup = finalResult.includes('SEND_FAILED: ERROR_POPUP');
 
-                if (status === 'completed' && sentOk) {
-                  console.log(`[HYPERBROWSER] Message sent successfully to ${formattedPhone}`);
+                if (status === 'completed' && (verifiedSent || sentOk)) {
+                  console.log(`[HYPERBROWSER] Message ${verifiedSent ? 'VERIFIED' : 'sent'} to ${formattedPhone}`);
                   result = { success: true };
-                } else {
-                  if (notLoggedIn) {
-                    await supabase
-                      .from('social_accounts')
-                      .update({
-                        metadata: {
-                          ...account.metadata,
-                          browser_status: 'needs_qr',
-                          last_error: 'NOT_LOGGED_IN',
-                          last_error_at: new Date().toISOString(),
-                        },
-                      })
-                      .eq('id', accountId);
+                } else if (notLoggedIn) {
+                  await supabase
+                    .from('social_accounts')
+                    .update({
+                      metadata: {
+                        ...account.metadata,
+                        browser_status: 'needs_qr',
+                        last_error: 'NOT_LOGGED_IN',
+                        last_error_at: new Date().toISOString(),
+                      },
+                    })
+                    .eq('id', accountId);
 
-                    result = {
-                      success: false,
-                      error: 'WhatsApp não está logado nesta sessão. Reconecte a conta e escaneie o QR em /whatsapp/connect.',
-                    };
-                  } else {
-                    result = {
-                      success: false,
-                      error: `Falha na automação (${status}). ${finalError || finalResult || ''}`.trim(),
-                    };
-                  }
+                  result = {
+                    success: false,
+                    error: 'WhatsApp não está logado nesta sessão. Reconecte a conta e escaneie o QR em /whatsapp/connect.',
+                  };
+                } else if (invalidNumber) {
+                  result = {
+                    success: false,
+                    error: `Número inválido: ${formattedPhone}. Verifique o formato do telefone.`,
+                  };
+                } else if (notVerified) {
+                  result = {
+                    success: false,
+                    error: 'Mensagem não verificada: não foi possível confirmar o envio no chat. Tente novamente.',
+                  };
+                } else if (errorPopup) {
+                  result = {
+                    success: false,
+                    error: 'Erro ao enviar: WhatsApp exibiu um popup de erro. Verifique a conexão.',
+                  };
+                } else {
+                  result = {
+                    success: false,
+                    error: `Falha na automação (${status}). ${finalError || finalResult.substring(0, 100) || 'Erro desconhecido'}`.trim(),
+                  };
                 }
               }
               
