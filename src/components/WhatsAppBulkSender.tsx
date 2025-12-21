@@ -29,6 +29,8 @@ import {
   Image,
   Video,
   X,
+  FlaskConical,
+  ArrowRight,
 } from "lucide-react";
 import {
   Collapsible,
@@ -47,6 +49,13 @@ interface MediaFile {
   file: File;
   type: "image" | "video";
   preview: string;
+}
+
+interface TestStep {
+  id: string;
+  label: string;
+  status: "pending" | "running" | "success" | "error";
+  detail?: string;
 }
 
 interface WhatsAppBulkSenderProps {
@@ -86,6 +95,12 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     status: string;
     message: string;
   } | null>(null);
+
+  // Test mode state
+  const [testMode, setTestMode] = useState(false);
+  const [testNumber, setTestNumber] = useState("");
+  const [testRunning, setTestRunning] = useState(false);
+  const [testSteps, setTestSteps] = useState<TestStep[]>([]);
 
   // Control refs for pause/stop
   const pauseRef = useRef(false);
@@ -533,6 +548,138 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     }
   };
 
+  // Test single number with step-by-step feedback
+  const handleTestSend = async () => {
+    const phone = testNumber.replace(/[^\d+]/g, "").replace(/^\+/, "");
+    if (!phone || phone.length < 10) {
+      toast({ title: "Número inválido", variant: "destructive" });
+      return;
+    }
+    if (!message.trim()) {
+      toast({ title: "Digite uma mensagem", variant: "destructive" });
+      return;
+    }
+
+    setTestRunning(true);
+    const hasMedia = !!mediaFile;
+
+    // Initialize steps
+    const initialSteps: TestStep[] = [
+      { id: "open", label: "Abrindo aba do WhatsApp", status: "pending" },
+      ...(hasMedia
+        ? [
+            { id: "ready", label: "Aguardando extensão", status: "pending" as const },
+            { id: "media", label: "Enviando comando de mídia", status: "pending" as const },
+          ]
+        : []),
+      { id: "confirm", label: "Aguardando confirmação", status: "pending" },
+    ];
+    setTestSteps(initialSteps);
+
+    const updateStep = (id: string, status: TestStep["status"], detail?: string) => {
+      setTestSteps((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, status, detail } : s))
+      );
+    };
+
+    // Step 1: Open tab
+    updateStep("open", "running");
+
+    const encodedMessage = hasMedia ? "" : encodeURIComponent(message);
+    const waUrl = hasMedia
+      ? `https://web.whatsapp.com/send?phone=${phone}`
+      : `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}`;
+
+    const tab = window.open(waUrl, `badaro_test_${Date.now()}`, "width=1200,height=800");
+
+    if (!tab) {
+      updateStep("open", "error", "Popup bloqueado");
+      setTestRunning(false);
+      return;
+    }
+    openedTabsRef.current.push(tab);
+    updateStep("open", "success", "Aba aberta");
+
+    // Step 2 (media only): Wait for extension ready
+    let mediaBase64: string | undefined;
+    if (hasMedia && mediaFile) {
+      updateStep("ready", "running");
+
+      try {
+        mediaBase64 = await fileToBase64(mediaFile.file);
+      } catch {
+        updateStep("ready", "error", "Erro ao converter mídia");
+        setTestRunning(false);
+        return;
+      }
+
+      const ready = await waitForExtensionReady(phone, 20000);
+      if (!ready) {
+        updateStep("ready", "error", "Timeout (extensão não respondeu)");
+        setTestRunning(false);
+        return;
+      }
+      updateStep("ready", "success", "Extensão pronta");
+
+      // Step 3: Send media command
+      updateStep("media", "running");
+      try {
+        tab.postMessage(
+          {
+            type: "BADARO_SEND_MEDIA",
+            phone,
+            message,
+            mediaBase64,
+            mediaType: mediaFile.type,
+            mimeType: mediaFile.file.type,
+          },
+          "https://web.whatsapp.com"
+        );
+        updateStep("media", "success", "Comando enviado");
+      } catch (e) {
+        updateStep("media", "error", "Falha no postMessage");
+        setTestRunning(false);
+        return;
+      }
+    }
+
+    // Final step: Wait for confirmation
+    updateStep("confirm", "running");
+    currentPhoneRef.current = phone;
+
+    const result = await new Promise<{ success: boolean; isInvalid?: boolean }>((resolve) => {
+      const timeoutId = window.setTimeout(() => {
+        if (pendingResolveRef.current) {
+          pendingResolveRef.current = null;
+          resolve({ success: false });
+        }
+      }, hasMedia ? 40000 : 30000);
+
+      pendingResolveRef.current = (res) => {
+        window.clearTimeout(timeoutId);
+        resolve(res);
+      };
+    });
+
+    if (result.success) {
+      updateStep("confirm", "success", "Mensagem enviada!");
+      toast({ title: "Teste concluído com sucesso!" });
+    } else if (result.isInvalid) {
+      updateStep("confirm", "error", "Número inválido");
+    } else {
+      updateStep("confirm", "error", "Timeout ou falha");
+    }
+
+    // Close tab
+    if (closeTabAfterSend && tab && !tab.closed) {
+      try {
+        tab.close();
+      } catch {}
+    }
+
+    setTestRunning(false);
+  };
+
   // Pause sending
   const handlePause = () => {
     pauseRef.current = true;
@@ -974,14 +1121,23 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
           {/* Control Buttons */}
           <div className="flex gap-2">
             {!isSending ? (
-              <Button
-                onClick={handleStart}
-                disabled={numbers.length === 0 || !message.trim()}
-                className="flex-1 bg-whatsapp hover:bg-whatsapp/90"
-              >
-                <Play className="w-4 h-4 mr-2" />
-                Iniciar Envio ({numbers.length})
-              </Button>
+              <>
+                <Button
+                  onClick={handleStart}
+                  disabled={numbers.length === 0 || !message.trim()}
+                  className="flex-1 bg-whatsapp hover:bg-whatsapp/90"
+                >
+                  <Play className="w-4 h-4 mr-2" />
+                  Iniciar Envio ({numbers.length})
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setTestMode(!testMode)}
+                  className={testMode ? "border-primary" : ""}
+                >
+                  <FlaskConical className="w-4 h-4" />
+                </Button>
+              </>
             ) : (
               <>
                 {!isPaused ? (
@@ -1002,6 +1158,92 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
               </>
             )}
           </div>
+
+          {/* Test Mode Panel */}
+          {testMode && !isSending && (
+            <div className="mt-4 p-4 rounded-lg border bg-muted/30 space-y-4">
+              <div className="flex items-center gap-2">
+                <FlaskConical className="w-5 h-5 text-primary" />
+                <span className="font-medium">Teste 1 Número</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Envie uma mensagem de teste para um único número e acompanhe cada etapa do processo.
+              </p>
+
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Ex: 5511999999999"
+                  value={testNumber}
+                  onChange={(e) => setTestNumber(e.target.value)}
+                  className="font-mono"
+                  disabled={testRunning}
+                />
+                <Button
+                  onClick={handleTestSend}
+                  disabled={testRunning || !message.trim() || !testNumber}
+                  className="shrink-0"
+                >
+                  {testRunning ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <>
+                      <Play className="w-4 h-4 mr-1" />
+                      Testar
+                    </>
+                  )}
+                </Button>
+              </div>
+
+              {/* Test Steps */}
+              {testSteps.length > 0 && (
+                <div className="space-y-2 pt-2 border-t">
+                  {testSteps.map((step, idx) => (
+                    <div key={step.id} className="flex items-center gap-3">
+                      <div className="w-5 h-5 flex items-center justify-center">
+                        {step.status === "pending" && (
+                          <div className="w-2 h-2 rounded-full bg-muted-foreground/30" />
+                        )}
+                        {step.status === "running" && (
+                          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                        )}
+                        {step.status === "success" && (
+                          <CheckCircle2 className="w-4 h-4 text-green-500" />
+                        )}
+                        {step.status === "error" && (
+                          <XCircle className="w-4 h-4 text-red-500" />
+                        )}
+                      </div>
+                      <div className="flex-1 flex items-center gap-2">
+                        <span
+                          className={`text-sm ${
+                            step.status === "pending"
+                              ? "text-muted-foreground"
+                              : step.status === "error"
+                              ? "text-red-500"
+                              : ""
+                          }`}
+                        >
+                          {step.label}
+                        </span>
+                        {step.detail && (
+                          <>
+                            <ArrowRight className="w-3 h-3 text-muted-foreground" />
+                            <span
+                              className={`text-xs ${
+                                step.status === "error" ? "text-red-500" : "text-muted-foreground"
+                              }`}
+                            >
+                              {step.detail}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
 
