@@ -1,18 +1,21 @@
-// Badaro WhatsApp Auto Send Extension v3.1
-// Auto-send sem depender de BroadcastChannel para navegação
+// Badaro WhatsApp Auto Send Extension v4.0
+// Reutilização de aba via navegação interna
 
 (function() {
   'use strict';
 
-  const VERSION = '3.1.0';
+  const VERSION = '4.0.0';
   let broadcastChannel = null;
 
   // ===== BROADCAST CHANNEL SETUP =====
   function setupBroadcastChannel() {
     try {
+      if (broadcastChannel) {
+        broadcastChannel.close();
+      }
       broadcastChannel = new BroadcastChannel('badaro_whatsapp_channel');
       broadcastChannel.onmessage = handleBroadcastMessage;
-      console.log('[Badaro Extension] BroadcastChannel conectado');
+      console.log('[Badaro Extension v' + VERSION + '] BroadcastChannel conectado');
     } catch (e) {
       console.log('[Badaro Extension] BroadcastChannel não suportado');
     }
@@ -24,9 +27,13 @@
     const data = event.data;
     if (!data?.type) return;
 
-    console.log('[Badaro Extension] Mensagem recebida:', data.type);
+    console.log('[Badaro Extension] Comando recebido:', data.type);
 
     switch (data.type) {
+      case 'BADARO_NAVIGATE_SEND':
+        // Navegar para novo número na mesma aba
+        navigateToNumber(data.phone, data.message);
+        break;
       case 'BADARO_CLOSE_TAB':
         console.log('[Badaro Extension] Fechando aba...');
         window.close();
@@ -37,8 +44,15 @@
     }
   }
 
+  function navigateToNumber(phone, message) {
+    console.log('[Badaro Extension] Navegando para:', phone);
+    const encodedMessage = encodeURIComponent(message);
+    // Navega na mesma aba - o script será recarregado e auto-enviará
+    window.location.href = `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}`;
+  }
+
   function sendBroadcast(data) {
-    // Tentar reconectar se necessário
+    // Reconectar se necessário
     if (!broadcastChannel) {
       setupBroadcastChannel();
     }
@@ -46,18 +60,17 @@
     try {
       if (broadcastChannel) {
         broadcastChannel.postMessage(data);
-        console.log('[Badaro Extension] Broadcast enviado:', data.type);
+        console.log('[Badaro Extension] Broadcast enviado:', data.type, data.phone || '');
       }
     } catch (e) {
-      console.log('[Badaro Extension] Erro ao enviar broadcast:', e);
-      // Tentar reconectar e enviar novamente
+      console.log('[Badaro Extension] Erro broadcast, reconectando...');
       setupBroadcastChannel();
       try {
         broadcastChannel?.postMessage(data);
       } catch (e2) {}
     }
 
-    // Also try opener
+    // Também tentar via opener
     if (window.opener && !window.opener.closed) {
       try {
         window.opener.postMessage(data, '*');
@@ -70,69 +83,55 @@
   document.documentElement.setAttribute('data-badaro-version', VERSION);
 
   // ===== CONFIRMAÇÃO =====
-  function sendConfirmation(status, message, phoneNum) {
+  function sendConfirmation(status, phoneNum) {
     const data = {
       type: 'BADARO_SEND_CONFIRMATION',
       status: status,
-      message: message,
       phone: phoneNum,
       timestamp: Date.now()
     };
-    console.log('[Badaro Extension] Enviando confirmação:', data);
+    console.log('[Badaro Extension] Confirmação:', status, phoneNum);
     sendBroadcast(data);
   }
 
   function notifyReady() {
-    const data = {
+    sendBroadcast({
       type: 'BADARO_EXTENSION_READY',
       version: VERSION,
-      url: window.location.href,
       timestamp: Date.now()
-    };
-    console.log('[Badaro Extension] Notificando READY');
-    sendBroadcast(data);
+    });
   }
 
   // ===== AUTO-ENVIO =====
-  // SEMPRE tenta auto-enviar se tem phone e text na URL
   const urlParams = new URLSearchParams(window.location.search);
   const phone = urlParams.get('phone') || '';
   const text = urlParams.get('text') || '';
-  const hasPhone = phone.length > 0;
-  const hasText = text.length > 0;
 
-  console.log('[Badaro Extension v' + VERSION + '] URL params - phone:', phone, 'hasText:', hasText);
-
-  if (!hasPhone || !hasText) {
-    console.log('[Badaro Extension] Modo standby - sem phone/text na URL');
-    if (document.readyState === 'complete') {
-      setTimeout(notifyReady, 500);
-    } else {
-      window.addEventListener('load', () => setTimeout(notifyReady, 500));
-    }
+  if (!phone || !text) {
+    console.log('[Badaro Extension v' + VERSION + '] Standby - aguardando comandos');
+    setTimeout(notifyReady, 1000);
     return;
   }
 
-  console.log('[Badaro Extension] Auto-envio ATIVADO para:', phone);
+  console.log('[Badaro Extension v' + VERSION + '] Auto-envio para:', phone);
 
   let attempts = 0;
-  const maxAttempts = 25; // 25 segundos
+  const maxAttempts = 20;
   let messageSent = false;
 
   function findAndClickSendButton() {
     if (messageSent) return;
     
     if (attempts >= maxAttempts) {
-      console.log('[Badaro Extension] Timeout após', maxAttempts, 'tentativas');
-      sendConfirmation('timeout', 'Tempo limite', phone);
+      console.log('[Badaro Extension] Timeout');
+      sendConfirmation('timeout', phone);
       showNotification('⏱ Timeout', 'error');
       return;
     }
 
     attempts++;
-    console.log('[Badaro Extension] Tentativa', attempts, 'de', maxAttempts);
 
-    // Verifica número inválido PRIMEIRO
+    // Verifica número inválido
     const invalidPopup = document.querySelector('[data-testid="popup-controls-ok"]');
     const pageText = document.body?.innerText?.toLowerCase() || '';
     const isInvalid = invalidPopup || 
@@ -140,8 +139,8 @@
                       pageText.includes('phone number shared via url is invalid');
 
     if (isInvalid) {
-      console.log('[Badaro Extension] Número inválido detectado');
-      sendConfirmation('invalid_number', 'Número inválido', phone);
+      console.log('[Badaro Extension] Número inválido');
+      sendConfirmation('invalid_number', phone);
       showNotification('✗ Inválido', 'error');
       messageSent = true;
       return;
@@ -160,24 +159,20 @@
     for (const selector of sendSelectors) {
       const btn = document.querySelector(selector);
       if (btn) {
-        // Verificar se há texto na caixa de mensagem
         const msgBox = document.querySelector('[data-testid="conversation-compose-box-input"]') ||
                        document.querySelector('div[contenteditable="true"][data-tab="10"]') ||
                        document.querySelector('div[contenteditable="true"]');
         
-        const hasContent = msgBox && msgBox.textContent?.trim().length > 0;
-        console.log('[Badaro Extension] Botão encontrado, hasContent:', hasContent);
-        
-        if (hasContent) {
+        if (msgBox && msgBox.textContent?.trim().length > 0) {
           try {
             btn.click();
             messageSent = true;
-            console.log('[Badaro Extension] ✓ Mensagem enviada para:', phone);
-            sendConfirmation('success', 'Enviado', phone);
+            console.log('[Badaro Extension] ✓ Enviado:', phone);
+            sendConfirmation('success', phone);
             showNotification('✓ Enviado', 'success');
             return;
           } catch (e) {
-            console.log('[Badaro Extension] Erro ao clicar:', e);
+            console.log('[Badaro Extension] Erro click:', e);
           }
         }
       }
@@ -204,16 +199,11 @@
     setTimeout(() => div.remove(), 2000);
   }
 
-  // Inicia auto-envio após page load
-  function startAutoSend() {
-    console.log('[Badaro Extension] Iniciando auto-envio em 2s...');
-    setTimeout(findAndClickSendButton, 2000);
-  }
-
+  // Inicia auto-envio
   if (document.readyState === 'complete') {
-    startAutoSend();
+    setTimeout(findAndClickSendButton, 2000);
   } else {
-    window.addEventListener('load', startAutoSend);
+    window.addEventListener('load', () => setTimeout(findAndClickSendButton, 2000));
   }
 
 })();
