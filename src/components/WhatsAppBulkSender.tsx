@@ -390,11 +390,22 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         setTimeout(() => window.focus(), 100);
       }
 
-      // Define resolver BEFORE anything else
-      pendingResolveRef.current = (result) => {
+      let settled = false;
+
+      const maxRetries = 3;
+      const waitMsPerAttempt = 15000;
+
+      // Resolver seguro: evita que um envio antigo finalize o envio atual
+      const finish = (result: { success: boolean; isInvalid?: boolean }) => {
+        if (settled) return;
+        settled = true;
+
         if (timeoutId) window.clearTimeout(timeoutId);
         if (pingIntervalId) window.clearInterval(pingIntervalId);
-        pendingResolveRef.current = null;
+
+        if (pendingResolveRef.current === finish) {
+          pendingResolveRef.current = null;
+        }
 
         // Close this tab right after confirmation if setting is enabled
         if (closeTabAfterSend && tab && !tab.closed) {
@@ -410,16 +421,14 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         resolve(result);
       };
 
+      // Define resolver BEFORE anything else
+      pendingResolveRef.current = finish;
+
       // Set timeout BEFORE waiting for extension
-      const timeout = hasMedia ? 40000 : 30000;
+      // (precisa cobrir todas as tentativas de espera + um buffer)
+      const timeout = (hasMedia ? 25000 : 15000) + maxRetries * waitMsPerAttempt;
       timeoutId = window.setTimeout(() => {
         console.log("[BulkSender] Timeout para:", phone);
-
-        if (pingIntervalId) window.clearInterval(pingIntervalId);
-
-        if (pendingResolveRef.current) {
-          pendingResolveRef.current = null;
-        }
 
         if (tab && !tab.closed) {
           try {
@@ -430,10 +439,10 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
           } catch (e) {}
         }
 
-        resolve({ success: false });
+        finish({ success: false });
       }, timeout);
 
-      // Ping a aba para receber um PONG mesmo quando window.opener for null (PWA/noopener)
+      // Ping a aba para receber um PONG mesmo quando window.opener for null (COOP/noopener)
       pingIntervalId = window.setInterval(() => {
         try {
           if (!tab || tab.closed) return;
@@ -442,44 +451,63 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       }, 800);
 
       // Wait for extension with retry
-      const maxRetries = 3;
       let ready = false;
-      
+
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
-        console.log(`[BulkSender] Tentativa ${attempt}/${maxRetries} de aguardar extensão para`, phone);
-        ready = await waitForExtensionReady(phone, 15000);
-        
+        if (settled) return;
+
+        console.log(
+          `[BulkSender] Tentativa ${attempt}/${maxRetries} de aguardar extensão para`,
+          phone
+        );
+
+        ready = await waitForExtensionReady(phone, waitMsPerAttempt);
+
+        if (settled) return;
+
         if (ready) {
           console.log("[BulkSender] Extensão pronta para", phone);
           break;
         }
-        
-        if (attempt < maxRetries && !tab.closed) {
+
+        if (attempt < maxRetries && tab && !tab.closed) {
           console.log("[BulkSender] Extensão não pronta, tentando reload...", phone);
           try {
             tab.location.reload();
-            await new Promise(r => setTimeout(r, 2000)); // Wait for reload
+            await new Promise((r) => setTimeout(r, 2000)); // Wait for reload
           } catch (e) {
             console.log("[BulkSender] Não foi possível recarregar aba:", e);
           }
         }
       }
 
+      // Para de pingar quando já deu (ou falhou)
       if (pingIntervalId) window.clearInterval(pingIntervalId);
 
       if (!ready) {
-        console.log("[BulkSender] Extensão não ficou pronta após", maxRetries, "tentativas para", phone);
-        if (pendingResolveRef.current) {
-          pendingResolveRef.current({ success: false });
+        console.log(
+          "[BulkSender] Extensão não ficou pronta após",
+          maxRetries,
+          "tentativas para",
+          phone
+        );
+
+        if (tab && !tab.closed) {
+          try {
+            tab.postMessage({ type: "BADARO_CLOSE_TAB" }, "https://web.whatsapp.com");
+          } catch (e) {}
+          try {
+            tab.close();
+          } catch (e) {}
         }
+
+        finish({ success: false });
         return;
       }
-      
+
       if (tab.closed) {
         console.log("[BulkSender] Aba foi fechada antes de enviar comando para", phone);
-        if (pendingResolveRef.current) {
-          pendingResolveRef.current({ success: false });
-        }
+        finish({ success: false });
         return;
       }
 
