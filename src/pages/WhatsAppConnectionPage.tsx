@@ -149,32 +149,16 @@ export default function WhatsAppConnectionPage() {
     if (existing && !existing.closed) {
       try {
         existing.focus();
-        existing.location.replace(WHATSAPP_WEB_URL);
         return existing;
       } catch {
         // ignore and fall through
       }
     }
 
-    const win = window.open(
-      "about:blank",
-      "_blank",
-      "noopener,noreferrer,width=1000,height=700",
-    );
+    // Open WhatsApp Web directly instead of about:blank to avoid cross-origin issues
+    const win = window.open(WHATSAPP_WEB_URL, "_blank");
 
     if (win) {
-      try {
-        win.opener = null;
-      } catch {
-        // ignore
-      }
-
-      try {
-        win.location.replace(WHATSAPP_WEB_URL);
-      } catch {
-        // ignore
-      }
-
       win.focus();
       return win;
     }
