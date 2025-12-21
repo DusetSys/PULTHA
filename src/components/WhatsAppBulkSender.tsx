@@ -95,6 +95,10 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   >(null);
   const currentPhoneRef = useRef<string>("");
 
+  // Readiness tracking (important for media, since postMessage can be lost while the tab is still about:blank)
+  const readyPhonesRef = useRef<Set<string>>(new Set());
+  const readyWaitersRef = useRef<Map<string, () => void>>(new Map());
+
   // Tabs opened by the sender (used to close everything at the end)
   const openedTabsRef = useRef<Window[]>([]);
 
@@ -106,7 +110,18 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       console.log("[BulkSender] Evento recebido:", data.type);
 
       if (data.type === "BADARO_EXTENSION_READY") {
-        console.log("[BulkSender] Extensão pronta");
+        const phone = typeof data.phone === "string" ? data.phone : "";
+
+        if (phone) {
+          readyPhonesRef.current.add(phone);
+          const waiter = readyWaitersRef.current.get(phone);
+          if (waiter) {
+            readyWaitersRef.current.delete(phone);
+            waiter();
+          }
+        }
+
+        console.log("[BulkSender] Extensão pronta", phone ? `para ${phone}` : "");
       }
 
       if (data.type === "BADARO_SEND_CONFIRMATION") {
@@ -141,7 +156,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   // Function to close WhatsApp tab(s)
   const closeWhatsAppTab = () => {
     const tabs = openedTabsRef.current;
-    const closedCount = tabs.filter(t => t && !t.closed).length;
+    const closedCount = tabs.filter((t) => t && !t.closed).length;
     openedTabsRef.current = [];
 
     for (const tab of tabs) {
@@ -155,6 +170,26 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     }
 
     return closedCount;
+  };
+
+  const waitForExtensionReady = (phone: string, timeoutMs = 15000) => {
+    return new Promise<boolean>((resolve) => {
+      if (!phone) return resolve(false);
+
+      if (readyPhonesRef.current.has(phone)) {
+        return resolve(true);
+      }
+
+      const timeoutId = window.setTimeout(() => {
+        readyWaitersRef.current.delete(phone);
+        resolve(false);
+      }, timeoutMs);
+
+      readyWaitersRef.current.set(phone, () => {
+        window.clearTimeout(timeoutId);
+        resolve(true);
+      });
+    });
   };
 
   // Handle manual close all tabs
@@ -329,22 +364,31 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       if (tab) {
         openedTabsRef.current.push(tab);
 
-        // If we have media, send it to the extension after the tab loads
+        // If we have media, wait until the extension is ready inside the WhatsApp tab
+        // (otherwise postMessage can be lost while the window is still about:blank)
         if (hasMedia && mediaBase64) {
-          setTimeout(() => {
+          (async () => {
+            const ready = await waitForExtensionReady(phone, 20000);
+            console.log("[BulkSender] Extensão pronta para mídia?", phone, ready);
+
+            if (!tab || tab.closed) return;
+
             try {
-              tab.postMessage({
-                type: "BADARO_SEND_MEDIA",
-                phone,
-                message: msg,
-                mediaBase64,
-                mediaType: media.type,
-                mimeType: media.file.type,
-              }, "https://web.whatsapp.com");
+              tab.postMessage(
+                {
+                  type: "BADARO_SEND_MEDIA",
+                  phone,
+                  message: msg,
+                  mediaBase64,
+                  mediaType: media.type,
+                  mimeType: media.file.type,
+                },
+                "https://web.whatsapp.com"
+              );
             } catch (e) {
               console.error("[BulkSender] Erro ao enviar mídia para extensão:", e);
             }
-          }, 3000); // Wait for WhatsApp to load
+          })();
         }
       }
 
