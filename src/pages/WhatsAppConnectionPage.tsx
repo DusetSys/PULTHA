@@ -72,13 +72,27 @@ export default function WhatsAppConnectionPage() {
   // Connection flow state
   const [connectingAccountId, setConnectingAccountId] = useState<string | null>(null);
   const [showConnectDialog, setShowConnectDialog] = useState(false);
-  const [showEmbeddedWhatsApp, setShowEmbeddedWhatsApp] = useState(false);
-  const [embeddedUrl, setEmbeddedUrl] = useState<string | null>(null);
+  const [whatsappWindow, setWhatsappWindow] = useState<Window | null>(null);
 
   // Fetch accounts on mount
   useEffect(() => {
     if (user) void fetchAccounts();
   }, [user]);
+
+  // Check if WhatsApp window was closed
+  useEffect(() => {
+    if (!whatsappWindow) return;
+    
+    const interval = setInterval(() => {
+      if (whatsappWindow.closed) {
+        setWhatsappWindow(null);
+        setConnectingAccountId(null);
+        setShowConnectDialog(false);
+      }
+    }, 1000);
+    
+    return () => clearInterval(interval);
+  }, [whatsappWindow]);
 
   const fetchAccounts = async () => {
     if (!user) return;
@@ -252,8 +266,9 @@ export default function WhatsAppConnectionPage() {
 
   const startConnection = (accountId: string) => {
     setConnectingAccountId(accountId);
-    setEmbeddedUrl(WHATSAPP_WEB_URL);
-    setShowEmbeddedWhatsApp(true);
+    setShowConnectDialog(true);
+    const win = openWhatsAppWebWindow();
+    setWhatsappWindow(win);
   };
 
   const createAndConnect = async () => {
@@ -319,10 +334,12 @@ export default function WhatsAppConnectionPage() {
         description: "Conta vinculada com sucesso." 
       });
       
-      // Close embedded view and refresh
+      // Close window and refresh
+      if (whatsappWindow && !whatsappWindow.closed) {
+        whatsappWindow.close();
+      }
+      setWhatsappWindow(null);
       setShowConnectDialog(false);
-      setShowEmbeddedWhatsApp(false);
-      setEmbeddedUrl(null);
       setConnectingAccountId(null);
       await fetchAccounts();
       
@@ -340,9 +357,11 @@ export default function WhatsAppConnectionPage() {
       }
     }
     
+    if (whatsappWindow && !whatsappWindow.closed) {
+      whatsappWindow.close();
+    }
+    setWhatsappWindow(null);
     setShowConnectDialog(false);
-    setShowEmbeddedWhatsApp(false);
-    setEmbeddedUrl(null);
     setConnectingAccountId(null);
     await fetchAccounts();
   };
@@ -408,68 +427,6 @@ export default function WhatsAppConnectionPage() {
   };
 
   const connectedCount = accounts.filter(a => a.is_verified).length;
-
-  // If we're showing embedded WhatsApp Web, render the fullscreen iframe view
-  if (showEmbeddedWhatsApp && embeddedUrl) {
-    return (
-      <DashboardLayout
-        title="Conectar WhatsApp"
-        description="Escaneie o QR Code para conectar"
-      >
-        <div className="fixed inset-0 z-50 bg-background flex flex-col">
-          {/* Header with controls */}
-          <div className="flex items-center justify-between p-4 border-b bg-background/95 backdrop-blur">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-whatsapp/20 flex items-center justify-center">
-                <QrCode className="w-5 h-5 text-whatsapp" />
-              </div>
-              <div>
-                <h2 className="font-semibold">Escaneie o QR Code</h2>
-                <p className="text-sm text-muted-foreground">
-                  Abra o WhatsApp no celular → Menu → Dispositivos conectados → Conectar
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                onClick={cancelConnection}
-              >
-                <XCircle className="w-4 h-4 mr-2" />
-                Cancelar
-              </Button>
-              <Button
-                onClick={confirmConnection}
-                className="bg-whatsapp hover:bg-whatsapp/90"
-              >
-                <CheckCircle2 className="w-4 h-4 mr-2" />
-                Confirmar Conexão
-              </Button>
-            </div>
-          </div>
-
-          {/* Embedded iframe */}
-          <div className="flex-1 relative">
-            <iframe
-              src={embeddedUrl}
-              className="absolute inset-0 w-full h-full border-0"
-              title="WhatsApp Web"
-              allow="camera; microphone"
-              referrerPolicy="no-referrer"
-              sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals"
-            />
-          </div>
-
-          {/* Instructions footer */}
-          <div className="p-3 border-t bg-whatsapp/5 text-center">
-            <p className="text-sm text-muted-foreground">
-              Após escanear o QR e ver suas conversas, clique em <strong>"Confirmar Conexão"</strong>
-            </p>
-          </div>
-        </div>
-      </DashboardLayout>
-    );
-  }
 
   return (
     <DashboardLayout
