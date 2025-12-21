@@ -267,6 +267,39 @@ export default function WhatsAppPage() {
     }
   };
 
+  const handleCleanupAll = async () => {
+    if (!confirm("Isso vai encerrar sessões e deletar todas as contas WhatsApp antigas. Continuar?")) return;
+
+    try {
+      const { data, error } = await supabase.functions.invoke("whatsapp-v2", {
+        body: { action: "cleanup_all" },
+      });
+
+      if (error) throw error;
+
+      toast({
+        title: "Limpeza concluída",
+        description: `Sessões fechadas: ${data?.sessionsClosed ?? 0} • Contas removidas: ${data?.accountsDeleted ?? 0}`,
+      });
+
+      setConnectingAccount(null);
+      setLiveUrl(null);
+
+      if (statusPollingRef.current) {
+        clearInterval(statusPollingRef.current);
+        statusPollingRef.current = null;
+      }
+
+      fetchAccounts();
+    } catch (err) {
+      toast({
+        title: "Erro ao limpar",
+        description: err instanceof Error ? err.message : "Erro desconhecido",
+        variant: "destructive",
+      });
+    }
+  };
+
   const openLiveView = () => {
     if (liveUrl) {
       window.open(liveUrl, "_blank", "width=1200,height=800");
@@ -445,9 +478,17 @@ export default function WhatsAppPage() {
                 {accounts.length} conta{accounts.length !== 1 ? "s" : ""} • {connectedAccounts.length} online
               </p>
             </div>
-            <Button onClick={() => setShowAddDialog(true)} className="bg-whatsapp hover:bg-whatsapp/90">
-              <Plus className="w-4 h-4 mr-2" /> Nova Conta
-            </Button>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Button variant="outline" onClick={fetchAccounts}>
+                <RefreshCw className="w-4 h-4 mr-2" /> Atualizar
+              </Button>
+              <Button variant="destructive" onClick={handleCleanupAll}>
+                <Trash2 className="w-4 h-4 mr-2" /> Limpar tudo
+              </Button>
+              <Button onClick={() => setShowAddDialog(true)} className="bg-whatsapp hover:bg-whatsapp/90">
+                <Plus className="w-4 h-4 mr-2" /> Nova Conta
+              </Button>
+            </div>
           </div>
 
           {accounts.length === 0 ? (
