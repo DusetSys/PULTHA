@@ -96,6 +96,14 @@ export default function WhatsAppConnectionPage() {
   const [lastStatusCheck, setLastStatusCheck] = useState<Date | null>(null);
   const [autoReconnecting, setAutoReconnecting] = useState<Record<string, boolean>>({});
   const [reconnectAttempts, setReconnectAttempts] = useState<Record<string, number>>({});
+  
+  // Error 429 state (session limit)
+  const [sessionLimitError, setSessionLimitError] = useState(false);
+  const [closingAllSessions, setClosingAllSessions] = useState(false);
+  
+  // Connectivity test state
+  const [connectivityStatus, setConnectivityStatus] = useState<"idle" | "testing" | "ok" | "error">("idle");
+  const [connectivityError, setConnectivityError] = useState<string | null>(null);
 
   // Timer para expiração do QR code
   useEffect(() => {
@@ -447,18 +455,32 @@ export default function WhatsAppConnectionPage() {
 
         if (!error && shot) setQrScreenshot(shot);
 
-        // Auto-detect connection: check if the WhatsApp chat list is loaded
-        // Indicators: presence of "pane-side", "app-wrapper-web", or absence of QR code canvas
+        // ---------- Explicit QR Detection ----------
+        // WhatsApp landing page indicators (QR code visible):
+        const hasQrCode =
+          html.includes('data-testid="qrcode"') ||
+          html.includes('data-ref="') || // QR canvas
+          html.includes("landing-wrapper") ||
+          html.includes("_1jJ70") || // old QR container class
+          html.includes("landing-main") ||
+          markdown.toLowerCase().includes("qr code") ||
+          markdown.toLowerCase().includes("vincular") ||
+          markdown.toLowerCase().includes("link a device");
+
+        // Connected indicators:
         const isConnected =
           html.includes("pane-side") ||
           html.includes('data-testid="chat-list"') ||
           html.includes('data-testid="default-user"') ||
+          html.includes('data-testid="chatlist-header"') ||
+          html.includes('data-testid="menu-bar-menu"') ||
           markdown.includes("Mensagens") ||
           markdown.includes("Conversas") ||
-          (html.includes("app-wrapper-web") && !html.includes("landing-wrapper"));
+          (html.includes("app-wrapper-web") && !html.includes("landing-wrapper") && !hasQrCode);
 
-        if (isConnected && qrAccount) {
-          console.log("[WhatsApp] Auto-detected connection!");
+        // Only auto-confirm if connected AND not showing QR
+        if (isConnected && !hasQrCode && qrAccount) {
+          console.log("[WhatsApp] Auto-detected connection! (no QR, has chat list)");
           toast({ title: "WhatsApp conectado automaticamente!" });
           void autoConfirmConnection(qrAccount);
         }
@@ -625,13 +647,89 @@ export default function WhatsAppConnectionPage() {
     }
   };
 
+  // Force close all active sessions (for 429 error recovery)
+  const closeAllActiveSessions = useCallback(async () => {
+    setClosingAllSessions(true);
+    try {
+      console.log("[WhatsApp] Force closing all active sessions...");
+      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: { action: "close_all_sessions" },
+      });
+
+      if (error) {
+        console.error("[WhatsApp] Error closing sessions:", error);
+        toast({ title: "Erro ao fechar sessões", description: error.message, variant: "destructive" });
+        return false;
+      }
+
+      console.log("[WhatsApp] Close all sessions result:", data);
+      toast({ title: "Sessões fechadas!", description: "Aguarde 10 segundos antes de tentar novamente." });
+      setSessionLimitError(false);
+      return true;
+    } catch (err: any) {
+      console.error("[WhatsApp] Close all sessions error:", err);
+      toast({ title: "Erro ao fechar sessões", variant: "destructive" });
+      return false;
+    } finally {
+      setClosingAllSessions(false);
+    }
+  }, [toast]);
+
+  // Connectivity test before opening WhatsApp
+  const testConnectivity = useCallback(async (): Promise<boolean> => {
+    setConnectivityStatus("testing");
+    setConnectivityError(null);
+    
+    try {
+      console.log("[WhatsApp] Testing connectivity...");
+      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: { action: "connectivity_test" },
+      });
+
+      if (error || !data?.success) {
+        const errMsg = data?.error || error?.message || "Falha no teste de conectividade";
+        console.error("[WhatsApp] Connectivity test failed:", errMsg);
+        setConnectivityStatus("error");
+        setConnectivityError(errMsg);
+        toast({
+          title: "Problema de conectividade",
+          description: errMsg,
+          variant: "destructive",
+        });
+        return false;
+      }
+
+      console.log("[WhatsApp] Connectivity OK:", data);
+      setConnectivityStatus("ok");
+      return true;
+    } catch (err: any) {
+      console.error("[WhatsApp] Connectivity test error:", err);
+      setConnectivityStatus("error");
+      setConnectivityError(err.message || "Erro de rede");
+      toast({
+        title: "Erro ao testar conectividade",
+        description: err.message,
+        variant: "destructive",
+      });
+      return false;
+    }
+  }, [toast]);
+
   const startHyperbrowserSession = async (account: WhatsAppAccount) => {
     setHyperbrowserLoading(true);
     setLiveUrl(null);
     setQrScreenshot(null);
     setQrScreenshotLoading(false);
+    setSessionLimitError(false);
 
     try {
+      // Test connectivity first
+      const isConnectivityOk = await testConnectivity();
+      if (!isConnectivityOk) {
+        setHyperbrowserLoading(false);
+        return;
+      }
+
       console.log("[WhatsApp] Starting Hyperbrowser session...");
       
       const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
@@ -644,6 +742,19 @@ export default function WhatsAppConnectionPage() {
 
       if (error) {
         throw new Error(error.message || "Erro ao criar sessão");
+      }
+
+      // Handle 429 error (session limit)
+      if (!data?.success && data?.code === 429) {
+        console.log("[WhatsApp] Session limit reached (429)");
+        setSessionLimitError(true);
+        toast({
+          title: "Limite de sessões atingido",
+          description: "Feche a sessão ativa e tente novamente.",
+          variant: "destructive",
+        });
+        setHyperbrowserLoading(false);
+        return;
       }
 
       if (!data?.success && data?.error) {
@@ -1261,17 +1372,89 @@ export default function WhatsAppConnectionPage() {
               {!hyperbrowserLoading && !liveUrl && (
                 <div className="flex-1 flex flex-col items-center justify-center py-12">
                   <XCircle className="w-16 h-16 text-destructive mb-4" />
-                  <p className="text-lg font-bold">Erro ao iniciar navegador</p>
-                  <p className="text-muted-foreground text-sm text-center mb-4">
-                    Não foi possível abrir o navegador. Tente novamente.
+                  <p className="text-lg font-bold">
+                    {sessionLimitError ? "Limite de sessões atingido" : "Erro ao iniciar navegador"}
                   </p>
-                  <Button
-                    onClick={() => qrAccount && startHyperbrowserSession(qrAccount)}
-                    className="bg-whatsapp hover:bg-whatsapp/90"
-                  >
-                    <RefreshCw className="w-4 h-4 mr-2" />
-                    Tentar Novamente
-                  </Button>
+                  <p className="text-muted-foreground text-sm text-center mb-4">
+                    {sessionLimitError
+                      ? "Seu plano permite apenas 1 sessão ativa. Feche a sessão atual e tente novamente."
+                      : connectivityError
+                      ? connectivityError
+                      : "Não foi possível abrir o navegador. Tente novamente."}
+                  </p>
+                  
+                  {/* Connectivity status indicator */}
+                  {connectivityStatus === "error" && (
+                    <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-3 mb-4 max-w-md">
+                      <div className="flex items-center gap-2 text-destructive text-sm">
+                        <WifiOff className="w-4 h-4" />
+                        <span className="font-medium">Problema de conectividade detectado</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {connectivityError || "Não foi possível conectar ao WhatsApp Web ou ao serviço de navegador."}
+                      </p>
+                    </div>
+                  )}
+                  
+                  <div className="flex gap-2">
+                    {sessionLimitError ? (
+                      <>
+                        <Button
+                          onClick={async () => {
+                            const closed = await closeAllActiveSessions();
+                            if (closed) {
+                              toast({
+                                title: "Sessões fechadas",
+                                description: "Aguarde 10 segundos antes de tentar novamente.",
+                              });
+                            }
+                          }}
+                          variant="destructive"
+                          disabled={closingAllSessions}
+                        >
+                          {closingAllSessions ? (
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          ) : (
+                            <PowerOff className="w-4 h-4 mr-2" />
+                          )}
+                          Fechar sessões ativas
+                        </Button>
+                        <Button
+                          onClick={() => qrAccount && startHyperbrowserSession(qrAccount)}
+                          className="bg-whatsapp hover:bg-whatsapp/90"
+                          disabled={closingAllSessions}
+                        >
+                          <RefreshCw className="w-4 h-4 mr-2" />
+                          Tentar Novamente
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <Button
+                          onClick={async () => {
+                            await testConnectivity();
+                          }}
+                          variant="outline"
+                          disabled={connectivityStatus === "testing"}
+                        >
+                          {connectivityStatus === "testing" ? (
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          ) : (
+                            <Wifi className="w-4 h-4 mr-2" />
+                          )}
+                          Testar Conectividade
+                        </Button>
+                        <Button
+                          onClick={() => qrAccount && startHyperbrowserSession(qrAccount)}
+                          className="bg-whatsapp hover:bg-whatsapp/90"
+                          disabled={connectivityStatus === "testing"}
+                        >
+                          <RefreshCw className="w-4 h-4 mr-2" />
+                          Tentar Novamente
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </div>
               )}
 

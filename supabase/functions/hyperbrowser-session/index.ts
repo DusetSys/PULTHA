@@ -7,7 +7,7 @@ const corsHeaders = {
 };
 
 interface HyperbrowserRequest {
-  action: 'create_session' | 'stop_session' | 'navigate' | 'screenshot' | 'scrape' | 'scrape_with_screenshot' | 'get_session' | 'speed_test' | 'save_session' | 'restore_session';
+  action: 'create_session' | 'stop_session' | 'navigate' | 'screenshot' | 'scrape' | 'scrape_with_screenshot' | 'get_session' | 'speed_test' | 'save_session' | 'restore_session' | 'close_all_sessions' | 'connectivity_test';
   sessionId?: string;
   url?: string;
   browserSessionId?: string;
@@ -384,6 +384,133 @@ serve(async (req) => {
             sessionId: createData.id,
             wsEndpoint: createData.wsEndpoint,
             liveUrl: createData.liveUrl,
+          }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      case 'close_all_sessions': {
+        // Force close ALL active sessions (for 429 recovery)
+        const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+        let closedCount = 0;
+
+        console.log('[Hyperbrowser] Closing all active sessions...');
+
+        // 1) Close sessions from DB
+        try {
+          const { data: dbSessions } = await supabase
+            .from('browser_sessions')
+            .select('id, session_data')
+            .eq('user_id', user.id)
+            .eq('is_active', true);
+
+          if (dbSessions?.length) {
+            for (const s of dbSessions) {
+              const hbId = s?.session_data?.hyperbrowser_session_id || s?.session_data?.id;
+              if (hbId) {
+                try {
+                  await fetch(`${baseUrl}/session/${hbId}/stop`, {
+                    method: 'PUT',
+                    headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+                  });
+                  closedCount++;
+                } catch (e) {
+                  console.log(`Failed to stop session ${hbId}:`, e);
+                }
+              }
+            }
+
+            await supabase
+              .from('browser_sessions')
+              .update({ is_active: false })
+              .eq('user_id', user.id)
+              .eq('is_active', true);
+          }
+        } catch (e) {
+          console.log('Error closing DB sessions:', e);
+        }
+
+        // 2) Close sessions from API list
+        try {
+          const listResp = await fetch(`${baseUrl}/sessions?status=active&pageSize=50`, {
+            method: 'GET',
+            headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+          });
+          const listed = await parseApiResponse(listResp, 'list_for_close_all');
+
+          if (listed.ok) {
+            const activeSessions = (listed.data?.sessions || []).filter((s: any) => s?.status === 'active');
+            for (const s of activeSessions) {
+              try {
+                await fetch(`${baseUrl}/session/${s.id}/stop`, {
+                  method: 'PUT',
+                  headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+                });
+                closedCount++;
+              } catch (e) {
+                console.log(`Failed to stop API session ${s.id}:`, e);
+              }
+            }
+          }
+        } catch (e) {
+          console.log('Error closing API sessions:', e);
+        }
+
+        await sleep(500);
+
+        return new Response(
+          JSON.stringify({ success: true, closedCount }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      case 'connectivity_test': {
+        // Test connectivity to WhatsApp Web and Hyperbrowser API
+        console.log('[Hyperbrowser] Running connectivity test...');
+
+        const results: { whatsapp: boolean; hyperbrowser: boolean; errors: string[] } = {
+          whatsapp: false,
+          hyperbrowser: false,
+          errors: [],
+        };
+
+        // Test Hyperbrowser API
+        try {
+          const apiResp = await fetch(`${baseUrl}/sessions?pageSize=1`, {
+            method: 'GET',
+            headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+          });
+          results.hyperbrowser = apiResp.ok;
+          if (!apiResp.ok) {
+            results.errors.push(`Hyperbrowser API: ${apiResp.status}`);
+          }
+        } catch (e: any) {
+          results.errors.push(`Hyperbrowser API: ${e.message}`);
+        }
+
+        // Test WhatsApp Web (simple HEAD request)
+        try {
+          const waResp = await fetch('https://web.whatsapp.com', {
+            method: 'HEAD',
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            },
+          });
+          results.whatsapp = waResp.ok || waResp.status === 302 || waResp.status === 301;
+          if (!results.whatsapp) {
+            results.errors.push(`WhatsApp Web: ${waResp.status}`);
+          }
+        } catch (e: any) {
+          results.errors.push(`WhatsApp Web: ${e.message}`);
+        }
+
+        const success = results.hyperbrowser && results.whatsapp;
+
+        return new Response(
+          JSON.stringify({
+            success,
+            ...results,
+            error: success ? null : results.errors.join('; '),
           }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
