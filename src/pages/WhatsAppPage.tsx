@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
+import { useWhatsAppLocalSession, LocalWhatsAppSession } from "@/hooks/useWhatsAppLocalSession";
 import { 
   Plus, 
   RefreshCw, 
@@ -27,6 +28,8 @@ import {
   Search,
   Send,
   MessageSquare,
+  Save,
+  HardDrive,
 } from "lucide-react";
 import {
   Dialog,
@@ -70,11 +73,24 @@ export default function WhatsAppPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   
+  // Local session storage hook
+  const { 
+    localSessions, 
+    saveSession, 
+    markConnected, 
+    markDisconnected,
+    removeSession, 
+    clearAllSessions 
+  } = useWhatsAppLocalSession(user?.id);
+  
   // Accounts state
   const [accounts, setAccounts] = useState<WhatsAppAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [newAccountName, setNewAccountName] = useState("");
   const [showAddDialog, setShowAddDialog] = useState(false);
+  const [showSaveDialog, setShowSaveDialog] = useState(false);
+  const [saveAccountName, setSaveAccountName] = useState("");
+  const [saveAccountPhone, setSaveAccountPhone] = useState("");
   
   // Validation state
   const [validationNumbers, setValidationNumbers] = useState("");
@@ -90,6 +106,8 @@ export default function WhatsAppPage() {
   const [sending, setSending] = useState(false);
   const [sendLog, setSendLog] = useState<Array<{ phone: string; success: boolean; error?: string; time: string }>>([]);
   
+  // Combine local sessions as connected accounts
+  const connectedLocalSessions = localSessions.filter(s => s.isConnected);
   const connectedAccounts = accounts.filter(a => a.is_active);
 
   useEffect(() => {
@@ -126,14 +144,62 @@ export default function WhatsAppPage() {
   };
 
   const handleCreateAccount = () => {
-    // Simply open WhatsApp Web directly in a new window
+    // Open WhatsApp Web directly
     window.open("https://web.whatsapp.com", "_blank", "width=1200,height=800");
     toast({
       title: "WhatsApp Web aberto",
-      description: "Escaneie o QR Code no seu celular para conectar.",
+      description: "Escaneie o QR Code e depois salve a sessão localmente.",
     });
     setShowAddDialog(false);
     setNewAccountName("");
+    // Show save dialog after a short delay
+    setTimeout(() => setShowSaveDialog(true), 2000);
+  };
+
+  const handleSaveLocalSession = () => {
+    if (!saveAccountName.trim()) {
+      toast({ title: "Informe um nome para a sessão", variant: "destructive" });
+      return;
+    }
+
+    saveSession({
+      name: saveAccountName.trim(),
+      phone: saveAccountPhone.trim() || undefined,
+      isConnected: true,
+    });
+
+    toast({
+      title: "Sessão salva!",
+      description: "A sessão foi salva localmente no navegador.",
+    });
+
+    setShowSaveDialog(false);
+    setSaveAccountName("");
+    setSaveAccountPhone("");
+  };
+
+  const handleOpenLocalSession = (session: LocalWhatsAppSession) => {
+    window.open("https://web.whatsapp.com", "_blank", "width=1200,height=800");
+    toast({
+      title: "WhatsApp Web aberto",
+      description: `Sessão "${session.name}" - verifique se ainda está conectado.`,
+    });
+  };
+
+  const handleToggleLocalConnection = (session: LocalWhatsAppSession) => {
+    if (session.isConnected) {
+      markDisconnected(session.id);
+      toast({ title: "Marcado como desconectado" });
+    } else {
+      markConnected(session.id);
+      toast({ title: "Marcado como conectado" });
+    }
+  };
+
+  const handleDeleteLocalSession = (session: LocalWhatsAppSession) => {
+    if (!confirm(`Remover a sessão "${session.name}"?`)) return;
+    removeSession(session.id);
+    toast({ title: "Sessão removida" });
   };
 
   const handleDisconnect = async (account: WhatsAppAccount) => {
@@ -184,10 +250,10 @@ export default function WhatsAppPage() {
   };
 
   const handleCleanupAll = async () => {
-    if (!confirm("Isso vai deletar todas as contas WhatsApp. Continuar?")) return;
+    if (!confirm("Isso vai deletar todas as contas e sessões locais. Continuar?")) return;
 
     try {
-      // Delete all WhatsApp accounts
+      // Delete all WhatsApp accounts from DB
       const { error } = await supabase
         .from("social_accounts")
         .delete()
@@ -196,9 +262,12 @@ export default function WhatsAppPage() {
 
       if (error) throw error;
 
+      // Clear local sessions
+      clearAllSessions();
+
       toast({
         title: "Limpeza concluída",
-        description: "Todas as contas WhatsApp foram removidas.",
+        description: "Todas as contas e sessões foram removidas.",
       });
 
       fetchAccounts();
@@ -378,97 +447,107 @@ export default function WhatsAppPage() {
         <TabsContent value="connections" className="space-y-6">
           <div className="flex flex-col sm:flex-row justify-between gap-4">
             <div>
-              <h2 className="text-2xl font-bold text-foreground">Suas Contas</h2>
+              <h2 className="text-2xl font-bold text-foreground">Suas Sessões</h2>
               <p className="text-muted-foreground">
-                {accounts.length} conta{accounts.length !== 1 ? "s" : ""} • {connectedAccounts.length} online
+                {localSessions.length} sessão local • {connectedLocalSessions.length} conectada{connectedLocalSessions.length !== 1 ? "s" : ""}
               </p>
             </div>
             <div className="flex flex-col sm:flex-row gap-2">
-              <Button variant="outline" onClick={fetchAccounts}>
-                <RefreshCw className="w-4 h-4 mr-2" /> Atualizar
+              <Button variant="outline" onClick={() => setShowSaveDialog(true)}>
+                <Save className="w-4 h-4 mr-2" /> Salvar Sessão
               </Button>
               <Button variant="destructive" onClick={handleCleanupAll}>
                 <Trash2 className="w-4 h-4 mr-2" /> Limpar tudo
               </Button>
               <Button onClick={() => setShowAddDialog(true)} className="bg-whatsapp hover:bg-whatsapp/90">
-                <Plus className="w-4 h-4 mr-2" /> Nova Conta
+                <Plus className="w-4 h-4 mr-2" /> Nova Conexão
               </Button>
             </div>
           </div>
 
-          {accounts.length === 0 ? (
+          {/* Local Sessions */}
+          {localSessions.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <HardDrive className="w-4 h-4 text-muted-foreground" />
+                <h3 className="font-medium text-foreground">Sessões Salvas Localmente</h3>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {localSessions.map((session) => (
+                  <Card key={session.id} className="relative overflow-hidden">
+                    <div className={`absolute top-0 left-0 right-0 h-1 ${session.isConnected ? "bg-whatsapp" : "bg-muted"}`} />
+                    <CardHeader className="pb-2">
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className={`w-10 h-10 rounded-full flex items-center justify-center ${session.isConnected ? "bg-whatsapp/20" : "bg-muted"}`}>
+                            <HardDrive className={`w-5 h-5 ${session.isConnected ? "text-whatsapp" : "text-muted-foreground"}`} />
+                          </div>
+                          <div>
+                            <CardTitle className="text-base">{session.name}</CardTitle>
+                            {session.isConnected ? (
+                              <Badge className="bg-whatsapp text-white"><Wifi className="w-3 h-3 mr-1" /> Online</Badge>
+                            ) : (
+                              <Badge variant="secondary"><WifiOff className="w-3 h-3 mr-1" /> Offline</Badge>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      {session.phone && (
+                        <p className="text-xs text-muted-foreground mt-2 font-mono">{session.phone}</p>
+                      )}
+                      {session.lastActivityAt && (
+                        <p className="text-xs text-muted-foreground">
+                          Última atividade: {new Date(session.lastActivityAt).toLocaleString("pt-BR")}
+                        </p>
+                      )}
+                    </CardHeader>
+                    <CardContent>
+                      <div className="flex gap-2 mt-2">
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          onClick={() => handleOpenLocalSession(session)}
+                          className="flex-1"
+                        >
+                          <ExternalLink className="w-4 h-4 mr-1" /> Abrir
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          size="sm"
+                          onClick={() => handleToggleLocalConnection(session)}
+                        >
+                          {session.isConnected ? <WifiOff className="w-4 h-4" /> : <Wifi className="w-4 h-4" />}
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          size="sm"
+                          onClick={() => handleDeleteLocalSession(session)}
+                          className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {localSessions.length === 0 && (
             <Card className="border-dashed">
               <CardContent className="flex flex-col items-center justify-center py-12">
-                <Smartphone className="w-16 h-16 text-muted-foreground mb-4" />
-                <h3 className="text-lg font-semibold mb-2">Nenhuma conta WhatsApp</h3>
-                <p className="text-muted-foreground mb-4 text-center">
-                  Adicione sua primeira conta para usar validação e disparo.
+                <HardDrive className="w-16 h-16 text-muted-foreground mb-4" />
+                <h3 className="text-lg font-semibold mb-2">Nenhuma sessão salva</h3>
+                <p className="text-muted-foreground mb-4 text-center max-w-md">
+                  Conecte ao WhatsApp Web e salve a sessão localmente para acesso rápido.
+                  A sessão fica salva no seu navegador.
                 </p>
                 <Button onClick={() => setShowAddDialog(true)} className="bg-whatsapp hover:bg-whatsapp/90">
-                  <Plus className="w-4 h-4 mr-2" /> Adicionar Conta
+                  <Plus className="w-4 h-4 mr-2" /> Conectar WhatsApp
                 </Button>
               </CardContent>
             </Card>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {accounts.map((account) => (
-                <Card key={account.id} className="relative overflow-hidden">
-                  <div className={`absolute top-0 left-0 right-0 h-1 ${account.is_active ? "bg-whatsapp" : "bg-muted"}`} />
-                  <CardHeader className="pb-2">
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 rounded-full flex items-center justify-center ${account.is_active ? "bg-whatsapp/20" : "bg-muted"}`}>
-                          <Smartphone className={`w-5 h-5 ${account.is_active ? "text-whatsapp" : "text-muted-foreground"}`} />
-                        </div>
-                        <div>
-                          <CardTitle className="text-base">{account.account_name}</CardTitle>
-                          {getStatusBadge(account)}
-                        </div>
-                      </div>
-                    </div>
-                    {account.is_active && (
-                      <p className="text-xs text-muted-foreground mt-2">
-                        Hoje: {account.sends_today || 0} msgs • Hora: {account.sends_this_hour || 0} msgs
-                      </p>
-                    )}
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex gap-2 mt-2">
-                      {account.is_active ? (
-                        <Button 
-                          variant="outline" 
-                          size="sm" 
-                          onClick={() => handleDisconnect(account)}
-                          className="flex-1"
-                        >
-                          <WifiOff className="w-4 h-4 mr-1" /> Desconectar
-                        </Button>
-                      ) : (
-                        <Button 
-                          variant="outline" 
-                          size="sm" 
-                          onClick={() => {
-                            setNewAccountName(account.account_name);
-                            setShowAddDialog(true);
-                          }}
-                          className="flex-1"
-                        >
-                          <RefreshCw className="w-4 h-4 mr-1" /> Reconectar
-                        </Button>
-                      )}
-                      <Button 
-                        variant="ghost" 
-                        size="sm"
-                        onClick={() => handleDelete(account)}
-                        className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
           )}
         </TabsContent>
 
@@ -673,7 +752,7 @@ export default function WhatsAppPage() {
           <DialogHeader>
             <DialogTitle>Abrir WhatsApp Web</DialogTitle>
             <DialogDescription>
-              Você será redirecionado para web.whatsapp.com em uma nova aba. Escaneie o QR Code para conectar.
+              Você será redirecionado para web.whatsapp.com. Escaneie o QR Code para conectar.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -683,6 +762,52 @@ export default function WhatsAppPage() {
             <Button onClick={handleCreateAccount} className="bg-whatsapp hover:bg-whatsapp/90">
               <ExternalLink className="w-4 h-4 mr-2" />
               Abrir WhatsApp Web
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Save Local Session Dialog */}
+      <Dialog open={showSaveDialog} onOpenChange={setShowSaveDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Save className="w-5 h-5" /> Salvar Sessão Localmente
+            </DialogTitle>
+            <DialogDescription>
+              Salve sua sessão do WhatsApp Web para acesso rápido. A sessão fica armazenada no seu navegador.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div>
+              <label className="text-sm font-medium">Nome da sessão *</label>
+              <Input
+                placeholder="Ex: Meu WhatsApp Principal"
+                value={saveAccountName}
+                onChange={(e) => setSaveAccountName(e.target.value)}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">Número (opcional)</label>
+              <Input
+                placeholder="+55 11 99999-9999"
+                value={saveAccountPhone}
+                onChange={(e) => setSaveAccountPhone(e.target.value)}
+                className="mt-1 font-mono"
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Ajuda a identificar qual conta está conectada.
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowSaveDialog(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleSaveLocalSession} className="bg-whatsapp hover:bg-whatsapp/90">
+              <Save className="w-4 h-4 mr-2" />
+              Salvar Sessão
             </Button>
           </DialogFooter>
         </DialogContent>
