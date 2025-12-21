@@ -414,6 +414,30 @@ export default function WhatsAppConnectionPage() {
     }
   };
 
+  const clearSessionData = async (account: WhatsAppAccount) => {
+    try {
+      const cleanedMeta = { ...(account.metadata ?? {}) } as any;
+      delete cleanedMeta.hyperbrowser_session_id;
+      delete cleanedMeta.hyperbrowser_live_url;
+      cleanedMeta.browser_status = "disconnected";
+      cleanedMeta.connection_type = undefined;
+
+      await supabase
+        .from("social_accounts")
+        .update({
+          is_active: false,
+          is_verified: false,
+          metadata: JSON.parse(JSON.stringify(cleanedMeta)),
+        })
+        .eq("id", account.id);
+
+      toast({ title: "Dados de sessão limpos" });
+      await fetchAccounts();
+    } catch (error) {
+      toast({ title: "Erro ao limpar sessão", variant: "destructive" });
+    }
+  };
+
   const deleteAccount = async (account: WhatsAppAccount) => {
     try {
       await supabase.from("social_accounts").delete().eq("id", account.id);
@@ -638,6 +662,10 @@ export default function WhatsAppConnectionPage() {
                               <DropdownMenuItem onClick={() => openWhatsAppWebInTab()}>
                                 <Globe className="w-4 h-4 mr-2" />
                                 Abrir WhatsApp Web
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => clearSessionData(account)}>
+                                <RefreshCw className="w-4 h-4 mr-2" />
+                                Limpar Dados de Sessão
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem 
