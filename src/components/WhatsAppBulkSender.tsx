@@ -24,6 +24,8 @@ import {
   Trash2,
   Users,
   Settings2,
+  Minimize2,
+  Maximize2,
 } from "lucide-react";
 import {
   Collapsible,
@@ -62,7 +64,8 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   // Settings
   const [delaySeconds, setDelaySeconds] = useState(5);
   const [showSettings, setShowSettings] = useState(false);
-  
+  const [minimizedMode, setMinimizedMode] = useState(true);
+
   // Control refs for pause/stop
   const pauseRef = useRef(false);
   const stopRef = useRef(false);
@@ -129,14 +132,26 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       const encodedMessage = encodeURIComponent(msg);
       const waUrl = `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}&autosend=true`;
       
+      // Window size based on minimized mode
+      const windowFeatures = minimizedMode 
+        ? "width=400,height=300,left=9999,top=9999" 
+        : "width=1200,height=800";
+      
       // Reuse existing tab or open new one
       if (whatsappTabRef.current && !whatsappTabRef.current.closed) {
         // Navigate existing tab to new URL
         whatsappTabRef.current.location.href = waUrl;
-        whatsappTabRef.current.focus();
+        if (!minimizedMode) {
+          whatsappTabRef.current.focus();
+        }
       } else {
         // Open new tab and save reference
-        whatsappTabRef.current = window.open(waUrl, "whatsapp_bulk_sender", "width=1200,height=800");
+        whatsappTabRef.current = window.open(waUrl, "whatsapp_bulk_sender", windowFeatures);
+      }
+      
+      // Focus back on main window in minimized mode
+      if (minimizedMode) {
+        setTimeout(() => window.focus(), 100);
       }
       
       // Wait for message to be sent by extension
@@ -383,6 +398,31 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="pt-4 space-y-4">
+              {/* Minimized Mode Toggle */}
+              <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+                <div className="flex items-center gap-3">
+                  {minimizedMode ? (
+                    <Minimize2 className="w-5 h-5 text-primary" />
+                  ) : (
+                    <Maximize2 className="w-5 h-5 text-muted-foreground" />
+                  )}
+                  <div>
+                    <p className="text-sm font-medium">Modo Minimizado</p>
+                    <p className="text-xs text-muted-foreground">
+                      Janela do WhatsApp fica em segundo plano
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  variant={minimizedMode ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setMinimizedMode(!minimizedMode)}
+                  disabled={isSending}
+                >
+                  {minimizedMode ? "Ativado" : "Desativado"}
+                </Button>
+              </div>
+
               <div>
                 <label className="text-sm font-medium flex items-center justify-between">
                   <span>Intervalo entre mensagens</span>
