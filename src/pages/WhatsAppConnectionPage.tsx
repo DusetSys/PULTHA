@@ -459,40 +459,47 @@ export default function WhatsAppConnectionPage() {
         const markdown = data?.data?.markdown || data?.markdown || "";
 
         // ---------- Blocked Detection (ERR_BLOCKED_BY_RESPONSE) ----------
-        // Check for blocked page indicators
-        const isBlockedPage =
+        // Check for explicitly blocked page indicators (more strict to avoid false positives)
+        const hasExplicitBlockError =
           html.includes("ERR_BLOCKED_BY_RESPONSE") ||
           html.includes("net::ERR_BLOCKED") ||
           html.includes("BLOCKED_BY_CLIENT") ||
           html.includes("This site can't be reached") ||
           html.includes("Access Denied") ||
-          html.includes("403 Forbidden") ||
-          html.includes("Blocked") ||
-          (html.length < 500 && !html.includes("whatsapp") && !html.includes("WhatsApp"));
+          html.includes("403 Forbidden");
 
         // Check for consecutive empty/failed screenshots (possible network block)
-        if (!shot || (html.length < 100 && !error)) {
+        // Only count as empty if we got NO screenshot AND html is truly empty/error
+        if (!shot && html.length < 50 && !error) {
           emptyCount++;
           setConsecutiveEmptyScreenshots(emptyCount);
-          if (emptyCount >= 5) {
-            console.log("[WhatsApp] Detected possible network block (5+ empty responses)");
+          // Need MORE consecutive failures before declaring blocked (10 instead of 5)
+          if (emptyCount >= 10) {
+            console.log("[WhatsApp] Detected possible network block (10+ empty responses)");
             setIsWhatsAppBlocked(true);
             setConnectivityError("WhatsApp Web pode estar bloqueado pela rede. Verifique sua conexão ou firewall.");
           }
-        } else {
+        } else if (shot) {
+          // Reset counter when we get a valid screenshot
           emptyCount = 0;
           setConsecutiveEmptyScreenshots(0);
         }
 
-        if (isBlockedPage) {
-          console.log("[WhatsApp] WhatsApp Web appears to be blocked");
+        // Only mark as blocked if we have explicit block error in HTML
+        if (hasExplicitBlockError) {
+          console.log("[WhatsApp] WhatsApp Web appears to be blocked (explicit error detected)");
           setIsWhatsAppBlocked(true);
           setConnectivityError("WhatsApp Web bloqueado. Sua rede ou firewall pode estar impedindo o acesso.");
         }
 
-        if (!error && shot && !isBlockedPage) {
+        // Update screenshot if we got a valid one (don't require explicit non-blocked check)
+        if (!error && shot) {
           setQrScreenshot(shot);
-          setIsWhatsAppBlocked(false);
+          // If we're getting screenshots, we're not blocked
+          if (isWhatsAppBlocked && !hasExplicitBlockError) {
+            setIsWhatsAppBlocked(false);
+            setConnectivityError(null);
+          }
         }
 
         // ---------- Explicit QR Detection ----------
