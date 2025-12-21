@@ -346,59 +346,34 @@ export default function WhatsAppPage() {
 
   // ==================== SEND MESSAGE ====================
   const handleSendMessage = async () => {
-    if (!selectedAccountForSend) {
-      toast({ title: "Selecione uma conta conectada", variant: "destructive" });
-      return;
-    }
-
     if (!sendPhone.trim() || !sendMessage.trim()) {
       toast({ title: "Informe o número e a mensagem", variant: "destructive" });
       return;
     }
 
-    setSending(true);
+    // Clean phone number
+    const cleanPhone = sendPhone.trim().replace(/\D/g, "");
+    const encodedMessage = encodeURIComponent(sendMessage.trim());
+    
+    // Open WhatsApp Web with the message pre-filled
+    const waUrl = `https://web.whatsapp.com/send?phone=${cleanPhone}&text=${encodedMessage}`;
+    window.open(waUrl, "_blank", "width=1200,height=800");
 
-    try {
-      const { data, error } = await supabase.functions.invoke("whatsapp-v2", {
-        body: { 
-          action: "send_message", 
-          accountId: selectedAccountForSend,
-          phone: sendPhone.trim(),
-          message: sendMessage.trim(),
-        },
-      });
+    const logEntry = {
+      phone: sendPhone,
+      success: true,
+      time: new Date().toLocaleTimeString(),
+    };
 
-      if (error) throw error;
+    setSendLog(prev => [logEntry, ...prev].slice(0, 50));
 
-      const logEntry = {
-        phone: sendPhone,
-        success: data.success,
-        error: data.error,
-        time: new Date().toLocaleTimeString(),
-      };
-
-      setSendLog(prev => [logEntry, ...prev].slice(0, 50));
-
-      if (data.success) {
-        toast({ title: "Mensagem enviada!" });
-        setSendPhone("");
-        setSendMessage("");
-      } else {
-        toast({
-          title: "Falha no envio",
-          description: data.error,
-          variant: "destructive",
-        });
-      }
-    } catch (err) {
-      toast({
-        title: "Erro ao enviar",
-        description: err instanceof Error ? err.message : "Erro desconhecido",
-        variant: "destructive",
-      });
-    } finally {
-      setSending(false);
-    }
+    toast({ 
+      title: "WhatsApp aberto!", 
+      description: "Clique em ENVIAR na janela do WhatsApp Web.",
+    });
+    
+    setSendPhone("");
+    setSendMessage("");
   };
 
   const getStatusBadge = (account: WhatsAppAccount) => {
