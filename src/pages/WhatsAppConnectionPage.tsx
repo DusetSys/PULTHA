@@ -845,6 +845,10 @@ export default function WhatsAppConnectionPage() {
             url: "https://web.whatsapp.com",
           },
         });
+        
+        // Wait for page to load before starting screenshot polling
+        console.log("[WhatsApp] Waiting for page to load...");
+        await new Promise(resolve => setTimeout(resolve, 4000));
       }
 
       // Update account metadata
