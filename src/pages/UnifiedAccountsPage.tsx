@@ -560,17 +560,27 @@ export default function UnifiedAccountsPage() {
       }
 
       // Create new Hyperbrowser session
+      console.log('[WhatsApp] Creating Hyperbrowser session...');
       const { data, error } = await supabase.functions.invoke('hyperbrowser-session', {
         body: {
           action: 'create_session',
         }
       });
 
+      console.log('[WhatsApp] Hyperbrowser response:', data, error);
+
       if (error) throw error;
       if (!data.success) throw new Error(data.error || 'Falha ao criar sessão');
 
       const sessionId = data.sessionId;
       const liveViewUrl = data.liveUrl;
+
+      if (!liveViewUrl) {
+        console.error('[WhatsApp] No liveUrl in response:', data);
+        throw new Error('A URL do navegador não foi retornada. Tente novamente.');
+      }
+
+      console.log('[WhatsApp] Session created:', sessionId, 'LiveURL:', liveViewUrl);
 
       // Update account with session info
       await supabase
@@ -586,6 +596,7 @@ export default function UnifiedAccountsPage() {
         .eq("id", account.id);
 
       // Navigate to WhatsApp Web
+      console.log('[WhatsApp] Navigating to WhatsApp Web...');
       await supabase.functions.invoke('hyperbrowser-session', {
         body: {
           action: 'navigate',
@@ -596,7 +607,7 @@ export default function UnifiedAccountsPage() {
 
       setLiveUrl(liveViewUrl);
       setConnectionStatus("scanning");
-      toast({ title: "Navegador aberto!", description: "Escaneie o QR Code com seu celular" });
+      toast({ title: "Navegador aberto!", description: "Escaneie o QR Code" });
       
     } catch (error: any) {
       console.error('Hyperbrowser connection error:', error);
@@ -1278,13 +1289,25 @@ export default function UnifiedAccountsPage() {
                   </div>
                 </div>
                 
-                <div className="flex-1 rounded-lg overflow-hidden border bg-card min-h-[400px]">
+                <div className="flex-1 rounded-lg overflow-hidden border bg-card min-h-[400px] relative">
                   <iframe
                     src={liveUrl}
-                    className="w-full h-full"
+                    className="w-full h-full absolute inset-0"
                     style={{ minHeight: '450px' }}
                     title="WhatsApp Web"
+                    allow="clipboard-read; clipboard-write"
+                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
                   />
+                </div>
+                
+                <div className="flex items-center justify-between pt-2">
+                  <Button variant="outline" size="sm" onClick={() => window.open(liveUrl, '_blank')}>
+                    <ExternalLink className="w-4 h-4 mr-2" />
+                    Abrir em Nova Aba
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    Se o QR Code não aparecer, clique em "Abrir em Nova Aba"
+                  </p>
                 </div>
               </>
             )}
