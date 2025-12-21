@@ -17,44 +17,61 @@ interface WhatsAppAutomationRequest {
 const HYPERBROWSER_API_KEY = Deno.env.get("HYPERBROWSER_API_KEY");
 const HYPERBROWSER_API_URL = "https://app.hyperbrowser.ai/api";
 
+type CreateSessionResult =
+  | { ok: true; sessionId: string; wsEndpoint: string; liveUrl: string }
+  | { ok: false; error: string; status?: number };
+
 // Create a new Hyperbrowser session
-async function createHyperbrowserSession(): Promise<{ sessionId: string; wsEndpoint: string; liveUrl: string } | null> {
+async function createHyperbrowserSession(): Promise<CreateSessionResult> {
   if (!HYPERBROWSER_API_KEY) {
     console.error("[WhatsApp Automation] HYPERBROWSER_API_KEY not configured");
-    return null;
+    return { ok: false, error: "HYPERBROWSER_API_KEY não configurada" };
   }
 
   try {
     console.log("[WhatsApp Automation] Creating Hyperbrowser session...");
-    
+
+    // Keep body minimal. Some free-plan keys error if proxy/captcha flags are present.
     const response = await fetch(`${HYPERBROWSER_API_URL}/session`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "x-api-key": HYPERBROWSER_API_KEY,
       },
-      body: JSON.stringify({
-        useProxy: false,
-      }),
+      body: JSON.stringify({}),
     });
 
     if (!response.ok) {
       const errorText = await response.text();
+      let message = errorText;
+      try {
+        const parsed = JSON.parse(errorText);
+        message = parsed?.message || parsed?.error || errorText;
+      } catch {
+        // ignore
+      }
+
       console.error("[WhatsApp Automation] Failed to create session:", response.status, errorText);
-      return null;
+      return { ok: false, status: response.status, error: message || `Request failed (${response.status})` };
     }
 
-    const data = await response.json();
-    console.log("[WhatsApp Automation] Session created:", data.sessionId);
-    
-    return {
-      sessionId: data.sessionId,
-      wsEndpoint: data.wsEndpoint || "",
-      liveUrl: data.liveUrl || `https://app.hyperbrowser.ai/session/${data.sessionId}`,
-    };
+    const data = await response.json().catch(() => ({} as any));
+    const sessionId = data.sessionId || data.id;
+
+    if (!sessionId) {
+      console.error("[WhatsApp Automation] Unexpected create session response:", data);
+      return { ok: false, error: "Resposta inesperada ao criar sessão do Hyperbrowser" };
+    }
+
+    const liveUrl = data.liveUrl || data.sessionUrl || `https://app.hyperbrowser.ai/session/${sessionId}`;
+    const wsEndpoint = data.wsEndpoint || "";
+
+    console.log("[WhatsApp Automation] Session created:", sessionId);
+
+    return { ok: true, sessionId, wsEndpoint, liveUrl };
   } catch (error) {
     console.error("[WhatsApp Automation] Error creating session:", error);
-    return null;
+    return { ok: false, error: error instanceof Error ? error.message : "Erro desconhecido" };
   }
 }
 
@@ -326,11 +343,14 @@ serve(async (req) => {
       case "create_session": {
         // Create new Hyperbrowser session
         const session = await createHyperbrowserSession();
-        
-        if (!session) {
+
+        if (!session.ok) {
           return new Response(
-            JSON.stringify({ success: false, error: "Falha ao criar sessão do navegador. Verifique a configuração do Hyperbrowser." }),
-            { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+            JSON.stringify({
+              success: false,
+              error: session.error || "Falha ao criar sessão do navegador.",
+            }),
+            { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
           );
         }
 
@@ -359,7 +379,7 @@ serve(async (req) => {
             liveUrl: session.liveUrl,
             message: "Sessão criada. Escaneie o QR code para conectar.",
           }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          { headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }
 
