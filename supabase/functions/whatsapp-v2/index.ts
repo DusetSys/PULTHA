@@ -358,14 +358,15 @@ Deno.serve(async (req) => {
     }
 
     const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-    const supabaseUser = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-      global: { headers: { Authorization: authHeader } },
-    });
-
+    
+    // Extract token from Authorization header
+    const token = authHeader.replace('Bearer ', '');
+    
+    // Use getUser with the token directly
     const {
       data: { user },
       error: authError,
-    } = await supabaseUser.auth.getUser();
+    } = await supabaseAdmin.auth.getUser(token);
 
     if (authError || !user) {
       return new Response(JSON.stringify({ error: "Token inválido" }), {
