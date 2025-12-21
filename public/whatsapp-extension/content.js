@@ -130,6 +130,7 @@
     sendBroadcast({
       type: 'BADARO_EXTENSION_READY',
       version: VERSION,
+      phone: typeof phone === 'string' && phone ? phone : undefined,
       timestamp: Date.now()
     });
   }
