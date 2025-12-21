@@ -1,0 +1,195 @@
+import { useState, useCallback } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+
+interface PuppeteerSession {
+  sessionId: string;
+  status: "waiting_scan" | "connected" | "disconnected" | "error";
+  qrCode?: string;
+  phoneNumber?: string;
+}
+
+export function usePuppeteerWhatsApp() {
+  const { toast } = useToast();
+  const [loading, setLoading] = useState(false);
+  const [session, setSession] = useState<PuppeteerSession | null>(null);
+  const [serverOnline, setServerOnline] = useState<boolean | null>(null);
+
+  const checkServerHealth = useCallback(async (): Promise<boolean> => {
+    try {
+      const { data, error } = await supabase.functions.invoke("puppeteer-whatsapp", {
+        body: { action: "health_check" },
+      });
+
+      if (error) {
+        console.error("[Puppeteer] Health check error:", error);
+        setServerOnline(false);
+        return false;
+      }
+
+      const isOnline = data?.status === "ok";
+      setServerOnline(isOnline);
+      return isOnline;
+    } catch (err) {
+      console.error("[Puppeteer] Health check failed:", err);
+      setServerOnline(false);
+      return false;
+    }
+  }, []);
+
+  const createSession = useCallback(async (sessionId?: string): Promise<PuppeteerSession | null> => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("puppeteer-whatsapp", {
+        body: { action: "create_session", sessionId },
+      });
+
+      if (error) {
+        toast({
+          title: "Erro ao criar sessão",
+          description: error.message,
+          variant: "destructive",
+        });
+        return null;
+      }
+
+      if (!data?.success) {
+        toast({
+          title: "Erro ao criar sessão",
+          description: data?.error || "Erro desconhecido",
+          variant: "destructive",
+        });
+        return null;
+      }
+
+      const newSession: PuppeteerSession = {
+        sessionId: data.sessionId,
+        status: data.status === "connected" ? "connected" : "waiting_scan",
+        qrCode: data.qrCode,
+        phoneNumber: data.phoneNumber,
+      };
+
+      setSession(newSession);
+
+      if (newSession.status === "connected") {
+        toast({
+          title: "Já conectado!",
+          description: `Número: ${newSession.phoneNumber || "Detectado"}`,
+        });
+      } else if (newSession.qrCode) {
+        toast({
+          title: "QR Code gerado!",
+          description: "Escaneie com seu celular",
+        });
+      }
+
+      return newSession;
+    } catch (err: any) {
+      console.error("[Puppeteer] Create session error:", err);
+      toast({
+        title: "Erro ao conectar",
+        description: err.message || "Servidor não respondeu",
+        variant: "destructive",
+      });
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  const checkStatus = useCallback(async (sessionId: string): Promise<PuppeteerSession | null> => {
+    try {
+      const { data, error } = await supabase.functions.invoke("puppeteer-whatsapp", {
+        body: { action: "check_status", sessionId },
+      });
+
+      if (error || !data?.success) {
+        return null;
+      }
+
+      const updatedSession: PuppeteerSession = {
+        sessionId,
+        status: data.status === "connected" ? "connected" : 
+                data.status === "waiting_scan" ? "waiting_scan" : "disconnected",
+        qrCode: data.qrCode,
+        phoneNumber: data.phoneNumber,
+      };
+
+      setSession(updatedSession);
+      return updatedSession;
+    } catch (err) {
+      console.error("[Puppeteer] Check status error:", err);
+      return null;
+    }
+  }, []);
+
+  const takeScreenshot = useCallback(async (sessionId: string): Promise<string | null> => {
+    try {
+      const { data, error } = await supabase.functions.invoke("puppeteer-whatsapp", {
+        body: { action: "screenshot", sessionId },
+      });
+
+      if (error || !data?.success) {
+        return null;
+      }
+
+      return data.screenshot;
+    } catch (err) {
+      console.error("[Puppeteer] Screenshot error:", err);
+      return null;
+    }
+  }, []);
+
+  const closeSession = useCallback(async (sessionId: string): Promise<boolean> => {
+    try {
+      const { data, error } = await supabase.functions.invoke("puppeteer-whatsapp", {
+        body: { action: "close_session", sessionId },
+      });
+
+      if (error) {
+        console.error("[Puppeteer] Close session error:", error);
+        return false;
+      }
+
+      if (session?.sessionId === sessionId) {
+        setSession(null);
+      }
+
+      return data?.success || false;
+    } catch (err) {
+      console.error("[Puppeteer] Close session error:", err);
+      return false;
+    }
+  }, [session]);
+
+  const closeAllSessions = useCallback(async (): Promise<boolean> => {
+    try {
+      const { data, error } = await supabase.functions.invoke("puppeteer-whatsapp", {
+        body: { action: "close_all_sessions" },
+      });
+
+      if (error) {
+        console.error("[Puppeteer] Close all sessions error:", error);
+        return false;
+      }
+
+      setSession(null);
+      return data?.success || false;
+    } catch (err) {
+      console.error("[Puppeteer] Close all sessions error:", err);
+      return false;
+    }
+  }, []);
+
+  return {
+    loading,
+    session,
+    serverOnline,
+    checkServerHealth,
+    createSession,
+    checkStatus,
+    takeScreenshot,
+    closeSession,
+    closeAllSessions,
+  };
+}

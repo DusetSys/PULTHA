@@ -1,0 +1,275 @@
+import { useState, useEffect, useCallback } from "react";
+import { usePuppeteerWhatsApp } from "@/hooks/usePuppeteerWhatsApp";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Loader2,
+  QrCode,
+  CheckCircle2,
+  XCircle,
+  RefreshCw,
+  Camera,
+  Power,
+  Wifi,
+  WifiOff,
+  Server,
+} from "lucide-react";
+
+interface PuppeteerWhatsAppPanelProps {
+  accountId: string;
+  accountName: string;
+  onConnected?: (phoneNumber?: string) => void;
+  onDisconnected?: () => void;
+}
+
+export default function PuppeteerWhatsAppPanel({
+  accountId,
+  accountName,
+  onConnected,
+  onDisconnected,
+}: PuppeteerWhatsAppPanelProps) {
+  const {
+    loading,
+    session,
+    serverOnline,
+    checkServerHealth,
+    createSession,
+    checkStatus,
+    takeScreenshot,
+    closeSession,
+  } = usePuppeteerWhatsApp();
+
+  const [showDialog, setShowDialog] = useState(false);
+  const [pollingActive, setPollingActive] = useState(false);
+  const [screenshot, setScreenshot] = useState<string | null>(null);
+  const [checkingHealth, setCheckingHealth] = useState(false);
+
+  // Check server health on mount
+  useEffect(() => {
+    checkServerHealth();
+  }, [checkServerHealth]);
+
+  // Poll for connection status when waiting for QR scan
+  useEffect(() => {
+    if (!session?.sessionId || session.status !== "waiting_scan" || !pollingActive) {
+      return;
+    }
+
+    const interval = setInterval(async () => {
+      const updated = await checkStatus(session.sessionId);
+      if (updated?.status === "connected") {
+        setPollingActive(false);
+        onConnected?.(updated.phoneNumber);
+      }
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [session, pollingActive, checkStatus, onConnected]);
+
+  const handleConnect = async () => {
+    setShowDialog(true);
+    setPollingActive(true);
+    const sessionId = `wa_${accountId}_${Date.now()}`;
+    await createSession(sessionId);
+  };
+
+  const handleRefreshQr = async () => {
+    if (!session?.sessionId) return;
+    await closeSession(session.sessionId);
+    const sessionId = `wa_${accountId}_${Date.now()}`;
+    await createSession(sessionId);
+  };
+
+  const handleTakeScreenshot = async () => {
+    if (!session?.sessionId) return;
+    const img = await takeScreenshot(session.sessionId);
+    if (img) setScreenshot(img);
+  };
+
+  const handleDisconnect = async () => {
+    if (session?.sessionId) {
+      await closeSession(session.sessionId);
+    }
+    setShowDialog(false);
+    setPollingActive(false);
+    setScreenshot(null);
+    onDisconnected?.();
+  };
+
+  const handleCheckHealth = async () => {
+    setCheckingHealth(true);
+    await checkServerHealth();
+    setCheckingHealth(false);
+  };
+
+  const handleClose = () => {
+    setShowDialog(false);
+    setPollingActive(false);
+    if (session?.status !== "connected" && session?.sessionId) {
+      closeSession(session.sessionId);
+    }
+  };
+
+  return (
+    <>
+      <Card className="glass border-whatsapp/30">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Server className="w-4 h-4" />
+              Servidor Puppeteer
+            </CardTitle>
+            <Badge 
+              variant="outline" 
+              className={serverOnline === true 
+                ? "bg-green-500/10 text-green-500 border-green-500/30" 
+                : serverOnline === false 
+                  ? "bg-red-500/10 text-red-500 border-red-500/30"
+                  : "bg-muted"}
+            >
+              {serverOnline === null ? (
+                <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+              ) : serverOnline ? (
+                <Wifi className="w-3 h-3 mr-1" />
+              ) : (
+                <WifiOff className="w-3 h-3 mr-1" />
+              )}
+              {serverOnline === null ? "Verificando..." : serverOnline ? "Online" : "Offline"}
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="pt-2">
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              onClick={handleConnect}
+              disabled={loading || !serverOnline}
+              className="bg-whatsapp hover:bg-whatsapp/90 flex-1"
+            >
+              {loading ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <QrCode className="w-4 h-4 mr-2" />
+              )}
+              Conectar via Puppeteer
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleCheckHealth}
+              disabled={checkingHealth}
+            >
+              {checkingHealth ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <RefreshCw className="w-4 h-4" />
+              )}
+            </Button>
+          </div>
+          {serverOnline === false && (
+            <p className="text-xs text-destructive mt-2">
+              Servidor não está acessível. Verifique se o Render está ativo.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={showDialog} onOpenChange={handleClose}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <QrCode className="w-5 h-5 text-whatsapp" />
+              {accountName} - Puppeteer
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {loading && (
+              <div className="flex flex-col items-center justify-center py-8">
+                <Loader2 className="w-12 h-12 animate-spin text-whatsapp mb-4" />
+                <p className="text-muted-foreground">Iniciando navegador...</p>
+              </div>
+            )}
+
+            {!loading && session?.status === "waiting_scan" && session.qrCode && (
+              <div className="flex flex-col items-center gap-4">
+                <div className="bg-white p-4 rounded-lg">
+                  <img
+                    src={session.qrCode}
+                    alt="QR Code WhatsApp"
+                    className="w-64 h-64"
+                  />
+                </div>
+                <p className="text-sm text-muted-foreground text-center">
+                  Abra o WhatsApp no celular → Configurações → Aparelhos conectados → Conectar aparelho
+                </p>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={handleRefreshQr}>
+                    <RefreshCw className="w-4 h-4 mr-2" />
+                    Novo QR Code
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={handleTakeScreenshot}>
+                    <Camera className="w-4 h-4 mr-2" />
+                    Screenshot
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {!loading && session?.status === "connected" && (
+              <div className="flex flex-col items-center gap-4 py-4">
+                <div className="w-16 h-16 rounded-full bg-green-500/20 flex items-center justify-center">
+                  <CheckCircle2 className="w-8 h-8 text-green-500" />
+                </div>
+                <div className="text-center">
+                  <p className="font-medium text-lg">Conectado!</p>
+                  {session.phoneNumber && (
+                    <p className="text-muted-foreground">{session.phoneNumber}</p>
+                  )}
+                </div>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={handleDisconnect}
+                >
+                  <Power className="w-4 h-4 mr-2" />
+                  Desconectar
+                </Button>
+              </div>
+            )}
+
+            {!loading && session?.status === "disconnected" && (
+              <div className="flex flex-col items-center gap-4 py-4">
+                <div className="w-16 h-16 rounded-full bg-destructive/20 flex items-center justify-center">
+                  <XCircle className="w-8 h-8 text-destructive" />
+                </div>
+                <p className="text-muted-foreground">Sessão desconectada</p>
+                <Button onClick={handleConnect} className="bg-whatsapp hover:bg-whatsapp/90">
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Tentar novamente
+                </Button>
+              </div>
+            )}
+
+            {screenshot && (
+              <div className="border rounded-lg overflow-hidden">
+                <img
+                  src={screenshot}
+                  alt="Screenshot"
+                  className="w-full"
+                />
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
