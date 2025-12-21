@@ -217,16 +217,29 @@ export default function WhatsAppPage() {
   }, [user]);
 
   const fetchAccounts = async () => {
+    // Buscar contas verificadas E ativas (conectadas corretamente)
     const { data } = await supabase
       .from("social_accounts")
-      .select("id, account_name, is_active, sends_today, daily_limit")
+      .select("id, account_name, is_active, is_verified, sends_today, daily_limit, metadata")
       .eq("user_id", user?.id)
       .eq("platform", "whatsapp")
-      .eq("is_active", true);
+      .eq("is_verified", true);
     
     if (data) {
-      setAccounts(data);
-      setSelectedAccounts(data.map(a => a.id));
+      // Filtrar apenas as que estão realmente conectadas
+      const connected = data.filter(a => 
+        a.is_active && 
+        a.is_verified && 
+        (a.metadata as any)?.browser_status === "connected"
+      );
+      setAccounts(connected.map(a => ({
+        id: a.id,
+        account_name: a.account_name,
+        is_active: a.is_active ?? false,
+        sends_today: a.sends_today ?? 0,
+        daily_limit: a.daily_limit ?? 500,
+      })));
+      setSelectedAccounts(connected.map(a => a.id));
     }
   };
 
