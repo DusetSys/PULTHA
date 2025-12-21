@@ -345,12 +345,9 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     return new Promise(async (resolve) => {
       currentPhoneRef.current = phone;
 
-      // Build URL - if media, don't include text in URL (will paste after)
+      // Build URL - use command mode (more reliable than URL prefill)
       const hasMedia = !!media;
-      const encodedMessage = hasMedia ? "" : encodeURIComponent(msg);
-      const waUrl = hasMedia 
-        ? `https://web.whatsapp.com/send?phone=${phone}`
-        : `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}`;
+      const waUrl = `https://web.whatsapp.com/send?phone=${phone}`;
 
       const windowFeatures = minimizedMode
         ? "width=500,height=400,left=9999,top=9999,toolbar=no,menubar=no"
@@ -360,7 +357,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
 
       // If media, convert to base64 first
       let mediaBase64: string | undefined;
-      if (media) {
+      if (hasMedia && media) {
         try {
           mediaBase64 = await fileToBase64(media.file);
         } catch (e) {
@@ -379,16 +376,19 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       if (tab) {
         openedTabsRef.current.push(tab);
 
-        // If we have media, wait until the extension is ready inside the WhatsApp tab
-        // (otherwise postMessage can be lost while the window is still about:blank)
-        if (hasMedia && mediaBase64) {
-          (async () => {
-            const ready = await waitForExtensionReady(phone, 20000);
-            console.log("[BulkSender] Extensão pronta para mídia?", phone, ready);
+        // Wait until extension is ready inside the WhatsApp tab before sending any command
+        (async () => {
+          const ready = await waitForExtensionReady(phone, 20000);
+          console.log("[BulkSender] Extensão pronta?", phone, ready);
 
-            if (!tab || tab.closed) return;
+          if (!ready) return;
+          if (!tab || tab.closed) return;
 
-            try {
+          // one-time token (avoid reusing readiness from an old tab)
+          readyPhonesRef.current.delete(phone);
+
+          try {
+            if (hasMedia && mediaBase64) {
               tab.postMessage(
                 {
                   type: "BADARO_SEND_MEDIA",
@@ -400,11 +400,20 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
                 },
                 "https://web.whatsapp.com"
               );
-            } catch (e) {
-              console.error("[BulkSender] Erro ao enviar mídia para extensão:", e);
+            } else {
+              tab.postMessage(
+                {
+                  type: "BADARO_SEND_TEXT",
+                  phone,
+                  message: msg,
+                },
+                "https://web.whatsapp.com"
+              );
             }
-          })();
-        }
+          } catch (e) {
+            console.error("[BulkSender] Erro ao enviar comando para extensão:", e);
+          }
+        })();
       }
 
       // Focus back on main window
@@ -566,30 +575,24 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     // Initialize steps
     const initialSteps: TestStep[] = [
       { id: "open", label: "Abrindo aba do WhatsApp", status: "pending" },
-      ...(hasMedia
-        ? [
-            { id: "ready", label: "Aguardando extensão", status: "pending" as const },
-            { id: "media", label: "Enviando comando de mídia", status: "pending" as const },
-          ]
-        : []),
+      { id: "ready", label: "Aguardando extensão", status: "pending" },
+      {
+        id: "command",
+        label: hasMedia ? "Enviando comando de mídia" : "Enviando comando de texto",
+        status: "pending",
+      },
       { id: "confirm", label: "Aguardando confirmação", status: "pending" },
     ];
     setTestSteps(initialSteps);
 
     const updateStep = (id: string, status: TestStep["status"], detail?: string) => {
-      setTestSteps((prev) =>
-        prev.map((s) => (s.id === id ? { ...s, status, detail } : s))
-      );
+      setTestSteps((prev) => prev.map((s) => (s.id === id ? { ...s, status, detail } : s)));
     };
 
     // Step 1: Open tab
     updateStep("open", "running");
 
-    const encodedMessage = hasMedia ? "" : encodeURIComponent(message);
-    const waUrl = hasMedia
-      ? `https://web.whatsapp.com/send?phone=${phone}`
-      : `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}`;
-
+    const waUrl = `https://web.whatsapp.com/send?phone=${phone}`;
     const tab = window.open(waUrl, `badaro_test_${Date.now()}`, "width=1200,height=800");
 
     if (!tab) {
@@ -600,30 +603,35 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     openedTabsRef.current.push(tab);
     updateStep("open", "success", "Aba aberta");
 
-    // Step 2 (media only): Wait for extension ready
+    // Step 2: Wait for extension ready
+    updateStep("ready", "running");
+    const ready = await waitForExtensionReady(phone, 20000);
+    if (!ready) {
+      updateStep("ready", "error", "Timeout (extensão não respondeu)");
+      setTestRunning(false);
+      return;
+    }
+    updateStep("ready", "success", "Extensão pronta");
+
+    // one-time token (avoid reusing readiness from an old tab)
+    readyPhonesRef.current.delete(phone);
+
+    // Step 3: Send command
+    updateStep("command", "running");
+
     let mediaBase64: string | undefined;
     if (hasMedia && mediaFile) {
-      updateStep("ready", "running");
-
       try {
         mediaBase64 = await fileToBase64(mediaFile.file);
       } catch {
-        updateStep("ready", "error", "Erro ao converter mídia");
+        updateStep("command", "error", "Erro ao converter mídia");
         setTestRunning(false);
         return;
       }
+    }
 
-      const ready = await waitForExtensionReady(phone, 20000);
-      if (!ready) {
-        updateStep("ready", "error", "Timeout (extensão não respondeu)");
-        setTestRunning(false);
-        return;
-      }
-      updateStep("ready", "success", "Extensão pronta");
-
-      // Step 3: Send media command
-      updateStep("media", "running");
-      try {
+    try {
+      if (hasMedia && mediaFile && mediaBase64) {
         tab.postMessage(
           {
             type: "BADARO_SEND_MEDIA",
@@ -635,12 +643,21 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
           },
           "https://web.whatsapp.com"
         );
-        updateStep("media", "success", "Comando enviado");
-      } catch (e) {
-        updateStep("media", "error", "Falha no postMessage");
-        setTestRunning(false);
-        return;
+      } else {
+        tab.postMessage(
+          {
+            type: "BADARO_SEND_TEXT",
+            phone,
+            message,
+          },
+          "https://web.whatsapp.com"
+        );
       }
+      updateStep("command", "success", "Comando enviado");
+    } catch {
+      updateStep("command", "error", "Falha no postMessage");
+      setTestRunning(false);
+      return;
     }
 
     // Final step: Wait for confirmation
