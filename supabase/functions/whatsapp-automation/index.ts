@@ -255,6 +255,9 @@ async function sendWhatsAppMessage(
     
     console.log(`[WhatsApp Automation] Sending message to ${cleanNumber}`);
     
+    const sendButtonSelector =
+      'button[aria-label="Send"], button[aria-label="Enviar"], button[aria-label="Send message"], button[aria-label="Enviar mensagem"], span[data-icon="send"]';
+
     const response = await fetch(`${HYPERBROWSER_API_URL}/scrape`, {
       method: "POST",
       headers: {
@@ -266,11 +269,11 @@ async function sendWhatsAppMessage(
         url: chatUrl,
         waitFor: 5000,
         actions: [
-          // Wait for send button to appear
-          { type: "wait", selector: 'button[aria-label="Send"]', timeout: 10000 },
-          // Click send button
-          { type: "click", selector: 'button[aria-label="Send"]' },
-          // Wait for message to be sent
+          // Wait for send button to appear (labels vary by language)
+          { type: "wait", selector: sendButtonSelector, timeout: 15000 },
+          // Click send
+          { type: "click", selector: sendButtonSelector },
+          // Wait a bit
           { type: "wait", value: 2000 },
         ],
       }),

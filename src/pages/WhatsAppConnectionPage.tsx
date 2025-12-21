@@ -401,32 +401,17 @@ export default function WhatsAppConnectionPage() {
     setDiagnosticResult(null);
 
     try {
-      // Create a temporary account ID for testing - we'll just call the automation directly
-      const { data: { session: authSession } } = await supabase.auth.getSession();
-      
-      // Try creating a session via direct call to see exact error
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/whatsapp-automation`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "apikey": import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-            ...(authSession?.access_token ? { Authorization: `Bearer ${authSession.access_token}` } : {}),
-          },
-          body: JSON.stringify({
-            action: "create_session",
-            accountId: accounts[0]?.id || "test-diagnostic",
-          }),
-        }
-      );
+      if (accounts.length === 0) {
+        setDiagnosticResult({ success: false, error: "Nenhuma conta encontrada. Crie uma conta primeiro." });
+        return;
+      }
 
-      const data = await response.json();
+      const data = await callAutomation("create_session", accounts[0].id);
       setDiagnosticResult(data);
 
-      if (data.success) {
+      if (data?.success) {
         toast({
-          title: "Hyperbrowser funcionando!",
+          title: "Automação funcionando!",
           description: "A sessão foi criada com sucesso.",
         });
       }
