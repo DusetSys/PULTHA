@@ -76,49 +76,77 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   const pauseRef = useRef(false);
   const stopRef = useRef(false);
   const whatsappTabRef = useRef<Window | null>(null);
-  const pendingResolveRef = useRef<((value: { success: boolean; isInvalid?: boolean }) => void) | null>(null);
+  const pendingResolveRef = useRef<
+    ((value: { success: boolean; isInvalid?: boolean }) => void) | null
+  >(null);
   const currentPhoneRef = useRef<string>("");
   const isFirstSendRef = useRef(true);
 
-  // Listen for confirmation messages from extension
+  // Extension coordination (reuse tab)
+  const extensionReadyRef = useRef(false);
+  const pendingReadyResolveRef = useRef<(() => void) | null>(null);
+
+  // Listen for messages from extension
   useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      if (event.data?.type === 'BADARO_SEND_CONFIRMATION') {
-        const { phone, status, message } = event.data;
-        console.log('[BulkSender] Recebeu confirmação:', event.data);
-        
+    const handleExtensionEvent = (data: any) => {
+      if (!data?.type) return;
+
+      if (data.type === "BADARO_EXTENSION_READY") {
+        console.log("[BulkSender] Extensão pronta:", data);
+        extensionReadyRef.current = true;
+        if (pendingReadyResolveRef.current) {
+          const cb = pendingReadyResolveRef.current;
+          pendingReadyResolveRef.current = null;
+          cb();
+        }
+        return;
+      }
+
+      if (data.type === "BADARO_SEND_CONFIRMATION") {
+        const { phone, status, message } = data;
+        console.log("[BulkSender] Recebeu confirmação:", data);
+
         setLastConfirmation({ phone, status, message });
-        
+
         // Resolve pending promise if phone matches
         if (pendingResolveRef.current && currentPhoneRef.current === phone) {
-          const isSuccess = status === 'success';
-          const isInvalid = status === 'invalid_number';
+          const isSuccess = status === "success";
+          const isInvalid = status === "invalid_number";
           pendingResolveRef.current({ success: isSuccess, isInvalid });
           pendingResolveRef.current = null;
         }
       }
     };
 
-    window.addEventListener('message', handleMessage);
-    
+    const onWindowMessage = (event: MessageEvent) => handleExtensionEvent(event.data);
+    window.addEventListener("message", onWindowMessage);
+
     // Also listen via BroadcastChannel
     let channel: BroadcastChannel | null = null;
     try {
-      channel = new BroadcastChannel('badaro_whatsapp_channel');
-      channel.onmessage = (event) => {
-        if (event.data?.type === 'BADARO_SEND_CONFIRMATION') {
-          handleMessage({ data: event.data } as MessageEvent);
-        }
-      };
+      channel = new BroadcastChannel("badaro_whatsapp_channel");
+      channel.onmessage = (event) => handleExtensionEvent(event.data);
     } catch (e) {
-      console.log('[BulkSender] BroadcastChannel não suportado');
+      console.log("[BulkSender] BroadcastChannel não suportado");
     }
 
     return () => {
-      window.removeEventListener('message', handleMessage);
+      window.removeEventListener("message", onWindowMessage);
       channel?.close();
+
+      // Ensure WhatsApp tab is closed when leaving the page
+      if (whatsappTabRef.current && !whatsappTabRef.current.closed) {
+        try {
+          whatsappTabRef.current.postMessage({ type: "BADARO_CLOSE_TAB" }, "*");
+          whatsappTabRef.current.close();
+        } catch {
+          // ignore
+        }
+        whatsappTabRef.current = null;
+      }
     };
   }, []);
+
   // Parse numbers from input
   const parseNumbers = (input: string): string[] => {
     const lines = input.split(/[\n,;]/)
