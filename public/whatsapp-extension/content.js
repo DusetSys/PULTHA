@@ -378,8 +378,10 @@
                           document.querySelector('[contenteditable="true"][data-tab="10"]') ||
                           document.querySelector('div[contenteditable="true"]');
         
-        const hasTextContent = messageBox && messageBox.textContent.trim().length > 0;
-        const hasContent = hasTextContent || mediaAttached;
+        const urlText = (urlParams.get('text') || '').trim();
+        const hasTextFromUrl = urlText.length > 0;
+        const hasTextContent = !!(messageBox && messageBox.textContent && messageBox.textContent.trim().length > 0);
+        const hasContent = hasTextContent || hasTextFromUrl || mediaAttached;
         
         if (hasContent) {
           console.log('[Badaro Extension] Botão enviar encontrado, clicando...');
