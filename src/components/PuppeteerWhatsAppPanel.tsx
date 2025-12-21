@@ -94,6 +94,13 @@ export default function PuppeteerWhatsAppPanel({
       return;
     }
 
+    // If the server is offline (e.g. upstream 502) or auth is required, stop the wake-up loop
+    if (serverStatus === "offline" || serverStatus === "auth_required") {
+      pendingConnectRef.current = false;
+      setWakeUpActive(false);
+      return;
+    }
+
     if (wakeUpTimeLeft <= 0) {
       setWakeUpActive(false);
       return;
