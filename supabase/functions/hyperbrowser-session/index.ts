@@ -456,10 +456,42 @@ serve(async (req) => {
           console.log('Error closing API sessions:', e);
         }
 
-        await sleep(500);
+        // Wait longer and verify sessions are closed
+        let stillActive = true;
+        for (let attempt = 1; attempt <= 8; attempt++) {
+          await sleep(1500);
+          try {
+            const checkResp = await fetch(`${baseUrl}/sessions?status=active&pageSize=10`, {
+              method: 'GET',
+              headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+            });
+            const checked = await parseApiResponse(checkResp, `verify_closed_${attempt}`);
+            if (checked.ok) {
+              const activeSessions = (checked.data?.sessions || []).filter((s: any) => s?.status === 'active');
+              if (activeSessions.length === 0) {
+                console.log(`[Hyperbrowser] All sessions closed after ${attempt} checks`);
+                stillActive = false;
+                break;
+              }
+              console.log(`[Hyperbrowser] Still ${activeSessions.length} active after ${attempt} checks, retrying stop...`);
+              // Try to stop any remaining
+              for (const s of activeSessions) {
+                try {
+                  await fetch(`${baseUrl}/session/${s.id}/stop`, {
+                    method: 'PUT',
+                    headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+                  });
+                } catch {}
+              }
+            }
+          } catch (e) {
+            console.log(`[Hyperbrowser] Error checking sessions:`, e);
+            break;
+          }
+        }
 
         return new Response(
-          JSON.stringify({ success: true, closedCount }),
+          JSON.stringify({ success: true, closedCount, stillActive }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
