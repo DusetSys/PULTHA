@@ -24,31 +24,46 @@ interface RequestPayload {
 
 // ==================== HYPERBROWSER HELPERS ====================
 
-async function createHyperbrowserSession(): Promise<{ sessionId: string; liveUrl: string } | null> {
+async function createHyperbrowserSession(): Promise<{ sessionId: string; liveUrl: string }> {
   console.log("[HYPERBROWSER] Criando nova sessão...");
-  
+
+  if (!HYPERBROWSER_API_KEY) {
+    throw new Error("HYPERBROWSER_API_KEY não configurada");
+  }
+
   const response = await fetch("https://app.hyperbrowser.ai/api/session", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "x-api-key": HYPERBROWSER_API_KEY!,
+      "x-api-key": HYPERBROWSER_API_KEY,
     },
+    // IMPORTANTE: plano grátis do Hyperbrowser NÃO suporta solver de captcha.
+    // Deixamos como false para permitir o fluxo manual (usuário resolve no live view).
     body: JSON.stringify({
       useStealth: true,
-      useProxy: true,
-      solveCaptchas: true,
+      useProxy: false,
+      solveCaptchas: false,
     }),
   });
 
   if (!response.ok) {
     const text = await response.text();
     console.error("[HYPERBROWSER] Erro ao criar sessão:", text);
-    return null;
+
+    let message = text;
+    try {
+      const parsed = JSON.parse(text);
+      message = parsed?.message || parsed?.error || message;
+    } catch {
+      // ignore
+    }
+
+    throw new Error(message);
   }
 
   const data = await response.json();
   console.log("[HYPERBROWSER] Sessão criada:", data.id);
-  
+
   // liveUrl já vem na resposta da API
   return { sessionId: data.id, liveUrl: data.liveUrl || "" };
 }
@@ -374,10 +389,18 @@ Deno.serve(async (req) => {
       }
 
       // Create Hyperbrowser session
-      const session = await createHyperbrowserSession();
-      if (!session) {
-        return new Response(JSON.stringify({ error: "Erro ao criar sessão do navegador" }), {
-          status: 500,
+      let session: { sessionId: string; liveUrl: string };
+      try {
+        session = await createHyperbrowserSession();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Erro ao criar sessão";
+        const status = msg.toLowerCase().includes("upgrade") ? 402 : 500;
+
+        return new Response(JSON.stringify({
+          error: msg,
+          code: "HYPERBROWSER_CREATE_SESSION_FAILED",
+        }), {
+          status,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
@@ -385,7 +408,6 @@ Deno.serve(async (req) => {
       // Navigate to WhatsApp
       await navigateToWhatsApp(session.sessionId);
 
-      // Create account in DB
       const { data: account, error: insertError } = await supabaseAdmin
         .from("social_accounts")
         .insert({
