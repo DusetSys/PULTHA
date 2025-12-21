@@ -572,40 +572,47 @@ serve(async (req: Request) => {
                   error: 'Sessão WhatsApp expirou. Por favor, reconecte a conta em /whatsapp/connect.' 
                 };
               } else {
-                // Session is valid, proceed with sending
+                // Session is valid, proceed with sending using HyperAgent
                 const formattedPhone = (phone || '').replace(/\D/g, "");
                 if (!formattedPhone) {
                   throw new Error('Phone number is required');
                 }
-                const whatsappUrl = `https://web.whatsapp.com/send?phone=${formattedPhone}&text=${encodeURIComponent(message)}`;
                 
-                console.log(`[HYPERBROWSER] Navigating to WhatsApp URL for ${formattedPhone}...`);
+                console.log(`[HYPERBROWSER] Using HyperAgent to send WhatsApp message to ${formattedPhone}...`);
                 
-                // Navigate using the correct Hyperbrowser API endpoint
-                // The correct API is POST /api/scrape with sessionId in the body, NOT /api/session/{id}/scrape
-                const scrapeResponse = await fetch(`https://api.hyperbrowser.ai/api/scrape`, {
+                // Use HyperAgent API to execute the task of sending the message
+                // HyperAgent can interact with the page and click buttons
+                const hyperAgentTask = `
+                  1. Navigate to WhatsApp Web: https://web.whatsapp.com/send?phone=${formattedPhone}
+                  2. Wait for the page to load completely (wait until you see the chat interface)
+                  3. Find the message input box and type: ${message.replace(/"/g, '\\"')}
+                  4. Click the send button (green button with arrow icon) to send the message
+                  5. Wait 2 seconds to confirm the message was sent
+                  6. Report if the message was sent successfully or if there was an error
+                `;
+                
+                const hyperAgentResponse = await fetch('https://api.hyperbrowser.ai/api/agents/hyper-agent/start', {
                   method: 'POST',
                   headers: {
                     'Content-Type': 'application/json',
                     'x-api-key': HYPERBROWSER_API_KEY,
                   },
                   body: JSON.stringify({
-                    url: whatsappUrl,
+                    task: hyperAgentTask,
                     sessionId: hyperbrowserSessionId,
-                    scrapeOptions: {
-                      formats: ['html'],
-                      waitFor: 5000,
-                    },
+                    keepBrowserOpen: true,
+                    maxSteps: 15,
+                    llm: 'gpt-4o-mini', // Use cheaper model for simple tasks
+                    version: '1.1.0',
                   }),
                 });
                 
-                if (!scrapeResponse.ok) {
-                  const errorText = await scrapeResponse.text();
-                  const scrapeStatus = scrapeResponse.status;
-                  console.error(`[HYPERBROWSER] Navigation failed (${scrapeStatus}):`, errorText);
+                if (!hyperAgentResponse.ok) {
+                  const errorText = await hyperAgentResponse.text();
+                  console.error(`[HYPERBROWSER] HyperAgent start failed:`, errorText);
                   
-                  // If 404 or session error, mark as expired
-                  if (scrapeStatus === 404 || errorText.includes('session') || errorText.includes('not found')) {
+                  // If session expired, mark it
+                  if (errorText.includes('session') || errorText.includes('not found') || hyperAgentResponse.status === 404) {
                     await supabase
                       .from('social_accounts')
                       .update({
@@ -618,34 +625,68 @@ serve(async (req: Request) => {
                       })
                       .eq('id', accountId);
                     
-                    throw new Error('Sessão expirou durante o envio. Reconecte a conta.');
+                    throw new Error('Sessão expirou. Reconecte a conta.');
                   }
                   
-                  throw new Error(`Navigation failed: ${scrapeStatus}`);
+                  throw new Error(`HyperAgent failed to start: ${hyperAgentResponse.status}`);
                 }
                 
-                const scrapeResult = await scrapeResponse.json();
-                console.log('[HYPERBROWSER] Scrape response received, jobId:', scrapeResult?.jobId || scrapeResult?.id);
+                const taskStartResult = await hyperAgentResponse.json();
+                const jobId = taskStartResult.jobId;
+                console.log(`[HYPERBROWSER] HyperAgent task started, jobId: ${jobId}`);
                 
-                // Wait for WhatsApp to load the conversation
-                await new Promise(resolve => setTimeout(resolve, 3000));
+                // Poll for task completion (max 60 seconds)
+                let taskCompleted = false;
+                let taskResult: any = null;
+                const maxWaitTime = 60000; // 60 seconds
+                const pollInterval = 3000; // 3 seconds
+                const startTime = Date.now();
                 
-                // Now we need to click the send button or press Enter
-                // Use the scrape endpoint again with a script to find and click the send button
-                console.log('[HYPERBROWSER] Attempting to send message...');
+                while (Date.now() - startTime < maxWaitTime) {
+                  await new Promise(resolve => setTimeout(resolve, pollInterval));
+                  
+                  const statusResponse = await fetch(`https://api.hyperbrowser.ai/api/agents/hyper-agent/${jobId}/status`, {
+                    method: 'GET',
+                    headers: {
+                      'x-api-key': HYPERBROWSER_API_KEY,
+                    },
+                  });
+                  
+                  if (!statusResponse.ok) {
+                    console.error(`[HYPERBROWSER] Failed to get task status: ${statusResponse.status}`);
+                    continue;
+                  }
+                  
+                  const statusResult = await statusResponse.json();
+                  console.log(`[HYPERBROWSER] Task status: ${statusResult.status}`);
+                  
+                  if (statusResult.status === 'completed') {
+                    taskCompleted = true;
+                    // Get full result
+                    const fullResultResponse = await fetch(`https://api.hyperbrowser.ai/api/agents/hyper-agent/${jobId}`, {
+                      method: 'GET',
+                      headers: {
+                        'x-api-key': HYPERBROWSER_API_KEY,
+                      },
+                    });
+                    if (fullResultResponse.ok) {
+                      taskResult = await fullResultResponse.json();
+                    }
+                    break;
+                  } else if (statusResult.status === 'failed') {
+                    console.error(`[HYPERBROWSER] Task failed:`, statusResult.error);
+                    throw new Error(statusResult.error || 'HyperAgent task failed');
+                  }
+                }
                 
-                // For WhatsApp Web, the URL with text= should auto-fill the message
-                // We just need to click the send button or the user needs to do it manually
-                // Since we can't execute arbitrary scripts via the scrape API, 
-                // we'll rely on the user having the message pre-filled and ready to send
-                
-                // Check if there's a different endpoint for executing scripts
-                // For now, we'll consider navigation successful as the message was typed
-                console.log(`[HYPERBROWSER] Message pre-filled for ${phone}. Navigation successful.`);
-                
-                // Since we can't reliably click the send button via API,
-                // mark as success since the message was loaded
-                result = { success: true };
+                if (taskCompleted) {
+                  console.log(`[HYPERBROWSER] Message sent successfully to ${formattedPhone}`);
+                  console.log(`[HYPERBROWSER] Task result:`, taskResult?.data?.finalResult || 'No result');
+                  result = { success: true };
+                } else {
+                  console.error(`[HYPERBROWSER] Task timeout for ${formattedPhone}`);
+                  result = { success: false, error: 'Timeout ao enviar mensagem. Tente novamente.' };
+                }
               }
               
             } catch (automationError) {
