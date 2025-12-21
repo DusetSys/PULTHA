@@ -101,6 +101,21 @@ export default function WhatsAppPage() {
   const [failed, setFailed] = useState(0);
   const abortRef = useRef(false);
 
+  // Reutiliza uma única aba/janela para o envio manual (evita abrir várias abas)
+  const whatsappSendWindowRef = useRef<Window | null>(null);
+  const openOrReuseWhatsAppSendWindow = (url: string) => {
+    const existing = whatsappSendWindowRef.current;
+
+    if (existing && !existing.closed) {
+      existing.location.href = url;
+      existing.focus();
+      return;
+    }
+
+    whatsappSendWindowRef.current = window.open(url, "badaro_whatsapp_sender");
+    whatsappSendWindowRef.current?.focus?.();
+  };
+
   // Stats
   const validCount = parsedNumbers.filter(n => n.valid).length;
   const invalidCount = parsedNumbers.filter(n => !n.valid).length;
@@ -171,14 +186,14 @@ export default function WhatsAppPage() {
 
         if ((data as any)?.manual && (data as any)?.whatsappLink) {
           const link = (data as any).whatsappLink as string;
-          
-          // Open WhatsApp link automatically
-          window.open(link, '_blank');
-          
+
+          // Abrir/reutilizar a mesma aba do WhatsApp (sem criar várias abas)
+          openOrReuseWhatsAppSendWindow(link);
+
           // Count as sent (manual mode)
           localSent++;
           setSent(localSent);
-          
+
           // Continue to next number after a delay for user to send
           toast({
             title: "Link aberto",
