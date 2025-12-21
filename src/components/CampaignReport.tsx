@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -18,8 +18,20 @@ import {
   BarChart3,
   AlertTriangle,
   Smartphone,
+  Activity,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Area,
+  AreaChart,
+} from "recharts";
 
 interface CampaignReportProps {
   campaignId: string;
@@ -41,6 +53,13 @@ interface LogEntry {
     phone: string | null;
     username: string | null;
   } | null;
+}
+
+interface TimeSeriesData {
+  time: string;
+  cumulative: number;
+  sent: number;
+  failed: number;
 }
 
 interface AccountStats {
@@ -168,6 +187,57 @@ export default function CampaignReport({
     }
   };
 
+  // Calculate time series data for chart
+  const timeSeriesData = useMemo((): TimeSeriesData[] => {
+    if (logs.length === 0) return [];
+    
+    // Group by time intervals (every 30 seconds or by minute depending on duration)
+    const sortedLogs = [...logs].sort(
+      (a, b) => new Date(a.sent_at).getTime() - new Date(b.sent_at).getTime()
+    );
+    
+    const data: TimeSeriesData[] = [];
+    let cumulative = 0;
+    let lastMinute = "";
+    let minuteData = { sent: 0, failed: 0 };
+
+    sortedLogs.forEach((log, index) => {
+      const time = new Date(log.sent_at);
+      const minute = time.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      
+      if (minute !== lastMinute && lastMinute !== "") {
+        // Push previous minute data
+        data.push({
+          time: lastMinute,
+          cumulative: cumulative,
+          sent: minuteData.sent,
+          failed: minuteData.failed,
+        });
+        minuteData = { sent: 0, failed: 0 };
+      }
+      
+      lastMinute = minute;
+      cumulative++;
+      if (log.status === "sent") {
+        minuteData.sent++;
+      } else {
+        minuteData.failed++;
+      }
+      
+      // Push last entry
+      if (index === sortedLogs.length - 1) {
+        data.push({
+          time: minute,
+          cumulative: cumulative,
+          sent: minuteData.sent,
+          failed: minuteData.failed,
+        });
+      }
+    });
+
+    return data;
+  }, [logs]);
+
   const formatDuration = (seconds: number) => {
     if (seconds < 60) return `${seconds.toFixed(0)}s`;
     if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`;
@@ -269,6 +339,100 @@ export default function CampaignReport({
             </div>
           </div>
         </div>
+
+        {/* Evolution Chart */}
+        {timeSeriesData.length > 1 && (
+          <>
+            <Separator />
+            <div className="space-y-3">
+              <h3 className="text-sm font-medium flex items-center gap-2">
+                <Activity className="h-4 w-4 text-primary" />
+                Evolução do Envio
+              </h3>
+              <div className="h-64 w-full bg-muted/20 rounded-lg p-4">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={timeSeriesData}>
+                    <defs>
+                      <linearGradient id="colorCumulative" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.4} />
+                        <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
+                      </linearGradient>
+                      <linearGradient id="colorSent" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="hsl(142 76% 36%)" stopOpacity={0.8} />
+                        <stop offset="95%" stopColor="hsl(142 76% 36%)" stopOpacity={0.1} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" className="stroke-border/30" />
+                    <XAxis
+                      dataKey="time"
+                      tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
+                      axisLine={{ stroke: "hsl(var(--border))" }}
+                    />
+                    <YAxis
+                      tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
+                      axisLine={{ stroke: "hsl(var(--border))" }}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "hsl(var(--card))",
+                        border: "1px solid hsl(var(--border))",
+                        borderRadius: "8px",
+                        boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+                      }}
+                      labelStyle={{ color: "hsl(var(--foreground))", fontWeight: "bold" }}
+                      formatter={(value: number, name: string) => {
+                        const labels: Record<string, string> = {
+                          cumulative: "Total Acumulado",
+                          sent: "Enviados",
+                          failed: "Falhas",
+                        };
+                        return [value, labels[name] || name];
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="cumulative"
+                      stroke="hsl(var(--primary))"
+                      strokeWidth={2}
+                      fill="url(#colorCumulative)"
+                      name="cumulative"
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="sent"
+                      stroke="hsl(142 76% 36%)"
+                      strokeWidth={2}
+                      dot={{ fill: "hsl(142 76% 36%)", r: 3 }}
+                      name="sent"
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="failed"
+                      stroke="hsl(var(--destructive))"
+                      strokeWidth={2}
+                      dot={{ fill: "hsl(var(--destructive))", r: 3 }}
+                      name="failed"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="flex justify-center gap-6 text-xs">
+                <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 rounded-full bg-primary" />
+                  <span className="text-muted-foreground">Total Acumulado</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: "hsl(142 76% 36%)" }} />
+                  <span className="text-muted-foreground">Enviados/min</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 rounded-full bg-destructive" />
+                  <span className="text-muted-foreground">Falhas/min</span>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
 
         <Separator />
 
