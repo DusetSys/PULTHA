@@ -240,6 +240,12 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     setIsSending(false);
     setIsPaused(false);
     
+    // Close WhatsApp tab automatically
+    if (whatsappTabRef.current && !whatsappTabRef.current.closed) {
+      whatsappTabRef.current.close();
+      whatsappTabRef.current = null;
+    }
+    
     if (!stopRef.current) {
       const successCount = sendLog.filter(l => l.status === "success").length + 1;
       toast({
