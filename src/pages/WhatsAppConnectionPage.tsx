@@ -43,7 +43,10 @@ import {
   Zap,
   Play,
   Eye,
+  AlertTriangle,
+  Stethoscope,
 } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 interface AccountMetadata {
   browser_status?: "disconnected" | "connecting" | "connected";
@@ -78,6 +81,16 @@ export default function WhatsAppConnectionPage() {
   const [showConnectDialog, setShowConnectDialog] = useState(false);
   const [checkingConnection, setCheckingConnection] = useState(false);
   const [sessionLiveUrl, setSessionLiveUrl] = useState<string | null>(null);
+
+  // Diagnostic state
+  const [showDiagnosticDialog, setShowDiagnosticDialog] = useState(false);
+  const [diagnosing, setDiagnosing] = useState(false);
+  const [diagnosticResult, setDiagnosticResult] = useState<{
+    success: boolean;
+    error?: string;
+    sessionId?: string;
+    liveUrl?: string;
+  } | null>(null);
 
   // Fetch accounts on mount
   useEffect(() => {
@@ -368,6 +381,53 @@ export default function WhatsAppConnectionPage() {
     );
   };
 
+  // Diagnostic function
+  const runDiagnostic = async () => {
+    if (!user) return;
+
+    setDiagnosing(true);
+    setDiagnosticResult(null);
+
+    try {
+      // Create a temporary account ID for testing - we'll just call the automation directly
+      const { data: { session: authSession } } = await supabase.auth.getSession();
+      
+      // Try creating a session via direct call to see exact error
+      const response = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/whatsapp-automation`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+            ...(authSession?.access_token ? { Authorization: `Bearer ${authSession.access_token}` } : {}),
+          },
+          body: JSON.stringify({
+            action: "create_session",
+            accountId: accounts[0]?.id || "test-diagnostic",
+          }),
+        }
+      );
+
+      const data = await response.json();
+      setDiagnosticResult(data);
+
+      if (data.success) {
+        toast({
+          title: "Hyperbrowser funcionando!",
+          description: "A sessão foi criada com sucesso.",
+        });
+      }
+    } catch (error) {
+      setDiagnosticResult({
+        success: false,
+        error: error instanceof Error ? error.message : "Erro desconhecido ao conectar",
+      });
+    } finally {
+      setDiagnosing(false);
+    }
+  };
+
   const connectedCount = accounts.filter(a => a.is_verified).length;
 
   return (
@@ -391,6 +451,18 @@ export default function WhatsAppConnectionPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setShowDiagnosticDialog(true);
+                setDiagnosticResult(null);
+              }}
+            >
+              <Stethoscope className="w-4 h-4 mr-2" />
+              Diagnosticar
+            </Button>
+
             <Button variant="outline" size="sm" onClick={() => fetchAccounts()} disabled={loading}>
               <RefreshCw className={`w-4 h-4 mr-2 ${loading ? "animate-spin" : ""}`} />
               Atualizar
@@ -718,6 +790,114 @@ export default function WhatsAppConnectionPage() {
                 Fechar
               </Button>
             </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Diagnostic Dialog */}
+      <Dialog open={showDiagnosticDialog} onOpenChange={setShowDiagnosticDialog}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Stethoscope className="w-5 h-5 text-primary" />
+              Diagnóstico do Hyperbrowser
+            </DialogTitle>
+            <DialogDescription>
+              Teste a conexão com o serviço de automação e veja erros detalhados.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            {!diagnosticResult && !diagnosing && (
+              <div className="text-center py-6">
+                <Stethoscope className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+                <p className="text-sm text-muted-foreground mb-4">
+                  Clique no botão abaixo para testar a criação de uma sessão do Hyperbrowser.
+                  Isso mostrará erros detalhados caso haja problemas.
+                </p>
+                <Button onClick={runDiagnostic} disabled={diagnosing}>
+                  <Play className="w-4 h-4 mr-2" />
+                  Executar Diagnóstico
+                </Button>
+              </div>
+            )}
+
+            {diagnosing && (
+              <div className="text-center py-8">
+                <Loader2 className="w-8 h-8 animate-spin mx-auto text-primary mb-4" />
+                <p className="text-sm text-muted-foreground">
+                  Testando conexão com Hyperbrowser...
+                </p>
+              </div>
+            )}
+
+            {diagnosticResult && (
+              <div className="space-y-4">
+                {diagnosticResult.success ? (
+                  <Alert className="border-green-500/50 bg-green-500/10">
+                    <CheckCircle2 className="h-4 w-4 text-green-500" />
+                    <AlertTitle className="text-green-500">Sucesso!</AlertTitle>
+                    <AlertDescription>
+                      O Hyperbrowser está funcionando corretamente.
+                      {diagnosticResult.sessionId && (
+                        <div className="mt-2 text-xs">
+                          <strong>Session ID:</strong> {diagnosticResult.sessionId}
+                        </div>
+                      )}
+                    </AlertDescription>
+                  </Alert>
+                ) : (
+                  <Alert variant="destructive">
+                    <AlertTriangle className="h-4 w-4" />
+                    <AlertTitle>Erro ao criar sessão</AlertTitle>
+                    <AlertDescription>
+                      <div className="mt-2">
+                        <strong>Mensagem de erro:</strong>
+                        <pre className="mt-1 p-2 bg-destructive/10 rounded text-xs whitespace-pre-wrap break-all">
+                          {diagnosticResult.error}
+                        </pre>
+                      </div>
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {!diagnosticResult.success && (
+                  <div className="bg-muted/50 rounded-lg p-4 space-y-2">
+                    <h4 className="font-medium text-sm">Possíveis causas:</h4>
+                    <ul className="text-xs text-muted-foreground space-y-1">
+                      <li>• <strong>402 - Proxy/Captcha:</strong> Seu plano do Hyperbrowser não suporta proxies ou resolução de captchas.</li>
+                      <li>• <strong>401 - Não autorizado:</strong> A chave de API (HYPERBROWSER_API_KEY) está inválida ou expirada.</li>
+                      <li>• <strong>404 - Endpoint não encontrado:</strong> A URL da API pode estar incorreta.</li>
+                      <li>• <strong>500 - Erro interno:</strong> Problema no servidor do Hyperbrowser.</li>
+                    </ul>
+                    <div className="pt-2 border-t border-border mt-2">
+                      <p className="text-xs text-muted-foreground">
+                        Verifique se a chave <code className="bg-muted px-1 py-0.5 rounded">HYPERBROWSER_API_KEY</code> está 
+                        configurada corretamente nas secrets do projeto.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setDiagnosticResult(null);
+                    }}
+                    className="flex-1"
+                  >
+                    Testar Novamente
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => setShowDiagnosticDialog(false)}
+                    className="flex-1"
+                  >
+                    Fechar
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         </DialogContent>
       </Dialog>
