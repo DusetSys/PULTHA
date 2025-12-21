@@ -531,12 +531,13 @@ serve(async (req: Request) => {
           const isManuallyConnected = validConnectedStatuses.includes(browserStatus?.toLowerCase?.() || '') || isVerified === true;
           
           if (isManuallyConnected) {
-            // Account is connected manually - generate WhatsApp link for manual send
+            // Account is connected manually - generate WhatsApp WEB link (NOT wa.me which redirects to api.whatsapp.com and gets blocked)
             const formattedPhone = (phone || '').replace(/\D/g, "");
             const encodedMessage = encodeURIComponent(message);
-            const whatsappLink = `https://wa.me/${formattedPhone}?text=${encodedMessage}`;
+            // Use web.whatsapp.com/send directly to avoid api.whatsapp.com redirect blocks
+            const whatsappLink = `https://web.whatsapp.com/send?phone=${formattedPhone}&text=${encodedMessage}&type=phone_number&app_absent=0`;
             
-            console.log(`[MANUAL] Account connected manually. Generated link for ${formattedPhone}`);
+            console.log(`[MANUAL] Account connected manually. Generated WhatsApp Web link for ${formattedPhone}`);
             
             // Return success with the link for frontend to handle
             return new Response(
@@ -544,7 +545,7 @@ serve(async (req: Request) => {
                 success: true, 
                 manual: true,
                 whatsappLink,
-                message: `Abra o link para enviar: ${whatsappLink}`
+                message: `Abra o WhatsApp Web para enviar: ${whatsappLink}`
               }),
               { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
             );
