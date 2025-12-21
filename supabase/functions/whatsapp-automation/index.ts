@@ -7,11 +7,16 @@ const corsHeaders = {
 };
 
 interface WhatsAppAutomationRequest {
-  action: "create_session" | "get_session_url" | "check_connection" | "send_message" | "close_session" | "get_qr_status";
+  action: "create_session" | "get_session_url" | "check_connection" | "send_message" | "close_session" | "get_qr_status" | "bulk_send";
   accountId: string;
   recipient?: string;
   message?: string;
   mediaUrl?: string;
+  // For bulk_send
+  campaignId?: string;
+  contacts?: Array<{ id: string; phone: string; name?: string }>;
+  messageTemplate?: string;
+  delaySeconds?: number;
 }
 
 const HYPERBROWSER_API_KEY = Deno.env.get("HYPERBROWSER_API_KEY");
@@ -574,6 +579,164 @@ serve(async (req) => {
 
         return new Response(
           JSON.stringify({ success: true, message: "Sessão encerrada" }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      case "bulk_send": {
+        // Bulk send using single session - no multiple tabs
+        if (!request.campaignId || !request.contacts || !request.messageTemplate) {
+          return new Response(
+            JSON.stringify({ success: false, error: "campaignId, contacts e messageTemplate são obrigatórios" }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const sessionId = metadata.hyperbrowser_session_id;
+        
+        if (!sessionId) {
+          return new Response(
+            JSON.stringify({ success: false, error: "Nenhuma sessão ativa. Conecte primeiro." }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        // Check if connected
+        const bulkStatus = await checkConnectionStatus(sessionId);
+        
+        if (!bulkStatus.connected) {
+          return new Response(
+            JSON.stringify({ success: false, error: "WhatsApp não está conectado. Escaneie o QR code." }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const delayMs = (request.delaySeconds || 5) * 1000;
+        const contacts = request.contacts;
+        const template = request.messageTemplate;
+        const campaignId = request.campaignId;
+        
+        console.log(`[WhatsApp Automation] Starting bulk send for ${contacts.length} contacts`);
+
+        // Process in background to return immediately
+        const backgroundBulkSend = async () => {
+          let sent = 0;
+          let failed = 0;
+
+          for (let i = 0; i < contacts.length; i++) {
+            const contact = contacts[i];
+            
+            // Personalize message
+            const personalizedMessage = template
+              .replace(/\{nome\}/gi, contact.name || "")
+              .replace(/\{telefone\}/gi, contact.phone || "");
+
+            console.log(`[WhatsApp Automation] Sending ${i + 1}/${contacts.length} to ${contact.phone}`);
+
+            try {
+              const sendResult = await sendWhatsAppMessage(sessionId, contact.phone, personalizedMessage);
+              
+              // Log to campaign_logs
+              await supabase.from("campaign_logs").insert({
+                campaign_id: campaignId,
+                contact_id: contact.id,
+                status: sendResult.success ? "sent" : "failed",
+                error_message: sendResult.error || null,
+                account_id: request.accountId,
+                account_name: account.account_name,
+              });
+
+              if (sendResult.success) {
+                sent++;
+                console.log(`[WhatsApp Automation] ✅ Sent to ${contact.phone}`);
+              } else {
+                failed++;
+                console.log(`[WhatsApp Automation] ❌ Failed ${contact.phone}: ${sendResult.error}`);
+              }
+
+              // Update session progress every 5 messages
+              if ((i + 1) % 5 === 0 || i === contacts.length - 1) {
+                await supabase
+                  .from("send_sessions")
+                  .update({
+                    total_sent: sent,
+                    total_failed: failed,
+                    last_activity_at: new Date().toISOString(),
+                  })
+                  .eq("campaign_id", campaignId)
+                  .eq("status", "running");
+
+                await supabase
+                  .from("campaigns")
+                  .update({
+                    sent_count: sent,
+                    failed_count: failed,
+                  })
+                  .eq("id", campaignId);
+              }
+
+            } catch (err) {
+              failed++;
+              console.error(`[WhatsApp Automation] Error sending to ${contact.phone}:`, err);
+              
+              await supabase.from("campaign_logs").insert({
+                campaign_id: campaignId,
+                contact_id: contact.id,
+                status: "failed",
+                error_message: String(err),
+                account_id: request.accountId,
+                account_name: account.account_name,
+              });
+            }
+
+            // Delay between messages (except for last one)
+            if (i < contacts.length - 1) {
+              await new Promise((resolve) => setTimeout(resolve, delayMs));
+            }
+          }
+
+          // Mark campaign as completed
+          await supabase
+            .from("send_sessions")
+            .update({
+              status: "completed",
+              completed_at: new Date().toISOString(),
+              total_sent: sent,
+              total_failed: failed,
+            })
+            .eq("campaign_id", campaignId);
+
+          await supabase
+            .from("campaigns")
+            .update({
+              status: "completed",
+              completed_at: new Date().toISOString(),
+              sent_count: sent,
+              failed_count: failed,
+            })
+            .eq("id", campaignId);
+
+          // Create notification
+          await supabase.from("notifications").insert({
+            user_id: user.id,
+            type: "success",
+            title: "Disparo concluído",
+            message: `Campanha finalizada: ${sent} enviados, ${failed} falhas`,
+            data: { campaign_id: campaignId, sent, failed },
+          });
+
+          console.log(`[WhatsApp Automation] Bulk send completed: ${sent} sent, ${failed} failed`);
+        };
+
+        // Run in background
+        (globalThis as any).EdgeRuntime?.waitUntil?.(backgroundBulkSend()) ?? backgroundBulkSend();
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: "Disparo automático iniciado em fila única",
+            totalContacts: contacts.length,
+          }),
           { headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
