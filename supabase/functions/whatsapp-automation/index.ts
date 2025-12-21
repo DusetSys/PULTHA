@@ -249,14 +249,19 @@ async function sendWhatsAppMessage(
   try {
     // Clean phone number
     const cleanNumber = recipient.replace(/\D/g, "");
-    
-    // Navigate to chat via wa.me link
-    const chatUrl = `https://web.whatsapp.com/send?phone=${cleanNumber}&text=${encodeURIComponent(message)}`;
-    
+
+    // Navigate to chat via WhatsApp Web deep link
+    const chatUrl = `https://web.whatsapp.com/send?phone=${cleanNumber}&text=${encodeURIComponent(message)}&app_absent=0`;
+
     console.log(`[WhatsApp Automation] Sending message to ${cleanNumber}`);
-    
-    const sendButtonSelector =
-      'button[aria-label="Send"], button[aria-label="Enviar"], button[aria-label="Send message"], button[aria-label="Enviar mensagem"], span[data-icon="send"]';
+
+    // IMPORTANT: click the actual button (clicking the inner icon can be flaky)
+    const sendButtonSelector = [
+      'button[aria-label="Enviar"]',
+      'button[aria-label="Send"]',
+      'button[aria-label="Enviar mensagem"]',
+      'button[aria-label="Send message"]',
+    ].join(", ");
 
     const response = await fetch(`${HYPERBROWSER_API_URL}/scrape`, {
       method: "POST",
@@ -267,14 +272,16 @@ async function sendWhatsAppMessage(
       body: JSON.stringify({
         sessionId,
         url: chatUrl,
-        waitFor: 5000,
+        waitFor: 8000,
         actions: [
+          // Wait for the conversation UI
+          { type: "wait", selector: "#main", timeout: 20000 },
           // Wait for send button to appear (labels vary by language)
-          { type: "wait", selector: sendButtonSelector, timeout: 15000 },
+          { type: "wait", selector: sendButtonSelector, timeout: 20000 },
           // Click send
           { type: "click", selector: sendButtonSelector },
-          // Wait a bit
-          { type: "wait", value: 2000 },
+          // Give the UI time to dispatch
+          { type: "wait", value: 2500 },
         ],
       }),
     });
@@ -285,13 +292,14 @@ async function sendWhatsAppMessage(
       return { success: false, error: `Send failed: ${response.status}` };
     }
 
-    const data = await response.json();
-    
-    // Check if message was sent by looking for delivery indicators
+    const data = await response.json().catch(() => ({} as any));
+
+    // Best-effort confirmation
     const html = data.html || "";
-    const messageSent = html.includes('data-icon="msg-check"') || 
-                        html.includes('data-icon="msg-dblcheck"') ||
-                        html.includes('data-icon="msg-time"');
+    const messageSent =
+      html.includes('data-icon="msg-check"') ||
+      html.includes('data-icon="msg-dblcheck"') ||
+      html.includes('data-icon="msg-time"');
 
     if (messageSent) {
       console.log("[WhatsApp Automation] Message sent successfully");
