@@ -85,6 +85,8 @@ function AppRoutes() {
       {/* Módulo: Redes Sociais */}
       <Route path="/social-networks" element={<SocialNetworksPage />} />
       <Route path="/accounts" element={<UnifiedAccountsPage />} />
+      {/* compat: rota antiga */}
+      <Route path="/unified-accounts" element={<Navigate to="/accounts" replace />} />
       <Route path="/accounts/whatsapp" element={<SocialAccountsPage />} />
       <Route path="/accounts/settings" element={<WhatsAppSettingsPage />} />
       <Route path="/whatsapp" element={<WhatsAppPage />} />
