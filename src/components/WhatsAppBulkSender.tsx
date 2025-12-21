@@ -426,13 +426,32 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         resolve({ success: false });
       }, timeout);
 
-      // Now wait for extension to be ready
-      const ready = await waitForExtensionReady(phone, 20000);
-      console.log("[BulkSender] Extensão pronta?", phone, ready);
+      // Wait for extension with retry
+      const maxRetries = 3;
+      let ready = false;
+      
+      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        console.log(`[BulkSender] Tentativa ${attempt}/${maxRetries} de aguardar extensão para`, phone);
+        ready = await waitForExtensionReady(phone, 15000);
+        
+        if (ready) {
+          console.log("[BulkSender] Extensão pronta para", phone);
+          break;
+        }
+        
+        if (attempt < maxRetries && !tab.closed) {
+          console.log("[BulkSender] Extensão não pronta, tentando reload...", phone);
+          try {
+            tab.location.reload();
+            await new Promise(r => setTimeout(r, 2000)); // Wait for reload
+          } catch (e) {
+            console.log("[BulkSender] Não foi possível recarregar aba:", e);
+          }
+        }
+      }
 
       if (!ready) {
-        console.log("[BulkSender] Extensão não ficou pronta a tempo para", phone);
-        // Resolve with failure instead of just returning
+        console.log("[BulkSender] Extensão não ficou pronta após", maxRetries, "tentativas para", phone);
         if (pendingResolveRef.current) {
           pendingResolveRef.current({ success: false });
         }
