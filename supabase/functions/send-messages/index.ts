@@ -540,81 +540,133 @@ serve(async (req: Request) => {
                 throw new Error('Hyperbrowser API key not configured');
               }
 
-              // Use Hyperbrowser to send the message via WhatsApp Web
-              const formattedPhone = (phone || '').replace(/\D/g, "");
-              if (!formattedPhone) {
-                throw new Error('Phone number is required');
-              }
-              const whatsappUrl = `https://web.whatsapp.com/send?phone=${formattedPhone}&text=${encodeURIComponent(message)}`;
-              
-              // Navigate to the WhatsApp send URL
-              const scrapeResponse = await fetch(`https://api.hyperbrowser.ai/api/session/${hyperbrowserSessionId}/scrape`, {
-                method: 'POST',
+              // First, validate that the session still exists
+              console.log(`[HYPERBROWSER] Validating session ${hyperbrowserSessionId}...`);
+              const sessionCheckResponse = await fetch(`https://api.hyperbrowser.ai/api/session/${hyperbrowserSessionId}`, {
+                method: 'GET',
                 headers: {
-                  'Content-Type': 'application/json',
                   'x-api-key': HYPERBROWSER_API_KEY,
                 },
-                body: JSON.stringify({
-                  url: whatsappUrl,
-                  waitFor: 5000, // Wait 5 seconds for the page to load and auto-fill
-                }),
               });
               
-              if (!scrapeResponse.ok) {
-                const errorText = await scrapeResponse.text();
-                console.error('[HYPERBROWSER] Navigation failed:', errorText);
-                throw new Error(`Navigation failed: ${scrapeResponse.status}`);
-              }
-              
-              // Wait a bit more for WhatsApp to process
-              await new Promise(resolve => setTimeout(resolve, 2000));
-              
-              // Execute script to click send button
-              const executeResponse = await fetch(`https://api.hyperbrowser.ai/api/session/${hyperbrowserSessionId}/execute`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'x-api-key': HYPERBROWSER_API_KEY,
-                },
-                body: JSON.stringify({
-                  script: `
-                    // Try to find and click the send button
-                    const sendButton = document.querySelector('button[aria-label="Send"], button[data-icon="send"], span[data-icon="send"]');
-                    if (sendButton) {
-                      sendButton.click();
-                      return { success: true, clicked: 'send_button' };
-                    }
-                    
-                    // Alternative: press Enter on the input
-                    const input = document.querySelector('div[contenteditable="true"][data-tab="10"]');
-                    if (input) {
-                      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true }));
-                      return { success: true, clicked: 'enter_key' };
-                    }
-                    
-                    return { success: false, error: 'No send button found' };
-                  `,
-                }),
-              });
-              
-              if (executeResponse.ok) {
-                const executeResult = await executeResponse.json();
-                console.log('[HYPERBROWSER] Execute result:', JSON.stringify(executeResult));
+              if (!sessionCheckResponse.ok) {
+                const sessionStatus = sessionCheckResponse.status;
+                console.error(`[HYPERBROWSER] Session validation failed with status ${sessionStatus}`);
                 
-                if (executeResult.data?.success || executeResult.result?.success) {
-                  result = { success: true };
-                  console.log(`[HYPERBROWSER] Message sent successfully to ${phone}`);
-                } else {
-                  result = { success: false, error: 'Could not find send button' };
-                }
+                // Session expired or doesn't exist - update account status
+                console.log(`[HYPERBROWSER] Marking account ${accountId} as disconnected due to expired session`);
+                await supabase
+                  .from('social_accounts')
+                  .update({
+                    metadata: {
+                      ...account.metadata,
+                      browser_status: 'session_expired',
+                      hyperbrowser_session_id: null,
+                      session_expired_at: new Date().toISOString(),
+                    }
+                  })
+                  .eq('id', accountId);
+                
+                result = { 
+                  success: false, 
+                  error: 'Sessão WhatsApp expirou. Por favor, reconecte a conta em /whatsapp/connect.' 
+                };
               } else {
-                console.error('[HYPERBROWSER] Execute failed');
-                result = { success: false, error: 'Failed to execute send script' };
+                // Session is valid, proceed with sending
+                const formattedPhone = (phone || '').replace(/\D/g, "");
+                if (!formattedPhone) {
+                  throw new Error('Phone number is required');
+                }
+                const whatsappUrl = `https://web.whatsapp.com/send?phone=${formattedPhone}&text=${encodeURIComponent(message)}`;
+                
+                // Navigate to the WhatsApp send URL
+                const scrapeResponse = await fetch(`https://api.hyperbrowser.ai/api/session/${hyperbrowserSessionId}/scrape`, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'x-api-key': HYPERBROWSER_API_KEY,
+                  },
+                  body: JSON.stringify({
+                    url: whatsappUrl,
+                    waitFor: 5000,
+                  }),
+                });
+                
+                if (!scrapeResponse.ok) {
+                  const errorText = await scrapeResponse.text();
+                  const scrapeStatus = scrapeResponse.status;
+                  console.error(`[HYPERBROWSER] Navigation failed (${scrapeStatus}):`, errorText);
+                  
+                  // If 404, session was invalidated between check and use
+                  if (scrapeStatus === 404) {
+                    await supabase
+                      .from('social_accounts')
+                      .update({
+                        metadata: {
+                          ...account.metadata,
+                          browser_status: 'session_expired',
+                          hyperbrowser_session_id: null,
+                          session_expired_at: new Date().toISOString(),
+                        }
+                      })
+                      .eq('id', accountId);
+                    
+                    throw new Error('Sessão expirou durante o envio. Reconecte a conta.');
+                  }
+                  
+                  throw new Error(`Navigation failed: ${scrapeStatus}`);
+                }
+                
+                // Wait a bit more for WhatsApp to process
+                await new Promise(resolve => setTimeout(resolve, 2000));
+                
+                // Execute script to click send button
+                const executeResponse = await fetch(`https://api.hyperbrowser.ai/api/session/${hyperbrowserSessionId}/execute`, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'x-api-key': HYPERBROWSER_API_KEY,
+                  },
+                  body: JSON.stringify({
+                    script: `
+                      // Try to find and click the send button
+                      const sendButton = document.querySelector('button[aria-label="Send"], button[data-icon="send"], span[data-icon="send"]');
+                      if (sendButton) {
+                        sendButton.click();
+                        return { success: true, clicked: 'send_button' };
+                      }
+                      
+                      // Alternative: press Enter on the input
+                      const input = document.querySelector('div[contenteditable="true"][data-tab="10"]');
+                      if (input) {
+                        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true }));
+                        return { success: true, clicked: 'enter_key' };
+                      }
+                      
+                      return { success: false, error: 'No send button found' };
+                    `,
+                  }),
+                });
+                
+                if (executeResponse.ok) {
+                  const executeResult = await executeResponse.json();
+                  console.log('[HYPERBROWSER] Execute result:', JSON.stringify(executeResult));
+                  
+                  if (executeResult.data?.success || executeResult.result?.success) {
+                    result = { success: true };
+                    console.log(`[HYPERBROWSER] Message sent successfully to ${phone}`);
+                  } else {
+                    result = { success: false, error: 'Could not find send button' };
+                  }
+                } else {
+                  console.error('[HYPERBROWSER] Execute failed');
+                  result = { success: false, error: 'Failed to execute send script' };
+                }
               }
               
             } catch (automationError) {
               console.error('[HYPERBROWSER] Automation error:', automationError);
-              result = { success: false, error: `Automation error: ${automationError}` };
+              result = { success: false, error: String(automationError) };
             }
           } else {
             // No automation session available - return error with more details
