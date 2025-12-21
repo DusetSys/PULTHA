@@ -65,6 +65,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   const [delayMin, setDelayMin] = useState(5);
   const [delayMax, setDelayMax] = useState(10);
   const [useRandomDelay, setUseRandomDelay] = useState(true);
+  const [closeTabAfterSend, setCloseTabAfterSend] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [minimizedMode, setMinimizedMode] = useState(true);
   const [lastConfirmation, setLastConfirmation] = useState<{
@@ -235,8 +236,8 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       pendingResolveRef.current = (result) => {
         if (timeoutId) window.clearTimeout(timeoutId);
 
-        // Close this tab right after confirmation (avoid accumulating tabs)
-        if (tab && !tab.closed) {
+        // Close this tab right after confirmation if setting is enabled
+        if (closeTabAfterSend && tab && !tab.closed) {
           try {
             tab.postMessage({ type: "BADARO_CLOSE_TAB" }, "https://web.whatsapp.com");
           } catch (e) {}
@@ -547,6 +548,27 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
                     Uma única aba é usada para todos os envios
                   </p>
                 </div>
+              </div>
+
+              {/* Close Tab After Send Toggle */}
+              <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+                <div className="flex items-center gap-2">
+                  <XCircle className="w-4 h-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm font-medium">Fechar aba após envio</p>
+                    <p className="text-xs text-muted-foreground">
+                      Fecha automaticamente cada aba após confirmar o envio
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  variant={closeTabAfterSend ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setCloseTabAfterSend(!closeTabAfterSend)}
+                  disabled={isSending}
+                >
+                  {closeTabAfterSend ? "Ativado" : "Desativado"}
+                </Button>
               </div>
 
               {/* Random Delay Toggle */}
