@@ -72,26 +72,13 @@ export default function WhatsAppConnectionPage() {
   // Connection flow state
   const [connectingAccountId, setConnectingAccountId] = useState<string | null>(null);
   const [showConnectDialog, setShowConnectDialog] = useState(false);
-  const [whatsappWindow, setWhatsappWindow] = useState<Window | null>(null);
+  const [showEmbeddedWhatsApp, setShowEmbeddedWhatsApp] = useState(false);
+  const [embeddedUrl, setEmbeddedUrl] = useState<string | null>(null);
 
   // Fetch accounts on mount
   useEffect(() => {
     if (user) void fetchAccounts();
   }, [user]);
-
-  // Check if WhatsApp window was closed
-  useEffect(() => {
-    if (!whatsappWindow || !connectingAccountId) return;
-
-    const checkWindow = setInterval(() => {
-      if (whatsappWindow.closed) {
-        clearInterval(checkWindow);
-        // Window was closed, prompt user to confirm
-      }
-    }, 1000);
-
-    return () => clearInterval(checkWindow);
-  }, [whatsappWindow, connectingAccountId]);
 
   const fetchAccounts = async () => {
     if (!user) return;
@@ -263,51 +250,14 @@ export default function WhatsAppConnectionPage() {
     return null;
   };
 
-  const startConnection = (accountId: string, existingWindow?: Window | null) => {
+  const startConnection = (accountId: string) => {
     setConnectingAccountId(accountId);
-    setShowConnectDialog(true);
-
-    const win = openWhatsAppWebWindow(existingWindow ?? null);
-    setWhatsappWindow(win);
-
-    if (!win) {
-      toast({
-        title: "Janela bloqueada pelo navegador",
-        description: "Abrimos o WhatsApp Web em uma nova aba. Se não abrir, habilite pop-ups para este site.",
-        action: (
-          <ToastAction altText="Abrir WhatsApp Web" onClick={openWhatsAppWebInTab}>
-            Abrir WhatsApp Web
-          </ToastAction>
-        ),
-      });
-    }
+    setEmbeddedUrl(WHATSAPP_WEB_URL);
+    setShowEmbeddedWhatsApp(true);
   };
 
   const createAndConnect = async () => {
     if (!user || !newAccountName.trim()) return;
-
-    // Abre uma janela em branco imediatamente (evita bloqueio de pop-up e reduz problemas de referer)
-    const preOpened = window.open(
-      "about:blank",
-      "_blank",
-      "noopener,noreferrer,width=1000,height=700",
-    );
-
-    if (preOpened) {
-      try {
-        preOpened.opener = null;
-      } catch {
-        // ignore
-      }
-
-      try {
-        preOpened.document.title = "Conectar WhatsApp";
-        preOpened.document.body.innerHTML =
-          "<p style='font-family:system-ui;padding:16px'>Abrindo WhatsApp Web…</p>";
-      } catch {
-        // ignore
-      }
-    }
 
     setCreatingAccount(true);
 
@@ -335,8 +285,8 @@ export default function WhatsAppConnectionPage() {
       // Refresh accounts list
       await fetchAccounts();
 
-      // Start connection flow
-      startConnection(newAccount.id, preOpened);
+      // Start connection flow - embedded
+      startConnection(newAccount.id);
     } catch (error) {
       toast({ title: "Erro ao criar conta", variant: "destructive" });
     } finally {
@@ -369,10 +319,11 @@ export default function WhatsAppConnectionPage() {
         description: "Conta vinculada com sucesso." 
       });
       
-      // Close dialog and refresh
+      // Close embedded view and refresh
       setShowConnectDialog(false);
+      setShowEmbeddedWhatsApp(false);
+      setEmbeddedUrl(null);
       setConnectingAccountId(null);
-      setWhatsappWindow(null);
       await fetchAccounts();
       
     } catch (error) {
@@ -390,8 +341,9 @@ export default function WhatsAppConnectionPage() {
     }
     
     setShowConnectDialog(false);
+    setShowEmbeddedWhatsApp(false);
+    setEmbeddedUrl(null);
     setConnectingAccountId(null);
-    setWhatsappWindow(null);
     await fetchAccounts();
   };
 
@@ -456,6 +408,68 @@ export default function WhatsAppConnectionPage() {
   };
 
   const connectedCount = accounts.filter(a => a.is_verified).length;
+
+  // If we're showing embedded WhatsApp Web, render the fullscreen iframe view
+  if (showEmbeddedWhatsApp && embeddedUrl) {
+    return (
+      <DashboardLayout
+        title="Conectar WhatsApp"
+        description="Escaneie o QR Code para conectar"
+      >
+        <div className="fixed inset-0 z-50 bg-background flex flex-col">
+          {/* Header with controls */}
+          <div className="flex items-center justify-between p-4 border-b bg-background/95 backdrop-blur">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-whatsapp/20 flex items-center justify-center">
+                <QrCode className="w-5 h-5 text-whatsapp" />
+              </div>
+              <div>
+                <h2 className="font-semibold">Escaneie o QR Code</h2>
+                <p className="text-sm text-muted-foreground">
+                  Abra o WhatsApp no celular → Menu → Dispositivos conectados → Conectar
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                onClick={cancelConnection}
+              >
+                <XCircle className="w-4 h-4 mr-2" />
+                Cancelar
+              </Button>
+              <Button
+                onClick={confirmConnection}
+                className="bg-whatsapp hover:bg-whatsapp/90"
+              >
+                <CheckCircle2 className="w-4 h-4 mr-2" />
+                Confirmar Conexão
+              </Button>
+            </div>
+          </div>
+
+          {/* Embedded iframe */}
+          <div className="flex-1 relative">
+            <iframe
+              src={embeddedUrl}
+              className="absolute inset-0 w-full h-full border-0"
+              title="WhatsApp Web"
+              allow="camera; microphone"
+              referrerPolicy="no-referrer"
+              sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals"
+            />
+          </div>
+
+          {/* Instructions footer */}
+          <div className="p-3 border-t bg-whatsapp/5 text-center">
+            <p className="text-sm text-muted-foreground">
+              Após escanear o QR e ver suas conversas, clique em <strong>"Confirmar Conexão"</strong>
+            </p>
+          </div>
+        </div>
+      </DashboardLayout>
+    );
+  }
 
   return (
     <DashboardLayout
