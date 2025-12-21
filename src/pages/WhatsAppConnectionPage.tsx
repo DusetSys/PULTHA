@@ -35,8 +35,10 @@ import {
   Database,
   Wifi,
   WifiOff,
+  Settings2,
 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Switch } from "@/components/ui/switch";
 import BrowserSessionsPanel from "@/components/BrowserSessionsPanel";
 
 interface SessionState {
@@ -51,6 +53,7 @@ interface AccountMetadata {
   last_connected_at?: string;
   hyperbrowser_session_id?: string;
   session_state?: SessionState;
+  auto_reconnect_enabled?: boolean;
 }
 
 interface WhatsAppAccount {
@@ -356,7 +359,9 @@ export default function WhatsAppConnectionPage() {
 
     const checkAll = async () => {
       for (const account of connectedAccounts) {
-        await checkAccountStatus(account);
+        // Use the account's auto-reconnect setting (default: true)
+        const autoReconnectEnabled = account.metadata?.auto_reconnect_enabled !== false;
+        await checkAccountStatus(account, autoReconnectEnabled);
       }
     };
 
@@ -781,6 +786,29 @@ export default function WhatsAppConnectionPage() {
     }
   };
 
+  // Toggle auto-reconnect setting for an account
+  const toggleAutoReconnect = async (account: WhatsAppAccount, enabled: boolean) => {
+    try {
+      await supabase
+        .from("social_accounts")
+        .update({
+          metadata: {
+            ...account.metadata,
+            auto_reconnect_enabled: enabled,
+          } as unknown as Json,
+        })
+        .eq("id", account.id);
+
+      toast({
+        title: enabled ? "Reconexão automática ativada" : "Reconexão automática desativada",
+        description: account.account_name,
+      });
+      await fetchAccounts();
+    } catch (error) {
+      toast({ title: "Erro ao atualizar configuração", variant: "destructive" });
+    }
+  };
+
   const getStatusBadge = (account: WhatsAppAccount) => {
     const status = account.metadata?.browser_status || "disconnected";
 
@@ -1004,6 +1032,25 @@ export default function WhatsAppConnectionPage() {
                     </div>
 
                     <div className="flex items-center gap-2">
+                      {/* Auto-reconnect toggle */}
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <div className="flex items-center gap-1.5 mr-2">
+                              <Switch
+                                checked={account.metadata?.auto_reconnect_enabled !== false}
+                                onCheckedChange={(checked) => toggleAutoReconnect(account, checked)}
+                                className="data-[state=checked]:bg-whatsapp"
+                              />
+                              <Settings2 className="w-3.5 h-3.5 text-muted-foreground" />
+                            </div>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>Reconexão automática: {account.metadata?.auto_reconnect_enabled !== false ? "Ativada" : "Desativada"}</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+
                       {account.metadata?.browser_status === "connected" ? (
                         <>
                           {/* Check status button */}
@@ -1013,7 +1060,7 @@ export default function WhatsAppConnectionPage() {
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  onClick={() => checkAccountStatus(account)}
+                                  onClick={() => checkAccountStatus(account, account.metadata?.auto_reconnect_enabled !== false)}
                                   disabled={checkingStatus[account.id]}
                                   className="text-muted-foreground hover:text-foreground"
                                 >
