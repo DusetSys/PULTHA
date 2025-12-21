@@ -42,6 +42,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Switch } from "@/components/ui/switch";
 import BrowserSessionsPanel from "@/components/BrowserSessionsPanel";
+import PuppeteerWhatsAppPanel from "@/components/PuppeteerWhatsAppPanel";
 
 interface SessionState {
   hyperbrowser_session_id?: string;
@@ -1055,6 +1056,47 @@ export default function WhatsAppConnectionPage() {
             </Dialog>
           </div>
         </div>
+
+        {/* Puppeteer Panel - Self-hosted server */}
+        {accounts.length > 0 && (
+          <PuppeteerWhatsAppPanel
+            accountId={accounts[0].id}
+            accountName={accounts[0].account_name}
+            onConnected={async (phoneNumber) => {
+              const account = accounts[0];
+              await supabase
+                .from("social_accounts")
+                .update({
+                  is_active: true,
+                  is_verified: true,
+                  metadata: JSON.parse(JSON.stringify({
+                    ...account.metadata,
+                    phone_number: phoneNumber || account.metadata?.phone_number,
+                    browser_status: "connected",
+                    last_connected_at: new Date().toISOString(),
+                    connection_type: "puppeteer",
+                  })),
+                })
+                .eq("id", account.id);
+              toast({ title: "WhatsApp conectado via Puppeteer!" });
+              await fetchAccounts();
+            }}
+            onDisconnected={async () => {
+              const account = accounts[0];
+              await supabase
+                .from("social_accounts")
+                .update({
+                  is_active: false,
+                  metadata: JSON.parse(JSON.stringify({
+                    ...account.metadata,
+                    browser_status: "disconnected",
+                  })),
+                })
+                .eq("id", account.id);
+              await fetchAccounts();
+            }}
+          />
+        )}
 
         {/* Info Card */}
         <Card className="border-whatsapp/30 bg-whatsapp/5">
