@@ -152,6 +152,14 @@ export default function WhatsAppConnectionPage() {
     return response.data;
   };
 
+  const openManualWhatsAppWeb = () => {
+    window.open("https://web.whatsapp.com", "_blank");
+    toast({
+      title: "WhatsApp Web aberto",
+      description: "Escaneie o QR code manualmente no WhatsApp Web.",
+    });
+  };
+
   const startConnection = async (accountId: string) => {
     setConnectingAccountId(accountId);
     setShowConnectDialog(true);
@@ -180,11 +188,15 @@ export default function WhatsAppConnectionPage() {
       }
     } catch (error) {
       console.error("Error starting connection:", error);
+      
+      // Fallback: open WhatsApp Web in a new tab for manual connection
       toast({
-        title: "Erro ao conectar",
-        description: error instanceof Error ? error.message : "Erro desconhecido",
+        title: "Hyperbrowser indisponível",
+        description: "Abrindo WhatsApp Web para conexão manual...",
         variant: "destructive",
       });
+      
+      openManualWhatsAppWeb();
       setShowConnectDialog(false);
       setConnectingAccountId(null);
     } finally {
