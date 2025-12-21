@@ -87,6 +87,8 @@ export default function WhatsAppConnectionPage() {
   const [qrScreenshotLoading, setQrScreenshotLoading] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState<Record<string, boolean>>({});
   const [lastStatusCheck, setLastStatusCheck] = useState<Date | null>(null);
+  const [autoReconnecting, setAutoReconnecting] = useState<Record<string, boolean>>({});
+  const [reconnectAttempts, setReconnectAttempts] = useState<Record<string, number>>({});
 
   // Timer para expiração do QR code
   useEffect(() => {
@@ -122,7 +124,164 @@ export default function WhatsAppConnectionPage() {
   }, [user]);
 
   // Periodic background check for connected accounts
-  const checkAccountStatus = useCallback(async (account: WhatsAppAccount) => {
+  // Auto-reconnect function
+  const autoReconnect = useCallback(async (account: WhatsAppAccount) => {
+    const maxAttempts = 3;
+    const currentAttempts = reconnectAttempts[account.id] || 0;
+
+    if (currentAttempts >= maxAttempts) {
+      console.log(`[WhatsApp] Max reconnect attempts reached for ${account.account_name}`);
+      toast({
+        title: "Reconexão falhou",
+        description: `${account.account_name}: Tente reconectar manualmente`,
+        variant: "destructive",
+      });
+      setReconnectAttempts(prev => ({ ...prev, [account.id]: 0 }));
+      return false;
+    }
+
+    setAutoReconnecting(prev => ({ ...prev, [account.id]: true }));
+    setReconnectAttempts(prev => ({ ...prev, [account.id]: currentAttempts + 1 }));
+
+    try {
+      console.log(`[WhatsApp] Auto-reconnecting ${account.account_name} (attempt ${currentAttempts + 1}/${maxAttempts})`);
+      
+      // First, try to restore saved session
+      const { data: restoreData, error: restoreError } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: {
+          action: "restore_session",
+          accountId: account.id,
+        },
+      });
+
+      if (!restoreError && restoreData?.success && restoreData?.restored) {
+        console.log(`[WhatsApp] Session restored for ${account.account_name}`);
+        
+        // Update account status
+        await supabase
+          .from("social_accounts")
+          .update({
+            is_active: true,
+            is_verified: true,
+            metadata: {
+              phone_number: account.metadata?.phone_number ?? null,
+              browser_status: "connected",
+              last_connected_at: new Date().toISOString(),
+              hyperbrowser_session_id: restoreData.sessionId,
+            },
+          })
+          .eq("id", account.id);
+
+        toast({
+          title: "Reconectado automaticamente!",
+          description: `${account.account_name} está ativo novamente`,
+        });
+        
+        setReconnectAttempts(prev => ({ ...prev, [account.id]: 0 }));
+        await fetchAccounts();
+        return true;
+      }
+
+      // If restore failed, try creating a new session silently
+      console.log(`[WhatsApp] Restore failed, creating new session for ${account.account_name}`);
+      
+      const { data: createData, error: createError } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: {
+          action: "create_session",
+        },
+      });
+
+      if (!createError && createData?.success && createData?.sessionId) {
+        // Navigate to WhatsApp Web
+        await supabase.functions.invoke("hyperbrowser-session", {
+          body: {
+            action: "navigate",
+            sessionId: createData.sessionId,
+            url: "https://web.whatsapp.com",
+          },
+        });
+
+        // Wait a bit and check if already logged in (session might have cookies)
+        await new Promise(resolve => setTimeout(resolve, 5000));
+
+        const { data: scrapeData } = await supabase.functions.invoke("hyperbrowser-session", {
+          body: {
+            action: "scrape_with_screenshot",
+            sessionId: createData.sessionId,
+            url: "https://web.whatsapp.com",
+          },
+        });
+
+        const html = scrapeData?.data?.html || "";
+        const isConnected =
+          html.includes("pane-side") ||
+          html.includes('data-testid="chat-list"') ||
+          html.includes('data-testid="default-user"');
+
+        if (isConnected) {
+          console.log(`[WhatsApp] Auto-login successful for ${account.account_name}`);
+          
+          // Save session and update account
+          await supabase.functions.invoke("hyperbrowser-session", {
+            body: {
+              action: "save_session",
+              sessionId: createData.sessionId,
+              accountId: account.id,
+            },
+          });
+
+          await supabase
+            .from("social_accounts")
+            .update({
+              is_active: true,
+              is_verified: true,
+              metadata: {
+                phone_number: account.metadata?.phone_number ?? null,
+                browser_status: "connected",
+                last_connected_at: new Date().toISOString(),
+                hyperbrowser_session_id: createData.sessionId,
+              },
+            })
+            .eq("id", account.id);
+
+          toast({
+            title: "Reconectado automaticamente!",
+            description: `${account.account_name} está ativo novamente`,
+          });
+          
+          setReconnectAttempts(prev => ({ ...prev, [account.id]: 0 }));
+          await fetchAccounts();
+          return true;
+        } else {
+          // QR code needed, stop session and notify user
+          await supabase.functions.invoke("hyperbrowser-session", {
+            body: {
+              action: "stop_session",
+              sessionId: createData.sessionId,
+            },
+          });
+
+          toast({
+            title: "Reconexão requer QR Code",
+            description: `${account.account_name}: Clique em 'Restaurar' para escanear`,
+            variant: "destructive",
+          });
+          
+          setReconnectAttempts(prev => ({ ...prev, [account.id]: 0 }));
+          return false;
+        }
+      }
+
+      return false;
+    } catch (err) {
+      console.error("[WhatsApp] Auto-reconnect error:", err);
+      return false;
+    } finally {
+      setAutoReconnecting(prev => ({ ...prev, [account.id]: false }));
+    }
+  }, [reconnectAttempts, toast]);
+
+  const checkAccountStatus = useCallback(async (account: WhatsAppAccount, autoReconnectEnabled = true) => {
     if (!account.metadata?.hyperbrowser_session_id) return;
     
     setCheckingStatus(prev => ({ ...prev, [account.id]: true }));
@@ -138,6 +297,8 @@ export default function WhatsAppConnectionPage() {
       if (error || !data?.success) {
         // Session is no longer active
         console.log(`[WhatsApp] Account ${account.account_name} session expired`);
+        
+        // Update status to disconnected first
         await supabase
           .from("social_accounts")
           .update({
@@ -149,12 +310,26 @@ export default function WhatsAppConnectionPage() {
           })
           .eq("id", account.id);
         
-        toast({ 
-          title: "Sessão expirada", 
-          description: `${account.account_name} precisa reconectar`,
-          variant: "destructive" 
-        });
         await fetchAccounts();
+
+        // Try auto-reconnect if enabled
+        if (autoReconnectEnabled) {
+          toast({ 
+            title: "Sessão expirada", 
+            description: `Tentando reconectar ${account.account_name}...`,
+          });
+          
+          // Small delay before reconnect attempt
+          setTimeout(() => {
+            autoReconnect(account);
+          }, 2000);
+        } else {
+          toast({ 
+            title: "Sessão expirada", 
+            description: `${account.account_name} precisa reconectar`,
+            variant: "destructive" 
+          });
+        }
       } else {
         const sessionStatus = data?.session?.status || data?.session?.session?.status;
         if (sessionStatus !== 'active') {
@@ -167,7 +342,7 @@ export default function WhatsAppConnectionPage() {
       setCheckingStatus(prev => ({ ...prev, [account.id]: false }));
       setLastStatusCheck(new Date());
     }
-  }, [toast]);
+  }, [toast, autoReconnect]);
 
   // Run periodic check every 5 minutes
   useEffect(() => {
@@ -782,6 +957,23 @@ export default function WhatsAppConnectionPage() {
                           {/* Checking status indicator */}
                           {checkingStatus[account.id] && (
                             <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />
+                          )}
+                          {/* Auto-reconnecting indicator */}
+                          {autoReconnecting[account.id] && (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger>
+                                  <Badge variant="outline" className="bg-orange-500/10 text-orange-500 border-orange-500/30 text-xs px-1.5 py-0.5 animate-pulse">
+                                    <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                                    Reconectando...
+                                  </Badge>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  <p>Tentando restaurar a conexão automaticamente</p>
+                                  <p className="text-xs text-muted-foreground">Tentativa {reconnectAttempts[account.id] || 1} de 3</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
                           )}
                         </div>
                         <div className="flex items-center gap-2 mt-1">
