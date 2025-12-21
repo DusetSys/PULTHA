@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { ToastAction } from "@/components/ui/toast";
 import type { Json } from "@/integrations/supabase/types";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
@@ -40,10 +39,10 @@ import {
   Edit2,
   Globe,
   MessageSquare,
-  Copy,
   Monitor,
   Zap,
-  AlertTriangle,
+  Play,
+  Eye,
 } from "lucide-react";
 
 interface AccountMetadata {
@@ -51,6 +50,8 @@ interface AccountMetadata {
   phone_number?: string;
   last_connected_at?: string;
   connection_type?: string;
+  hyperbrowser_session_id?: string;
+  hyperbrowser_live_url?: string;
 }
 
 interface WhatsAppAccount {
@@ -75,28 +76,24 @@ export default function WhatsAppConnectionPage() {
   // Connection flow state
   const [connectingAccountId, setConnectingAccountId] = useState<string | null>(null);
   const [showConnectDialog, setShowConnectDialog] = useState(false);
-  const [testingAccountId, setTestingAccountId] = useState<string | null>(null);
-  const [whatsappWindow, setWhatsappWindow] = useState<Window | null>(null);
+  const [checkingConnection, setCheckingConnection] = useState(false);
+  const [sessionLiveUrl, setSessionLiveUrl] = useState<string | null>(null);
 
   // Fetch accounts on mount
   useEffect(() => {
     if (user) void fetchAccounts();
   }, [user]);
 
-  // Check if WhatsApp window was closed
+  // Poll connection status while dialog is open
   useEffect(() => {
-    if (!whatsappWindow) return;
-    
-    const interval = setInterval(() => {
-      if (whatsappWindow.closed) {
-        setWhatsappWindow(null);
-        setConnectingAccountId(null);
-        setShowConnectDialog(false);
-      }
-    }, 1000);
-    
+    if (!showConnectDialog || !connectingAccountId) return;
+
+    const interval = setInterval(async () => {
+      await checkConnectionStatus(connectingAccountId);
+    }, 5000);
+
     return () => clearInterval(interval);
-  }, [whatsappWindow]);
+  }, [showConnectDialog, connectingAccountId]);
 
   const fetchAccounts = async () => {
     if (!user) return;
@@ -127,154 +124,146 @@ export default function WhatsAppConnectionPage() {
     }
   };
 
-  const WHATSAPP_WEB_URL = "https://web.whatsapp.com/";
-
-  const openExternalNoReferrer = (url: string) => {
-    const a = document.createElement("a");
-    a.href = url;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-    a.referrerPolicy = "no-referrer";
-    a.click();
-  };
-
-  const openWhatsAppWebInTab = () => {
-    openExternalNoReferrer(WHATSAPP_WEB_URL);
-  };
-
-  // Hyperbrowser functions removed - using manual WhatsApp Web connection only
-
-
-  const openWhatsAppWebWindow = (existing?: Window | null) => {
-    if (existing && !existing.closed) {
-      try {
-        existing.focus();
-        return existing;
-      } catch {
-        // ignore and fall through
-      }
-    }
-
-    // Open WhatsApp Web directly instead of about:blank to avoid cross-origin issues
-    const win = window.open(WHATSAPP_WEB_URL, "_blank");
-
-    if (win) {
-      win.focus();
-      return win;
-    }
-
-    // Popup blocked → show toast with action button
-    toast({
-      title: "Pop-up bloqueado",
-      description: "Seu navegador bloqueou a janela. Clique para abrir em nova aba.",
-      action: (
-        <ToastAction altText="Abrir em nova aba" onClick={openWhatsAppWebInTab}>
-          Abrir
-        </ToastAction>
-      ),
-      duration: 10000,
+  const callAutomation = async (action: string, accountId: string, extraData?: Record<string, any>) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    
+    const response = await supabase.functions.invoke("whatsapp-automation", {
+      body: { action, accountId, ...extraData },
+      headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : undefined,
     });
 
-    return null;
-  };
-
-  const testConnection = async (account: WhatsAppAccount) => {
-    setTestingAccountId(account.id);
-    
-    try {
-      // Try to open a small test connection to WhatsApp Web
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
-      
-      // Since we can't directly test WhatsApp Web connectivity from the browser,
-      // we'll verify the metadata status and simulate a check
-      const isConnected = account.is_verified && account.metadata?.browser_status === "connected";
-      const lastConnected = account.metadata?.last_connected_at;
-      
-      await new Promise(resolve => setTimeout(resolve, 1500)); // Simulate check
-      
-      clearTimeout(timeoutId);
-      
-      if (isConnected && lastConnected) {
-        const lastConnectedDate = new Date(lastConnected);
-        const hoursSinceConnect = (Date.now() - lastConnectedDate.getTime()) / (1000 * 60 * 60);
-        
-        if (hoursSinceConnect < 24) {
-          toast({
-            title: "Conexão ativa",
-            description: (
-              <div className="flex flex-col gap-1">
-                <span>WhatsApp Web está conectado e funcionando.</span>
-                <span className="text-xs text-muted-foreground">
-                  Última conexão: {lastConnectedDate.toLocaleString("pt-BR")}
-                </span>
-              </div>
-            ),
-          });
-        } else {
-          toast({
-            title: "Verifique a conexão",
-            description: "A sessão pode estar expirada. Recomendamos reconectar.",
-            variant: "destructive",
-          });
-        }
-      } else if (account.metadata?.browser_status === "connecting") {
-        toast({
-          title: "Aguardando conexão",
-          description: "A conta está em processo de conexão. Escaneie o QR Code no WhatsApp Web.",
-        });
-      } else {
-        toast({
-          title: "Não conectado",
-          description: "Esta conta não está conectada ao WhatsApp Web. Clique em 'Abrir WhatsApp Web' para conectar.",
-          variant: "destructive",
-        });
-      }
-    } catch (error) {
-      toast({
-        title: "Erro no teste",
-        description: "Não foi possível verificar a conexão. Tente novamente.",
-        variant: "destructive",
-      });
-    } finally {
-      setTestingAccountId(null);
+    if (response.error) {
+      throw new Error(response.error.message);
     }
+
+    return response.data;
   };
 
   const startConnection = async (accountId: string) => {
     setConnectingAccountId(accountId);
     setShowConnectDialog(true);
+    setCheckingConnection(true);
 
-    // IMPORTANT: open window synchronously (before any await) to avoid popup blockers
-    const win = openWhatsAppWebWindow();
-    setWhatsappWindow(win);
-
-    // Force manual flow (no session) and clear any previous session data
     try {
-      const account = accounts.find((a) => a.id === accountId);
-      const cleaned = {
-        ...(account?.metadata ?? {}),
-        browser_status: "connecting",
-        connection_type: "whatsapp-web-manual",
-      } as any;
+      // Create Hyperbrowser session and navigate to WhatsApp Web
+      const result = await callAutomation("create_session", accountId);
+      
+      if (result.success) {
+        setSessionLiveUrl(result.liveUrl);
+        
+        // Open the live view in a new tab
+        if (result.liveUrl) {
+          window.open(result.liveUrl, "_blank");
+        }
 
-      await supabase
-        .from("social_accounts")
-        .update({ metadata: JSON.parse(JSON.stringify(cleaned)) })
-        .eq("id", accountId);
+        toast({
+          title: "Sessão criada!",
+          description: "Escaneie o QR code na janela aberta para conectar.",
+        });
 
+        await fetchAccounts();
+      } else {
+        throw new Error(result.error || "Falha ao criar sessão");
+      }
+    } catch (error) {
+      console.error("Error starting connection:", error);
+      toast({
+        title: "Erro ao conectar",
+        description: error instanceof Error ? error.message : "Erro desconhecido",
+        variant: "destructive",
+      });
+      setShowConnectDialog(false);
+      setConnectingAccountId(null);
+    } finally {
+      setCheckingConnection(false);
+    }
+  };
+
+  const checkConnectionStatus = async (accountId: string) => {
+    try {
+      const result = await callAutomation("check_connection", accountId);
+      
+      if (result.connected) {
+        toast({
+          title: "WhatsApp conectado!",
+          description: "Sua conta está pronta para usar.",
+        });
+        setShowConnectDialog(false);
+        setConnectingAccountId(null);
+        setSessionLiveUrl(null);
+        await fetchAccounts();
+      }
+    } catch (error) {
+      console.error("Error checking connection:", error);
+    }
+  };
+
+  const openSessionView = async (accountId: string) => {
+    try {
+      const result = await callAutomation("get_session_url", accountId);
+      
+      if (result.liveUrl) {
+        window.open(result.liveUrl, "_blank");
+      } else {
+        toast({
+          title: "Sessão não encontrada",
+          description: "Inicie uma nova conexão para criar uma sessão.",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Erro",
+        description: "Não foi possível abrir a sessão.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const testConnection = async (account: WhatsAppAccount) => {
+    setCheckingConnection(true);
+    
+    try {
+      const result = await callAutomation("check_connection", account.id);
+      
+      if (result.connected) {
+        toast({
+          title: "Conexão ativa!",
+          description: "WhatsApp está conectado e funcionando.",
+        });
+      } else if (result.hasQR) {
+        toast({
+          title: "Aguardando QR code",
+          description: "Escaneie o QR code para conectar.",
+        });
+      } else if (!result.hasSession) {
+        toast({
+          title: "Sem sessão ativa",
+          description: "Clique em 'Conectar' para iniciar uma sessão.",
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Desconectado",
+          description: "A sessão existe mas não está conectada ao WhatsApp.",
+          variant: "destructive",
+        });
+      }
+      
       await fetchAccounts();
-    } catch {
-      // ignore
+    } catch (error) {
+      toast({
+        title: "Erro ao verificar",
+        description: "Não foi possível verificar a conexão.",
+        variant: "destructive",
+      });
+    } finally {
+      setCheckingConnection(false);
     }
   };
 
   const createAndConnect = async () => {
     if (!user || !newAccountName.trim()) return;
-
-    // IMPORTANT: open window synchronously (before any await) to avoid popup blockers
-    const win = openWhatsAppWebWindow();
-    setWhatsappWindow(win);
 
     setCreatingAccount(true);
 
@@ -289,8 +278,8 @@ export default function WhatsAppConnectionPage() {
           is_active: false,
           is_verified: false,
           metadata: {
-            browser_status: "connecting",
-            connection_type: "whatsapp-web-manual",
+            browser_status: "disconnected",
+            connection_type: "hyperbrowser",
           } as unknown as Json,
         })
         .select()
@@ -298,99 +287,24 @@ export default function WhatsAppConnectionPage() {
 
       if (error) throw error;
 
-      toast({ title: "Conta criada! Abrindo WhatsApp Web..." });
       setShowNewAccountDialog(false);
       setNewAccountName("");
-
-      // Refresh accounts list
+      
       await fetchAccounts();
-
-      // Show connect dialog for the newly created account
-      setConnectingAccountId(newAccount.id);
-      setShowConnectDialog(true);
+      
+      // Start connection for the new account
+      await startConnection(newAccount.id);
     } catch (error) {
-      try {
-        win?.close();
-      } catch {
-        // ignore
-      }
       toast({ title: "Erro ao criar conta", variant: "destructive" });
     } finally {
       setCreatingAccount(false);
     }
   };
 
-  const confirmConnection = async () => {
-    if (!connectingAccountId) return;
-    
-    try {
-      const account = accounts.find(a => a.id === connectingAccountId);
-      
-      await supabase
-        .from("social_accounts")
-        .update({
-          is_active: true,
-          is_verified: true,
-          metadata: JSON.parse(JSON.stringify({
-            ...account?.metadata,
-            browser_status: "connected",
-            last_connected_at: new Date().toISOString(),
-            connection_type: "whatsapp-web-manual",
-          })),
-        })
-        .eq("id", connectingAccountId);
-
-      toast({ 
-        title: "WhatsApp conectado!", 
-        description: "Conta vinculada com sucesso." 
-      });
-      
-      // Close window and refresh
-      if (whatsappWindow && !whatsappWindow.closed) {
-        whatsappWindow.close();
-      }
-      setWhatsappWindow(null);
-      setShowConnectDialog(false);
-      setConnectingAccountId(null);
-      await fetchAccounts();
-      
-    } catch (error) {
-      toast({ title: "Erro ao confirmar conexão", variant: "destructive" });
-    }
-  };
-
-  const cancelConnection = async () => {
-    // If we were connecting a new account, delete it
-    if (connectingAccountId) {
-      const account = accounts.find(a => a.id === connectingAccountId);
-      if (account && !account.is_verified) {
-        await supabase.from("social_accounts").delete().eq("id", connectingAccountId);
-      }
-    }
-    
-    if (whatsappWindow && !whatsappWindow.closed) {
-      whatsappWindow.close();
-    }
-    setWhatsappWindow(null);
-    setShowConnectDialog(false);
-    setConnectingAccountId(null);
-    await fetchAccounts();
-  };
-
   const disconnectAccount = async (account: WhatsAppAccount) => {
     try {
-      await supabase
-        .from("social_accounts")
-        .update({
-          is_active: false,
-          is_verified: false,
-          metadata: JSON.parse(JSON.stringify({
-            ...account.metadata,
-            browser_status: "disconnected",
-          })),
-        })
-        .eq("id", account.id);
-
+      await callAutomation("close_session", account.id);
+      
       toast({ title: "Conta desconectada" });
       await fetchAccounts();
     } catch (error) {
@@ -398,30 +312,13 @@ export default function WhatsAppConnectionPage() {
     }
   };
 
-  const clearSessionData = async (account: WhatsAppAccount) => {
-    try {
-      const cleanedMeta = { ...(account.metadata ?? {}) } as any;
-      cleanedMeta.browser_status = "disconnected";
-      cleanedMeta.connection_type = undefined;
-
-      await supabase
-        .from("social_accounts")
-        .update({
-          is_active: false,
-          is_verified: false,
-          metadata: JSON.parse(JSON.stringify(cleanedMeta)),
-        })
-        .eq("id", account.id);
-
-      toast({ title: "Dados de sessão limpos" });
-      await fetchAccounts();
-    } catch (error) {
-      toast({ title: "Erro ao limpar sessão", variant: "destructive" });
-    }
-  };
-
   const deleteAccount = async (account: WhatsAppAccount) => {
     try {
+      // Close session first if exists
+      if (account.metadata?.hyperbrowser_session_id) {
+        await callAutomation("close_session", account.id).catch(() => {});
+      }
+      
       await supabase.from("social_accounts").delete().eq("id", account.id);
       toast({ title: "Conta removida" });
       await fetchAccounts();
@@ -443,6 +340,8 @@ export default function WhatsAppConnectionPage() {
   };
 
   const getStatusBadge = (account: WhatsAppAccount) => {
+    const hasSession = !!account.metadata?.hyperbrowser_session_id;
+    
     if (account.is_verified && account.metadata?.browser_status === "connected") {
       return (
         <Badge className="bg-green-500/20 text-green-500 border-green-500/30">
@@ -451,6 +350,16 @@ export default function WhatsAppConnectionPage() {
         </Badge>
       );
     }
+    
+    if (hasSession && account.metadata?.browser_status === "connecting") {
+      return (
+        <Badge className="bg-yellow-500/20 text-yellow-500 border-yellow-500/30">
+          <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+          Aguardando QR
+        </Badge>
+      );
+    }
+    
     return (
       <Badge variant="secondary">
         <XCircle className="w-3 h-3 mr-1" />
@@ -464,7 +373,7 @@ export default function WhatsAppConnectionPage() {
   return (
     <DashboardLayout
       title="Conexão WhatsApp"
-      description="Conecte suas contas usando o WhatsApp Web"
+      description="Conecte suas contas usando automação do navegador"
     >
       <div className="space-y-6 max-w-4xl mx-auto">
         {/* Header */}
@@ -500,106 +409,41 @@ export default function WhatsAppConnectionPage() {
         {/* Instructions Card */}
         <Card className="border-whatsapp/30 bg-gradient-to-br from-whatsapp/5 to-whatsapp/10">
           <CardContent className="p-6">
-            <div className="space-y-6">
-              {/* Main Instructions */}
+            <div className="space-y-4">
               <div className="flex items-start gap-4">
                 <div className="w-12 h-12 rounded-xl bg-whatsapp/20 flex items-center justify-center shrink-0">
-                  <QrCode className="w-6 h-6 text-whatsapp" />
+                  <Monitor className="w-6 h-6 text-whatsapp" />
                 </div>
                 <div className="flex-1">
-                  <h3 className="font-semibold text-lg mb-3">Como conectar sua conta WhatsApp</h3>
-                  <div className="grid gap-3">
-                    <div className="flex items-start gap-3">
-                      <span className="bg-whatsapp text-white w-6 h-6 rounded-full flex items-center justify-center text-sm font-medium shrink-0">1</span>
-                      <div>
-                        <p className="text-sm font-medium">Clique em "Adicionar Conta"</p>
-                        <p className="text-xs text-muted-foreground">Dê um nome para identificar esta conta (ex: "Comercial", "Pessoal")</p>
+                  <h3 className="font-semibold text-lg mb-2">Automação via Navegador</h3>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    O sistema abre uma sessão de navegador em nuvem com o WhatsApp Web. 
+                    Você escaneia o QR code uma vez e a sessão fica salva para envios automáticos.
+                  </p>
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <div className="bg-background/50 rounded-lg p-3 border border-border/50">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="bg-whatsapp text-white w-5 h-5 rounded-full flex items-center justify-center text-xs">1</span>
+                        <span className="text-sm font-medium">Crie a conta</span>
                       </div>
+                      <p className="text-xs text-muted-foreground">Dê um nome para identificar</p>
                     </div>
-                    <div className="flex items-start gap-3">
-                      <span className="bg-whatsapp text-white w-6 h-6 rounded-full flex items-center justify-center text-sm font-medium shrink-0">2</span>
-                      <div>
-                        <p className="text-sm font-medium">WhatsApp Web abrirá em nova janela</p>
-                        <p className="text-xs text-muted-foreground">Aguarde o QR Code aparecer na tela</p>
+                    <div className="bg-background/50 rounded-lg p-3 border border-border/50">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="bg-whatsapp text-white w-5 h-5 rounded-full flex items-center justify-center text-xs">2</span>
+                        <span className="text-sm font-medium">Escaneie o QR</span>
                       </div>
+                      <p className="text-xs text-muted-foreground">No navegador que abrir</p>
                     </div>
-                    <div className="flex items-start gap-3">
-                      <span className="bg-whatsapp text-white w-6 h-6 rounded-full flex items-center justify-center text-sm font-medium shrink-0">3</span>
-                      <div>
-                        <p className="text-sm font-medium">Abra o WhatsApp no celular e escaneie</p>
-                        <div className="mt-2 grid sm:grid-cols-2 gap-2">
-                          <div className="bg-background/50 rounded-lg p-2.5 border border-border/50">
-                            <p className="text-xs font-medium text-foreground mb-1">📱 Android</p>
-                            <p className="text-xs text-muted-foreground">Menu (⋮) → Dispositivos conectados → Conectar um dispositivo</p>
-                          </div>
-                          <div className="bg-background/50 rounded-lg p-2.5 border border-border/50">
-                            <p className="text-xs font-medium text-foreground mb-1">🍎 iPhone</p>
-                            <p className="text-xs text-muted-foreground">Configurações → Dispositivos conectados → Conectar um dispositivo</p>
-                          </div>
-                        </div>
+                    <div className="bg-background/50 rounded-lg p-3 border border-border/50">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="bg-whatsapp text-white w-5 h-5 rounded-full flex items-center justify-center text-xs">3</span>
+                        <span className="text-sm font-medium">Pronto!</span>
                       </div>
-                    </div>
-                    <div className="flex items-start gap-3">
-                      <span className="bg-whatsapp text-white w-6 h-6 rounded-full flex items-center justify-center text-sm font-medium shrink-0">4</span>
-                      <div>
-                        <p className="text-sm font-medium">Confirme a conexão</p>
-                        <p className="text-xs text-muted-foreground">Após ver suas conversas no WhatsApp Web, clique em "Confirmar Conexão" aqui</p>
-                      </div>
+                      <p className="text-xs text-muted-foreground">Envie mensagens automáticas</p>
                     </div>
                   </div>
                 </div>
-              </div>
-
-              {/* Important Notes */}
-              <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-4">
-                <p className="text-sm font-medium text-blue-600 dark:text-blue-400 mb-2 flex items-center gap-2">
-                  <Monitor className="w-4 h-4" />
-                  Mantenha a janela do WhatsApp Web aberta
-                </p>
-                <ul className="text-xs text-muted-foreground space-y-1">
-                  <li>• A conexão é feita via WhatsApp Web padrão - você controla sua própria sessão</li>
-                  <li>• Mantenha o WhatsApp Web aberto enquanto usa as automações</li>
-                  <li>• Você pode conectar até 4 dispositivos por número</li>
-                  <li>• O celular deve ter conexão com a internet</li>
-                </ul>
-              </div>
-
-              {/* Troubleshooting */}
-              <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-4">
-                <p className="text-sm font-medium text-yellow-600 dark:text-yellow-400 mb-2">
-                  ⚠️ Janela bloqueada ou erro ao abrir?
-                </p>
-                <p className="text-xs text-muted-foreground mb-3">
-                  Alguns navegadores bloqueiam pop-ups. Use uma destas opções:
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" size="sm" asChild className="text-xs">
-                    <a
-                      href={WHATSAPP_WEB_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      referrerPolicy="no-referrer"
-                    >
-                      <ExternalLink className="w-3 h-3 mr-1" />
-                      Abrir WhatsApp Web
-                    </a>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-xs"
-                    onClick={() => {
-                      navigator.clipboard.writeText("https://web.whatsapp.com");
-                      toast({ title: "Link copiado!", description: "Cole na barra de endereços do navegador" });
-                    }}
-                  >
-                    <Copy className="w-3 h-3 mr-1" />
-                    Copiar Link
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground mt-2">
-                  💡 Dica: permita pop-ups para este site nas configurações do navegador
-                </p>
               </div>
             </div>
           </CardContent>
@@ -632,6 +476,7 @@ export default function WhatsAppConnectionPage() {
             <div className="grid gap-3">
               {accounts.map((account) => {
                 const isConnected = account.is_verified && account.metadata?.browser_status === "connected";
+                const hasSession = !!account.metadata?.hyperbrowser_session_id;
                 
                 return (
                   <Card key={account.id} className={`transition-all ${isConnected ? "border-green-500/30" : ""}`}>
@@ -646,9 +491,12 @@ export default function WhatsAppConnectionPage() {
                           <div>
                             <div className="flex items-center gap-2">
                               <h3 className="font-medium">{account.account_name}</h3>
-                              <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                                Manual
-                              </Badge>
+                              {hasSession && (
+                                <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                                  <Monitor className="w-2.5 h-2.5 mr-0.5" />
+                                  Automação
+                                </Badge>
+                              )}
                             </div>
                             <div className="flex items-center gap-2 mt-1">
                               {getStatusBadge(account)}
@@ -667,29 +515,45 @@ export default function WhatsAppConnectionPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => testConnection(account)}
-                            disabled={testingAccountId === account.id}
+                            disabled={checkingConnection}
                             className="text-muted-foreground hover:text-foreground"
                           >
-                            {testingAccountId === account.id ? (
+                            {checkingConnection ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
                             ) : (
                               <Zap className="w-4 h-4" />
                             )}
-                            <span className="ml-1 hidden sm:inline">Testar</span>
+                            <span className="ml-1 hidden sm:inline">Verificar</span>
                           </Button>
 
+                          {/* View Session Button */}
+                          {hasSession && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openSessionView(account.id)}
+                              className="text-muted-foreground hover:text-foreground"
+                            >
+                              <Eye className="w-4 h-4" />
+                              <span className="ml-1 hidden sm:inline">Ver</span>
+                            </Button>
+                          )}
+
                           {!isConnected ? (
-                            <>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => startConnection(account.id)}
-                                className="border-whatsapp text-whatsapp hover:bg-whatsapp/10"
-                              >
-                                <Globe className="w-4 h-4 mr-1" />
-                                Abrir WhatsApp Web
-                              </Button>
-                            </>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => startConnection(account.id)}
+                              disabled={connectingAccountId === account.id}
+                              className="border-whatsapp text-whatsapp hover:bg-whatsapp/10"
+                            >
+                              {connectingAccountId === account.id ? (
+                                <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                              ) : (
+                                <Play className="w-4 h-4 mr-1" />
+                              )}
+                              Conectar
+                            </Button>
                           ) : (
                             <Button
                               variant="outline"
@@ -712,13 +576,15 @@ export default function WhatsAppConnectionPage() {
                                 <Edit2 className="w-4 h-4 mr-2" />
                                 Renomear
                               </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => openWhatsAppWebInTab()}>
-                                <Globe className="w-4 h-4 mr-2" />
-                                Abrir WhatsApp Web
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => clearSessionData(account)}>
+                              {hasSession && (
+                                <DropdownMenuItem onClick={() => openSessionView(account.id)}>
+                                  <Eye className="w-4 h-4 mr-2" />
+                                  Ver Sessão
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuItem onClick={() => disconnectAccount(account)}>
                                 <RefreshCw className="w-4 h-4 mr-2" />
-                                Limpar Dados de Sessão
+                                Reiniciar Sessão
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem 
@@ -750,7 +616,7 @@ export default function WhatsAppConnectionPage() {
               Adicionar Conta WhatsApp
             </DialogTitle>
             <DialogDescription>
-              Crie uma conta e abra o WhatsApp Web para escanear o QR Code no seu celular.
+              Uma sessão de navegador será criada para você escanear o QR code.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
@@ -774,16 +640,22 @@ export default function WhatsAppConnectionPage() {
               {creatingAccount ? (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
               ) : (
-                <ExternalLink className="w-4 h-4 mr-2" />
+                <Play className="w-4 h-4 mr-2" />
               )}
-              Criar e Abrir WhatsApp Web
+              Criar e Conectar
             </Button>
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* Connection Confirmation Dialog */}
-      <Dialog open={showConnectDialog} onOpenChange={(open) => !open && cancelConnection()}>
+      {/* Connection Dialog */}
+      <Dialog open={showConnectDialog} onOpenChange={(open) => {
+        if (!open) {
+          setShowConnectDialog(false);
+          setConnectingAccountId(null);
+          setSessionLiveUrl(null);
+        }
+      }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -791,65 +663,61 @@ export default function WhatsAppConnectionPage() {
               Escaneie o QR Code
             </DialogTitle>
             <DialogDescription>
-              Se uma janela do WhatsApp Web não abriu, seu navegador pode ter bloqueado o pop-up.
+              Uma janela com o WhatsApp Web foi aberta. Escaneie o QR code com seu celular.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="bg-whatsapp/10 border border-whatsapp/30 rounded-lg p-4">
-              <ol className="text-sm space-y-2">
-                <li className="flex items-start gap-2">
-                  <span className="bg-whatsapp text-white w-5 h-5 rounded-full flex items-center justify-center text-xs shrink-0">1</span>
-                  <span>Abra o <strong>WhatsApp</strong> no celular</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="bg-whatsapp text-white w-5 h-5 rounded-full flex items-center justify-center text-xs shrink-0">2</span>
-                  <span>Toque em <strong>Menu (⋮) → Dispositivos conectados</strong></span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="bg-whatsapp text-white w-5 h-5 rounded-full flex items-center justify-center text-xs shrink-0">3</span>
-                  <span>Toque em <strong>Conectar um dispositivo</strong></span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="bg-whatsapp text-white w-5 h-5 rounded-full flex items-center justify-center text-xs shrink-0">4</span>
-                  <span>Escaneie o QR Code na janela aberta</span>
-                </li>
-              </ol>
+              <div className="flex items-center justify-center mb-4">
+                <Loader2 className="w-8 h-8 animate-spin text-whatsapp" />
+              </div>
+              <p className="text-center text-sm text-muted-foreground">
+                Verificando conexão automaticamente...
+              </p>
             </div>
 
+            <ol className="text-sm space-y-2">
+              <li className="flex items-start gap-2">
+                <span className="bg-whatsapp text-white w-5 h-5 rounded-full flex items-center justify-center text-xs shrink-0">1</span>
+                <span>Abra o <strong>WhatsApp</strong> no celular</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="bg-whatsapp text-white w-5 h-5 rounded-full flex items-center justify-center text-xs shrink-0">2</span>
+                <span>Toque em <strong>Menu (⋮) → Dispositivos conectados</strong></span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="bg-whatsapp text-white w-5 h-5 rounded-full flex items-center justify-center text-xs shrink-0">3</span>
+                <span>Toque em <strong>Conectar um dispositivo</strong></span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="bg-whatsapp text-white w-5 h-5 rounded-full flex items-center justify-center text-xs shrink-0">4</span>
+                <span>Escaneie o QR Code na janela aberta</span>
+              </li>
+            </ol>
+
             <div className="flex flex-col gap-2">
+              {sessionLiveUrl && (
+                <Button
+                  variant="outline"
+                  onClick={() => window.open(sessionLiveUrl, "_blank")}
+                  className="w-full"
+                >
+                  <ExternalLink className="w-4 h-4 mr-2" />
+                  Reabrir Janela do WhatsApp
+                </Button>
+              )}
+              
               <Button
                 variant="outline"
                 onClick={() => {
-                  const win = openWhatsAppWebWindow(whatsappWindow);
-                  setWhatsappWindow(win);
+                  setShowConnectDialog(false);
+                  setConnectingAccountId(null);
+                  setSessionLiveUrl(null);
                 }}
-                className="w-full"
               >
-                <ExternalLink className="w-4 h-4 mr-2" />
-                {whatsappWindow && !whatsappWindow.closed ? "Focar na Aba" : "Reabrir WhatsApp Web"}
+                Fechar
               </Button>
-              
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  onClick={cancelConnection}
-                  className="flex-1"
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  onClick={confirmConnection}
-                  className="flex-1 bg-whatsapp hover:bg-whatsapp/90"
-                >
-                  <CheckCircle2 className="w-4 h-4 mr-2" />
-                  Confirmar
-                </Button>
-              </div>
             </div>
-
-            <p className="text-xs text-center text-muted-foreground">
-              Clique em "Confirmar Conexão" após ver suas conversas no WhatsApp Web
-            </p>
           </div>
         </DialogContent>
       </Dialog>

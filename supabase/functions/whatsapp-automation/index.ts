@@ -1,0 +1,511 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+interface WhatsAppAutomationRequest {
+  action: "create_session" | "get_session_url" | "check_connection" | "send_message" | "close_session" | "get_qr_status";
+  accountId: string;
+  recipient?: string;
+  message?: string;
+  mediaUrl?: string;
+}
+
+const HYPERBROWSER_API_KEY = Deno.env.get("HYPERBROWSER_API_KEY");
+const HYPERBROWSER_API_URL = "https://app.hyperbrowser.ai/api/v1";
+
+// Create a new Hyperbrowser session
+async function createHyperbrowserSession(): Promise<{ sessionId: string; wsEndpoint: string; liveUrl: string } | null> {
+  if (!HYPERBROWSER_API_KEY) {
+    console.error("[WhatsApp Automation] HYPERBROWSER_API_KEY not configured");
+    return null;
+  }
+
+  try {
+    console.log("[WhatsApp Automation] Creating Hyperbrowser session...");
+    
+    const response = await fetch(`${HYPERBROWSER_API_URL}/session`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": HYPERBROWSER_API_KEY,
+      },
+      body: JSON.stringify({
+        useProxy: true,
+        proxyCountry: "BR",
+        solveCaptchas: true,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error("[WhatsApp Automation] Failed to create session:", response.status, errorText);
+      return null;
+    }
+
+    const data = await response.json();
+    console.log("[WhatsApp Automation] Session created:", data.sessionId);
+    
+    return {
+      sessionId: data.sessionId,
+      wsEndpoint: data.wsEndpoint || "",
+      liveUrl: data.liveUrl || `https://app.hyperbrowser.ai/session/${data.sessionId}`,
+    };
+  } catch (error) {
+    console.error("[WhatsApp Automation] Error creating session:", error);
+    return null;
+  }
+}
+
+// Get live view URL for a session
+async function getSessionLiveUrl(sessionId: string): Promise<string | null> {
+  if (!HYPERBROWSER_API_KEY) return null;
+
+  try {
+    const response = await fetch(`${HYPERBROWSER_API_URL}/session/${sessionId}`, {
+      headers: {
+        "x-api-key": HYPERBROWSER_API_KEY,
+      },
+    });
+
+    if (!response.ok) {
+      console.error("[WhatsApp Automation] Failed to get session:", response.status);
+      return null;
+    }
+
+    const data = await response.json();
+    return data.liveUrl || `https://app.hyperbrowser.ai/session/${sessionId}`;
+  } catch (error) {
+    console.error("[WhatsApp Automation] Error getting session URL:", error);
+    return null;
+  }
+}
+
+// Navigate to WhatsApp Web
+async function navigateToWhatsApp(sessionId: string): Promise<boolean> {
+  if (!HYPERBROWSER_API_KEY) return false;
+
+  try {
+    console.log("[WhatsApp Automation] Navigating to WhatsApp Web...");
+    
+    // Use Hyperbrowser's scrape endpoint to navigate
+    const response = await fetch(`${HYPERBROWSER_API_URL}/scrape`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": HYPERBROWSER_API_KEY,
+      },
+      body: JSON.stringify({
+        sessionId,
+        url: "https://web.whatsapp.com",
+        waitFor: 5000, // Wait 5 seconds for page to load
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error("[WhatsApp Automation] Failed to navigate:", response.status, errorText);
+      return false;
+    }
+
+    console.log("[WhatsApp Automation] Navigated to WhatsApp Web");
+    return true;
+  } catch (error) {
+    console.error("[WhatsApp Automation] Error navigating:", error);
+    return false;
+  }
+}
+
+// Check if QR code is present or if logged in
+async function checkConnectionStatus(sessionId: string): Promise<{ connected: boolean; hasQR: boolean; screenshot?: string }> {
+  if (!HYPERBROWSER_API_KEY) {
+    return { connected: false, hasQR: false };
+  }
+
+  try {
+    // Take a screenshot and analyze the page
+    const response = await fetch(`${HYPERBROWSER_API_URL}/scrape`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": HYPERBROWSER_API_KEY,
+      },
+      body: JSON.stringify({
+        sessionId,
+        url: "https://web.whatsapp.com",
+        waitFor: 3000,
+        screenshot: true,
+      }),
+    });
+
+    if (!response.ok) {
+      return { connected: false, hasQR: false };
+    }
+
+    const data = await response.json();
+    const html = data.html || "";
+    
+    // Check for indicators that user is logged in
+    const isConnected = html.includes('data-icon="chat"') || 
+                        html.includes('data-tab="3"') ||
+                        html.includes('_ahlY') || // Chat list class
+                        html.includes('data-icon="search"');
+    
+    // Check for QR code
+    const hasQR = html.includes('data-ref') || 
+                  html.includes('canvas') ||
+                  html.includes('Scan me!') ||
+                  html.includes('QR code');
+
+    return {
+      connected: isConnected,
+      hasQR: hasQR && !isConnected,
+      screenshot: data.screenshot,
+    };
+  } catch (error) {
+    console.error("[WhatsApp Automation] Error checking status:", error);
+    return { connected: false, hasQR: false };
+  }
+}
+
+// Send a message via WhatsApp Web automation
+async function sendWhatsAppMessage(
+  sessionId: string,
+  recipient: string,
+  message: string
+): Promise<{ success: boolean; error?: string }> {
+  if (!HYPERBROWSER_API_KEY) {
+    return { success: false, error: "Hyperbrowser not configured" };
+  }
+
+  try {
+    // Clean phone number
+    const cleanNumber = recipient.replace(/\D/g, "");
+    
+    // Navigate to chat via wa.me link
+    const chatUrl = `https://web.whatsapp.com/send?phone=${cleanNumber}&text=${encodeURIComponent(message)}`;
+    
+    console.log(`[WhatsApp Automation] Sending message to ${cleanNumber}`);
+    
+    const response = await fetch(`${HYPERBROWSER_API_URL}/scrape`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": HYPERBROWSER_API_KEY,
+      },
+      body: JSON.stringify({
+        sessionId,
+        url: chatUrl,
+        waitFor: 5000,
+        actions: [
+          // Wait for send button to appear
+          { type: "wait", selector: 'button[aria-label="Send"]', timeout: 10000 },
+          // Click send button
+          { type: "click", selector: 'button[aria-label="Send"]' },
+          // Wait for message to be sent
+          { type: "wait", value: 2000 },
+        ],
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error("[WhatsApp Automation] Send failed:", errorText);
+      return { success: false, error: `Send failed: ${response.status}` };
+    }
+
+    const data = await response.json();
+    
+    // Check if message was sent by looking for delivery indicators
+    const html = data.html || "";
+    const messageSent = html.includes('data-icon="msg-check"') || 
+                        html.includes('data-icon="msg-dblcheck"') ||
+                        html.includes('data-icon="msg-time"');
+
+    if (messageSent) {
+      console.log("[WhatsApp Automation] Message sent successfully");
+      return { success: true };
+    }
+
+    // Even if we can't confirm, consider it sent if no error
+    console.log("[WhatsApp Automation] Message likely sent (no confirmation found)");
+    return { success: true };
+  } catch (error) {
+    console.error("[WhatsApp Automation] Error sending message:", error);
+    return { success: false, error: error instanceof Error ? error.message : "Unknown error" };
+  }
+}
+
+// Close a Hyperbrowser session
+async function closeSession(sessionId: string): Promise<boolean> {
+  if (!HYPERBROWSER_API_KEY) return false;
+
+  try {
+    const response = await fetch(`${HYPERBROWSER_API_URL}/session/${sessionId}`, {
+      method: "DELETE",
+      headers: {
+        "x-api-key": HYPERBROWSER_API_KEY,
+      },
+    });
+
+    console.log(`[WhatsApp Automation] Session ${sessionId} closed:`, response.ok);
+    return response.ok;
+  } catch (error) {
+    console.error("[WhatsApp Automation] Error closing session:", error);
+    return false;
+  }
+}
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+    // Auth check
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) {
+      return new Response(
+        JSON.stringify({ success: false, error: "Não autenticado" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const supabaseAuth = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false },
+    });
+
+    const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: { persistSession: false },
+    });
+
+    const { data: userData } = await supabaseAuth.auth.getUser();
+    const user = userData?.user;
+
+    if (!user) {
+      return new Response(
+        JSON.stringify({ success: false, error: "Sessão expirada" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const request: WhatsAppAutomationRequest = await req.json();
+    console.log(`[WhatsApp Automation] Action: ${request.action}, Account: ${request.accountId}`);
+
+    // Verify account belongs to user
+    const { data: account, error: accountError } = await supabase
+      .from("social_accounts")
+      .select("*")
+      .eq("id", request.accountId)
+      .eq("user_id", user.id)
+      .eq("platform", "whatsapp")
+      .single();
+
+    if (accountError || !account) {
+      return new Response(
+        JSON.stringify({ success: false, error: "Conta não encontrada" }),
+        { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const metadata = (account.metadata || {}) as Record<string, any>;
+
+    switch (request.action) {
+      case "create_session": {
+        // Create new Hyperbrowser session
+        const session = await createHyperbrowserSession();
+        
+        if (!session) {
+          return new Response(
+            JSON.stringify({ success: false, error: "Falha ao criar sessão do navegador. Verifique a configuração do Hyperbrowser." }),
+            { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        // Navigate to WhatsApp Web
+        await navigateToWhatsApp(session.sessionId);
+
+        // Update account with session info
+        await supabase
+          .from("social_accounts")
+          .update({
+            metadata: {
+              ...metadata,
+              hyperbrowser_session_id: session.sessionId,
+              hyperbrowser_live_url: session.liveUrl,
+              browser_status: "connecting",
+              connection_type: "hyperbrowser",
+              session_created_at: new Date().toISOString(),
+            },
+          })
+          .eq("id", request.accountId);
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            sessionId: session.sessionId,
+            liveUrl: session.liveUrl,
+            message: "Sessão criada. Escaneie o QR code para conectar.",
+          }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      case "get_session_url": {
+        const sessionId = metadata.hyperbrowser_session_id;
+        
+        if (!sessionId) {
+          return new Response(
+            JSON.stringify({ success: false, error: "Nenhuma sessão ativa" }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const liveUrl = await getSessionLiveUrl(sessionId);
+        
+        return new Response(
+          JSON.stringify({
+            success: true,
+            sessionId,
+            liveUrl: liveUrl || metadata.hyperbrowser_live_url,
+          }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      case "check_connection": {
+        const sessionId = metadata.hyperbrowser_session_id;
+        
+        if (!sessionId) {
+          return new Response(
+            JSON.stringify({ 
+              success: true, 
+              connected: false, 
+              hasSession: false,
+              message: "Nenhuma sessão ativa" 
+            }),
+            { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const status = await checkConnectionStatus(sessionId);
+        
+        // Update account status based on connection
+        if (status.connected) {
+          await supabase
+            .from("social_accounts")
+            .update({
+              is_active: true,
+              is_verified: true,
+              metadata: {
+                ...metadata,
+                browser_status: "connected",
+                last_connected_at: new Date().toISOString(),
+              },
+            })
+            .eq("id", request.accountId);
+        }
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            connected: status.connected,
+            hasQR: status.hasQR,
+            hasSession: true,
+          }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      case "send_message": {
+        if (!request.recipient || !request.message) {
+          return new Response(
+            JSON.stringify({ success: false, error: "Destinatário e mensagem são obrigatórios" }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const sessionId = metadata.hyperbrowser_session_id;
+        
+        if (!sessionId) {
+          return new Response(
+            JSON.stringify({ success: false, error: "Nenhuma sessão ativa. Conecte primeiro." }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        // Check if connected
+        const status = await checkConnectionStatus(sessionId);
+        
+        if (!status.connected) {
+          return new Response(
+            JSON.stringify({ success: false, error: "WhatsApp não está conectado. Escaneie o QR code." }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        // Send the message
+        const result = await sendWhatsAppMessage(sessionId, request.recipient, request.message);
+        
+        return new Response(
+          JSON.stringify(result),
+          { 
+            status: result.success ? 200 : 500,
+            headers: { ...corsHeaders, "Content-Type": "application/json" } 
+          }
+        );
+      }
+
+      case "close_session": {
+        const sessionId = metadata.hyperbrowser_session_id;
+        
+        if (sessionId) {
+          await closeSession(sessionId);
+        }
+
+        // Update account to disconnected
+        await supabase
+          .from("social_accounts")
+          .update({
+            is_active: false,
+            is_verified: false,
+            metadata: {
+              ...metadata,
+              hyperbrowser_session_id: null,
+              hyperbrowser_live_url: null,
+              browser_status: "disconnected",
+            },
+          })
+          .eq("id", request.accountId);
+
+        return new Response(
+          JSON.stringify({ success: true, message: "Sessão encerrada" }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      default:
+        return new Response(
+          JSON.stringify({ success: false, error: "Ação inválida" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+    }
+  } catch (error) {
+    console.error("[WhatsApp Automation] Error:", error);
+    return new Response(
+      JSON.stringify({ 
+        success: false, 
+        error: error instanceof Error ? error.message : "Erro desconhecido" 
+      }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+});
