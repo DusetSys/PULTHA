@@ -12,6 +12,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { useWhatsAppLocalSession, LocalWhatsAppSession } from "@/hooks/useWhatsAppLocalSession";
+import { WhatsAppExtensionGuide } from "@/components/WhatsAppExtensionGuide";
 import { 
   Plus, 
   RefreshCw, 
@@ -351,12 +352,14 @@ export default function WhatsAppPage() {
       return;
     }
 
+    setSending(true);
+
     // Clean phone number
     const cleanPhone = sendPhone.trim().replace(/\D/g, "");
     const encodedMessage = encodeURIComponent(sendMessage.trim());
     
-    // Open WhatsApp Web with the message pre-filled
-    const waUrl = `https://web.whatsapp.com/send?phone=${cleanPhone}&text=${encodedMessage}`;
+    // Open WhatsApp Web with autosend parameter for the extension
+    const waUrl = `https://web.whatsapp.com/send?phone=${cleanPhone}&text=${encodedMessage}&autosend=true`;
     window.open(waUrl, "_blank", "width=1200,height=800");
 
     const logEntry = {
@@ -368,12 +371,13 @@ export default function WhatsAppPage() {
     setSendLog(prev => [logEntry, ...prev].slice(0, 50));
 
     toast({ 
-      title: "WhatsApp aberto!", 
-      description: "Clique em ENVIAR na janela do WhatsApp Web.",
+      title: "Mensagem enviada!", 
+      description: "A extensão enviará automaticamente. Se não instalou, clique em Enviar manualmente.",
     });
     
     setSendPhone("");
     setSendMessage("");
+    setSending(false);
   };
 
   const getStatusBadge = (account: WhatsAppAccount) => {
@@ -622,6 +626,26 @@ export default function WhatsAppPage() {
 
         {/* ==================== SEND TAB ==================== */}
         <TabsContent value="send" className="space-y-6">
+          {/* Extension Install Banner */}
+          <Card className="border-primary/30 bg-primary/5">
+            <CardContent className="py-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-full bg-primary/10">
+                    <Send className="w-5 h-5 text-primary" />
+                  </div>
+                  <div>
+                    <p className="font-medium">Envio Automático</p>
+                    <p className="text-sm text-muted-foreground">
+                      Instale a extensão para enviar mensagens automaticamente
+                    </p>
+                  </div>
+                </div>
+                <WhatsAppExtensionGuide />
+              </div>
+            </CardContent>
+          </Card>
+
           <div className="grid gap-6 md:grid-cols-2">
             <Card>
               <CardHeader>
