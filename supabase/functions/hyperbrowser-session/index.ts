@@ -505,9 +505,11 @@ serve(async (req) => {
           );
         }
 
+        const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
         const screenshotUrl = request.url || 'about:blank';
-        
-        const screenshotResponse = await fetch(`${baseUrl}/scrape`, {
+
+        // Create scrape job
+        const startResponse = await fetch(`${baseUrl}/scrape`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -518,21 +520,80 @@ serve(async (req) => {
             sessionId: request.sessionId,
             scrapeOptions: {
               formats: ['screenshot'],
+              timeout: 15000,
+              waitFor: 1500,
             },
           }),
         });
 
-        const parsed = await parseApiResponse(screenshotResponse, 'screenshot');
+        const started = await parseApiResponse(startResponse, 'screenshot_start');
 
-        if (!parsed.ok) {
+        if (!started.ok) {
           return new Response(
-            JSON.stringify({ error: parsed.error }),
+            JSON.stringify({ error: started.error }),
             { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
           );
         }
 
+        // Hyperbrowser may return a jobId (async) OR the result directly depending on endpoint behavior.
+        const jobId = started.data?.jobId || started.data?.id;
+        const immediateScreenshot =
+          started.data?.data?.screenshot ||
+          started.data?.screenshot ||
+          started.data?.data?.[0]?.screenshot ||
+          null;
+
+        if (immediateScreenshot) {
+          return new Response(
+            JSON.stringify({ success: true, screenshot: immediateScreenshot }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        if (!jobId) {
+          return new Response(
+            JSON.stringify({ success: false, error: 'Screenshot jobId not returned' }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        // Poll result
+        let last: any = null;
+        for (let attempt = 1; attempt <= 12; attempt++) {
+          await sleep(700);
+
+          const getResponse = await fetch(`${baseUrl}/scrape/${jobId}`, {
+            method: 'GET',
+            headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+          });
+
+          const got = await parseApiResponse(getResponse, `screenshot_get_${attempt}`);
+          if (!got.ok) {
+            last = { success: false, error: got.error };
+            continue;
+          }
+
+          const status = got.data?.status;
+          const shot =
+            got.data?.data?.screenshot ||
+            got.data?.screenshot ||
+            got.data?.data?.[0]?.screenshot ||
+            null;
+
+          last = { status, screenshot: shot };
+
+          if (shot || status === 'completed') break;
+        }
+
+        if (!last?.screenshot) {
+          return new Response(
+            JSON.stringify({ success: true, status: last?.status || 'pending', screenshot: null, jobId }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
         return new Response(
-          JSON.stringify({ success: true, data: parsed.data }),
+          JSON.stringify({ success: true, status: last?.status || 'completed', screenshot: last.screenshot, jobId }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
