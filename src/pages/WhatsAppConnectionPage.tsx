@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { usePushNotifications } from "@/hooks/usePushNotifications";
 import type { Json } from "@/integrations/supabase/types";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
@@ -68,6 +69,7 @@ const QR_EXPIRATION_SECONDS = 120;
 export default function WhatsAppConnectionPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const { showNotification, requestPermission } = usePushNotifications();
 
   const [accounts, setAccounts] = useState<WhatsAppAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -134,6 +136,25 @@ export default function WhatsAppConnectionPage() {
 
     if (currentAttempts >= maxAttempts) {
       console.log(`[WhatsApp] Max reconnect attempts reached for ${account.account_name}`);
+      
+      // Send push notification for failed reconnection
+      showNotification("WhatsApp: Reconexão falhou", {
+        body: `${account.account_name}: Sessão expirou. Reconecte manualmente.`,
+        tag: `whatsapp-reconnect-failed-${account.id}`,
+        requireInteraction: true,
+      });
+      
+      // Also save to notifications table for persistence
+      if (user) {
+        await supabase.from("notifications").insert({
+          user_id: user.id,
+          title: "WhatsApp: Reconexão falhou",
+          message: `${account.account_name}: Sessão expirou após ${maxAttempts} tentativas. Reconecte manualmente.`,
+          type: "whatsapp_session_expired",
+          data: { accountId: account.id, accountName: account.account_name } as unknown as Json,
+        });
+      }
+
       toast({
         title: "Reconexão falhou",
         description: `${account.account_name}: Tente reconectar manualmente`,
@@ -282,7 +303,7 @@ export default function WhatsAppConnectionPage() {
     } finally {
       setAutoReconnecting(prev => ({ ...prev, [account.id]: false }));
     }
-  }, [reconnectAttempts, toast]);
+  }, [reconnectAttempts, toast, showNotification, user]);
 
   const checkAccountStatus = useCallback(async (account: WhatsAppAccount, autoReconnectEnabled = true) => {
     if (!account.metadata?.hyperbrowser_session_id) return;
