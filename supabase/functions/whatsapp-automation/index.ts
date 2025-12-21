@@ -21,6 +21,45 @@ type CreateSessionResult =
   | { ok: true; sessionId: string; wsEndpoint: string; liveUrl: string }
   | { ok: false; error: string; status?: number };
 
+// Close all active sessions for the user
+async function closeAllActiveSessions(supabase: any, userId: string): Promise<void> {
+  try {
+    // Get all accounts with active sessions
+    const { data: accounts } = await supabase
+      .from("social_accounts")
+      .select("id, metadata")
+      .eq("user_id", userId)
+      .eq("platform", "whatsapp");
+
+    if (!accounts) return;
+
+    for (const account of accounts) {
+      const metadata = (account.metadata || {}) as Record<string, any>;
+      const sessionId = metadata.hyperbrowser_session_id;
+      
+      if (sessionId) {
+        console.log(`[WhatsApp Automation] Closing existing session: ${sessionId}`);
+        await closeSession(sessionId);
+        
+        // Clear session from metadata
+        await supabase
+          .from("social_accounts")
+          .update({
+            metadata: {
+              ...metadata,
+              hyperbrowser_session_id: null,
+              hyperbrowser_live_url: null,
+              browser_status: "disconnected",
+            },
+          })
+          .eq("id", account.id);
+      }
+    }
+  } catch (error) {
+    console.error("[WhatsApp Automation] Error closing active sessions:", error);
+  }
+}
+
 // Create a new Hyperbrowser session
 async function createHyperbrowserSession(): Promise<CreateSessionResult> {
   if (!HYPERBROWSER_API_KEY) {
@@ -341,8 +380,19 @@ serve(async (req) => {
 
     switch (request.action) {
       case "create_session": {
+        // First, close any existing sessions to avoid 429 error (max sessions reached)
+        console.log("[WhatsApp Automation] Closing existing sessions before creating new one...");
+        await closeAllActiveSessions(supabase, user.id);
+
         // Create new Hyperbrowser session
-        const session = await createHyperbrowserSession();
+        let session = await createHyperbrowserSession();
+
+        // If we still get 429, wait a moment and try once more
+        if (!session.ok && session.status === 429) {
+          console.log("[WhatsApp Automation] Got 429, waiting 2s and retrying...");
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          session = await createHyperbrowserSession();
+        }
 
         if (!session.ok) {
           return new Response(
