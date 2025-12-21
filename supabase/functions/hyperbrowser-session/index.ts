@@ -813,6 +813,34 @@ serve(async (req) => {
 
         const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+        // Verify session is active before scraping
+        if (request.sessionId) {
+          try {
+            const sessionCheckResp = await fetch(`${baseUrl}/session/${request.sessionId}`, {
+              method: 'GET',
+              headers: { 'x-api-key': HYPERBROWSER_API_KEY },
+            });
+            const sessionCheck = await parseApiResponse(sessionCheckResp, 'session_check_before_scrape');
+            const sessionObj = sessionCheck.data?.session ?? sessionCheck.data;
+            const sessionStatus = sessionObj?.status;
+            
+            if (!sessionCheck.ok || sessionStatus !== 'active') {
+              console.log(`Session ${request.sessionId} is not active (status: ${sessionStatus})`);
+              return new Response(
+                JSON.stringify({ 
+                  success: false, 
+                  error: 'Session not active', 
+                  sessionStatus,
+                  data: { html: null, markdown: null, links: null, screenshot: null, status: 'session_inactive' }
+                }),
+                { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+              );
+            }
+          } catch (e) {
+            console.error('Session check error:', e);
+          }
+        }
+
         const extract = (d: any) => {
           const html = d?.data?.html ?? d?.html ?? null;
           const markdown = d?.data?.markdown ?? d?.markdown ?? null;
@@ -830,13 +858,14 @@ serve(async (req) => {
           url: request.url,
           scrapeOptions: {
             formats: ['markdown', 'html', 'links', 'screenshot'],
-            timeout: 15000,
-            waitFor: 1500,
+            timeout: 20000,
+            waitFor: 3000, // Increased wait time for page to fully load
           },
         };
 
         if (request.sessionId) {
           scrapeWithSSConfig.sessionId = request.sessionId;
+          scrapeWithSSConfig.useExistingPage = true; // Try to use existing page instead of navigating
         }
 
         console.log(`Scraping with screenshot: ${request.url}`);
