@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import DashboardLayout from "@/components/DashboardLayout";
@@ -73,12 +73,8 @@ export default function WhatsAppPage() {
   // Accounts state
   const [accounts, setAccounts] = useState<WhatsAppAccount[]>([]);
   const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
   const [newAccountName, setNewAccountName] = useState("");
   const [showAddDialog, setShowAddDialog] = useState(false);
-  const [connectingAccount, setConnectingAccount] = useState<WhatsAppAccount | null>(null);
-  const [liveUrl, setLiveUrl] = useState<string | null>(null);
-  const [checkingStatus, setCheckingStatus] = useState(false);
   
   // Validation state
   const [validationNumbers, setValidationNumbers] = useState("");
@@ -94,19 +90,12 @@ export default function WhatsAppPage() {
   const [sending, setSending] = useState(false);
   const [sendLog, setSendLog] = useState<Array<{ phone: string; success: boolean; error?: string; time: string }>>([]);
   
-  const statusPollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
   const connectedAccounts = accounts.filter(a => a.is_active);
 
   useEffect(() => {
     if (user) {
       fetchAccounts();
     }
-    return () => {
-      if (statusPollingRef.current) {
-        clearInterval(statusPollingRef.current);
-      }
-    };
   }, [user]);
 
   const fetchAccounts = async () => {
@@ -136,58 +125,15 @@ export default function WhatsAppPage() {
     }
   };
 
-  const handleCreateAccount = async () => {
+  const handleCreateAccount = () => {
     // Simply open WhatsApp Web directly in a new window
     window.open("https://web.whatsapp.com", "_blank", "width=1200,height=800");
     toast({
       title: "WhatsApp Web aberto",
-      description: "Escaneie o QR Code e volte aqui quando estiver conectado.",
+      description: "Escaneie o QR Code no seu celular para conectar.",
     });
     setShowAddDialog(false);
     setNewAccountName("");
-  };
-
-  const startStatusPolling = (accountId: string) => {
-    if (statusPollingRef.current) {
-      clearInterval(statusPollingRef.current);
-    }
-
-    statusPollingRef.current = setInterval(async () => {
-      await checkAccountStatus(accountId);
-    }, 5000);
-  };
-
-  const checkAccountStatus = async (accountId: string) => {
-    setCheckingStatus(true);
-    try {
-      const { data, error } = await supabase.functions.invoke("whatsapp-v2", {
-        body: { action: "get_status", accountId },
-      });
-
-      if (error) throw error;
-
-      if (data.status === "connected") {
-        if (statusPollingRef.current) {
-          clearInterval(statusPollingRef.current);
-          statusPollingRef.current = null;
-        }
-        setConnectingAccount(null);
-        setLiveUrl(null);
-        
-        toast({
-          title: "Conectado!",
-          description: "WhatsApp conectado com sucesso.",
-        });
-        
-        fetchAccounts();
-      } else if (data.liveUrl) {
-        setLiveUrl(data.liveUrl);
-      }
-    } catch (err) {
-      console.error("Erro ao verificar status:", err);
-    } finally {
-      setCheckingStatus(false);
-    }
   };
 
   const handleDisconnect = async (account: WhatsAppAccount) => {
@@ -238,27 +184,22 @@ export default function WhatsAppPage() {
   };
 
   const handleCleanupAll = async () => {
-    if (!confirm("Isso vai encerrar sessões e deletar todas as contas WhatsApp antigas. Continuar?")) return;
+    if (!confirm("Isso vai deletar todas as contas WhatsApp. Continuar?")) return;
 
     try {
-      const { data, error } = await supabase.functions.invoke("whatsapp-v2", {
-        body: { action: "cleanup_all" },
-      });
+      // Delete all WhatsApp accounts
+      const { error } = await supabase
+        .from("social_accounts")
+        .delete()
+        .eq("user_id", user?.id)
+        .eq("platform", "whatsapp");
 
       if (error) throw error;
 
       toast({
         title: "Limpeza concluída",
-        description: `Sessões fechadas: ${data?.sessionsClosed ?? 0} • Contas removidas: ${data?.accountsDeleted ?? 0}`,
+        description: "Todas as contas WhatsApp foram removidas.",
       });
-
-      setConnectingAccount(null);
-      setLiveUrl(null);
-
-      if (statusPollingRef.current) {
-        clearInterval(statusPollingRef.current);
-        statusPollingRef.current = null;
-      }
 
       fetchAccounts();
     } catch (err) {
@@ -267,12 +208,6 @@ export default function WhatsAppPage() {
         description: err instanceof Error ? err.message : "Erro desconhecido",
         variant: "destructive",
       });
-    }
-  };
-
-  const openLiveView = () => {
-    if (liveUrl) {
-      window.open(liveUrl, "_blank", "width=1200,height=800");
     }
   };
 
