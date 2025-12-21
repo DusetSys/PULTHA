@@ -23,10 +23,8 @@ import OptInFormPage from "./pages/OptInFormPage";
 import RetriesPage from "./pages/RetriesPage";
 import SocialAccountsPage from "./pages/SocialAccountsPage";
 import UnifiedAccountsPage from "./pages/UnifiedAccountsPage";
-import WhatsAppSettingsPage from "./pages/WhatsAppSettingsPage";
 import NumberValidationPage from "./pages/NumberValidationPage";
 import WhatsAppPage from "./pages/WhatsAppPage";
-import WhatsAppConnectionPage from "./pages/WhatsAppConnectionPage";
 import FacebookPage from "./pages/FacebookPage";
 import InstagramPage from "./pages/InstagramPage";
 import TelegramAccountsPage from "./pages/TelegramAccountsPage";
@@ -86,12 +84,11 @@ function AppRoutes() {
       {/* Módulo: Redes Sociais */}
       <Route path="/social-networks" element={<SocialNetworksPage />} />
       <Route path="/accounts" element={<UnifiedAccountsPage />} />
-      {/* compat: rota antiga */}
       <Route path="/unified-accounts" element={<Navigate to="/accounts" replace />} />
       <Route path="/accounts/whatsapp" element={<SocialAccountsPage />} />
-      <Route path="/accounts/settings" element={<WhatsAppSettingsPage />} />
       <Route path="/whatsapp" element={<WhatsAppPage />} />
-      <Route path="/whatsapp/connect" element={<WhatsAppConnectionPage />} />
+      <Route path="/social-accounts-config" element={<SocialAccountsConfigPage />} />
+      <Route path="/accounts/whatsapp" element={<SocialAccountsPage />} />
       <Route path="/social-accounts-config" element={<SocialAccountsConfigPage />} />
       
       {/* Plataformas individuais */}

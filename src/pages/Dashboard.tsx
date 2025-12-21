@@ -24,7 +24,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
 import BadaroChatInline from "@/components/BadaroChatInline";
-import WhatsAppStatusPanel from "@/components/WhatsAppStatusPanel";
+
 import NotificationsPopover from "@/components/NotificationsPopover";
 import { OnboardingModal, useOnboarding } from "@/components/OnboardingModal";
 import { SetupWizard } from "@/components/SetupWizard";
@@ -320,10 +320,6 @@ export default function Dashboard() {
               </div>
             </div>
 
-            {/* WhatsApp Status Panel */}
-            <div className="mb-6 sm:mb-8">
-              <WhatsAppStatusPanel />
-            </div>
 
             {/* BADARO AI Chat Inline */}
             <BadaroChatInline />
