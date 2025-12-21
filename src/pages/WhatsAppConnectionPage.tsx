@@ -260,8 +260,18 @@ export default function WhatsAppConnectionPage() {
       return win;
     }
 
-    // Popup blocked → open via anchor (noreferrer)
-    openWhatsAppWebInTab();
+    // Popup blocked → show toast with action button
+    toast({
+      title: "Pop-up bloqueado",
+      description: "Seu navegador bloqueou a janela. Clique para abrir em nova aba.",
+      action: (
+        <ToastAction altText="Abrir em nova aba" onClick={openWhatsAppWebInTab}>
+          Abrir
+        </ToastAction>
+      ),
+      duration: 10000,
+    });
+
     return null;
   };
 
