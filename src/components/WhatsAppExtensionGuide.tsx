@@ -1,4 +1,6 @@
 import { useState } from "react";
+import JSZip from "jszip";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -8,17 +10,49 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Download, Chrome, CheckCircle2, ExternalLink } from "lucide-react";
+import { Download, Chrome, CheckCircle2, ExternalLink, FileArchive } from "lucide-react";
 
 export function WhatsAppExtensionGuide() {
   const [step, setStep] = useState(1);
+  const [isDownloading, setIsDownloading] = useState(false);
 
-  const downloadExtension = () => {
-    // Cria um arquivo ZIP da extensão
-    const link = document.createElement("a");
-    link.href = "/whatsapp-extension/manifest.json";
-    link.download = "manifest.json";
-    link.click();
+  const downloadExtensionZip = async () => {
+    try {
+      setIsDownloading(true);
+
+      const [manifestText, contentJsText] = await Promise.all([
+        fetch("/whatsapp-extension/manifest.json").then((r) => {
+          if (!r.ok) throw new Error("Não foi possível baixar o manifest.json");
+          return r.text();
+        }),
+        fetch("/whatsapp-extension/content.js").then((r) => {
+          if (!r.ok) throw new Error("Não foi possível baixar o content.js");
+          return r.text();
+        }),
+      ]);
+
+      const zip = new JSZip();
+      zip.file("manifest.json", manifestText);
+      zip.file("content.js", contentJsText);
+
+      const blob = await zip.generateAsync({ type: "blob" });
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "badaro-whatsapp-extension.zip";
+      link.click();
+
+      URL.revokeObjectURL(url);
+
+      setStep(2);
+      toast.success("Extensão baixada! Agora extraia o ZIP e carregue a pasta no Chrome.");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erro ao baixar extensão";
+      toast.error(msg);
+    } finally {
+      setIsDownloading(false);
+    }
   };
 
   return (
@@ -36,45 +70,90 @@ export function WhatsAppExtensionGuide() {
             Extensão Auto-Envio WhatsApp
           </DialogTitle>
           <DialogDescription>
-            Instale esta extensão para enviar mensagens automaticamente
+            Baixe o ZIP (manifest.json + content.js), extraia e carregue a pasta no Chrome.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-4">
           <div className="space-y-3">
-            <div className={`flex items-start gap-3 p-3 rounded-lg ${step >= 1 ? 'bg-primary/10' : 'bg-muted'}`}>
+            <div
+              className={`flex items-start gap-3 p-3 rounded-lg ${
+                step >= 1 ? "bg-primary/10" : "bg-muted"
+              }`}
+            >
               <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-sm font-bold">
                 1
               </div>
               <div className="space-y-1">
-                <p className="font-medium">Baixe os arquivos da extensão</p>
+                <p className="font-medium">Baixe a extensão (ZIP)</p>
                 <p className="text-sm text-muted-foreground">
-                  Clique no botão abaixo para baixar os arquivos necessários
+                  O Chrome exige uma pasta com <code className="bg-muted px-1 rounded">manifest.json</code> e{" "}
+                  <code className="bg-muted px-1 rounded">content.js</code>. Por isso o download é um ZIP.
                 </p>
-                <div className="flex gap-2 mt-2">
-                  <Button size="sm" variant="secondary" onClick={downloadExtension} className="gap-2">
-                    <Download className="h-4 w-4" />
-                    Baixar Extensão
+                <div className="flex flex-wrap gap-2 mt-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={downloadExtensionZip}
+                    disabled={isDownloading}
+                    className="gap-2"
+                  >
+                    <FileArchive className="h-4 w-4" />
+                    {isDownloading ? "Baixando..." : "Baixar ZIP"}
+                  </Button>
+
+                  <Button asChild size="sm" variant="outline" className="gap-2">
+                    <a href="/whatsapp-extension/manifest.json" download>
+                      <Download className="h-4 w-4" />
+                      manifest.json
+                    </a>
+                  </Button>
+
+                  <Button asChild size="sm" variant="outline" className="gap-2">
+                    <a href="/whatsapp-extension/content.js" download>
+                      <Download className="h-4 w-4" />
+                      content.js
+                    </a>
                   </Button>
                 </div>
               </div>
             </div>
 
-            <div className={`flex items-start gap-3 p-3 rounded-lg ${step >= 2 ? 'bg-primary/10' : 'bg-muted'}`}>
+            <div
+              className={`flex items-start gap-3 p-3 rounded-lg ${
+                step >= 2 ? "bg-primary/10" : "bg-muted"
+              }`}
+            >
               <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-sm font-bold">
                 2
+              </div>
+              <div className="space-y-1">
+                <p className="font-medium">Extraia o ZIP em uma pasta</p>
+                <p className="text-sm text-muted-foreground">
+                  Ex: <code className="bg-muted px-1 rounded">Downloads/badaro-whatsapp-extension</code>
+                </p>
+              </div>
+            </div>
+
+            <div
+              className={`flex items-start gap-3 p-3 rounded-lg ${
+                step >= 3 ? "bg-primary/10" : "bg-muted"
+              }`}
+            >
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-sm font-bold">
+                3
               </div>
               <div className="space-y-1">
                 <p className="font-medium">Abra as extensões do Chrome</p>
                 <p className="text-sm text-muted-foreground">
                   Digite <code className="bg-muted px-1 rounded">chrome://extensions</code> na barra de endereço
                 </p>
-                <Button 
-                  size="sm" 
-                  variant="outline" 
+                <Button
+                  size="sm"
+                  variant="outline"
                   onClick={() => {
-                    window.open('chrome://extensions', '_blank');
-                    setStep(2);
+                    window.open("chrome://extensions", "_blank");
+                    setStep(4);
                   }}
                   className="gap-2 mt-2"
                 >
@@ -84,9 +163,13 @@ export function WhatsAppExtensionGuide() {
               </div>
             </div>
 
-            <div className={`flex items-start gap-3 p-3 rounded-lg ${step >= 3 ? 'bg-primary/10' : 'bg-muted'}`}>
+            <div
+              className={`flex items-start gap-3 p-3 rounded-lg ${
+                step >= 4 ? "bg-primary/10" : "bg-muted"
+              }`}
+            >
               <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-sm font-bold">
-                3
+                4
               </div>
               <div className="space-y-1">
                 <p className="font-medium">Ative o "Modo do desenvolvedor"</p>
@@ -96,14 +179,18 @@ export function WhatsAppExtensionGuide() {
               </div>
             </div>
 
-            <div className={`flex items-start gap-3 p-3 rounded-lg ${step >= 4 ? 'bg-primary/10' : 'bg-muted'}`}>
+            <div
+              className={`flex items-start gap-3 p-3 rounded-lg ${
+                step >= 5 ? "bg-primary/10" : "bg-muted"
+              }`}
+            >
               <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-sm font-bold">
-                4
+                5
               </div>
               <div className="space-y-1">
                 <p className="font-medium">Carregue a extensão</p>
                 <p className="text-sm text-muted-foreground">
-                  Clique em "Carregar sem compactação" e selecione a pasta com os arquivos baixados
+                  Clique em "Carregar sem compactação" e selecione a pasta extraída.
                 </p>
               </div>
             </div>
@@ -113,7 +200,7 @@ export function WhatsAppExtensionGuide() {
               <div className="space-y-1">
                 <p className="font-medium text-green-700 dark:text-green-400">Pronto!</p>
                 <p className="text-sm text-muted-foreground">
-                  Agora quando você enviar uma mensagem, ela será enviada automaticamente!
+                  Agora, quando você clicar em enviar no app, o WhatsApp Web vai abrir e a extensão vai apertar o botão de enviar automaticamente.
                 </p>
               </div>
             </div>
@@ -123,3 +210,4 @@ export function WhatsAppExtensionGuide() {
     </Dialog>
   );
 }
+
