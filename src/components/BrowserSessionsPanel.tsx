@@ -28,7 +28,7 @@ interface BrowserSession {
   browser_type: string;
   is_active: boolean;
   session_data: {
-    hyperbrowser_session_id?: string;
+    session_id?: string;
     live_url?: string;
     liveUrl?: string;
     status?: string;
@@ -74,27 +74,12 @@ export default function BrowserSessionsPanel() {
   }, [showPanel, user, fetchSessions]);
 
   const stopSession = async (session: BrowserSession) => {
-    const hbSessionId = session.session_data?.hyperbrowser_session_id;
-    if (!hbSessionId) {
-      // Just mark as inactive in DB
-      await supabase.from("browser_sessions").update({ is_active: false }).eq("id", session.id);
-      toast({ title: "Sessão encerrada" });
-      void fetchSessions();
-      return;
-    }
-
     setStopping(session.id);
 
     try {
-      await supabase.functions.invoke("hyperbrowser-session", {
-        body: {
-          action: "stop_session",
-          sessionId: hbSessionId,
-        },
-      });
-
+      // Simply mark as inactive in DB
       await supabase.from("browser_sessions").update({ is_active: false }).eq("id", session.id);
-      toast({ title: "Sessão encerrada com sucesso!" });
+      toast({ title: "Sessão encerrada" });
       void fetchSessions();
     } catch (error: any) {
       console.error("Error stopping session:", error);
@@ -108,16 +93,6 @@ export default function BrowserSessionsPanel() {
     setStopping("all");
 
     try {
-      // Stop all active sessions
-      for (const session of sessions) {
-        const hbSessionId = session.session_data?.hyperbrowser_session_id;
-        if (hbSessionId) {
-          await supabase.functions.invoke("hyperbrowser-session", {
-            body: { action: "stop_session", sessionId: hbSessionId },
-          });
-        }
-      }
-
       // Mark all as inactive
       await supabase
         .from("browser_sessions")

@@ -153,10 +153,7 @@ export default function UnifiedAccountsPage() {
   const [showWhatsAppDialog, setShowWhatsAppDialog] = useState(false);
   const [whatsAppAccount, setWhatsAppAccount] = useState<SocialAccount | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<"waiting" | "scanning" | "connected">("waiting");
-  const [qrCountdown, setQrCountdown] = useState(60);
   const [isPolling, setIsPolling] = useState(false);
-  const [liveUrl, setLiveUrl] = useState<string | null>(null);
-  const [hyperbrowserLoading, setHyperbrowserLoading] = useState(false);
 
   const [newAccount, setNewAccount] = useState({
     platform: "whatsapp",
@@ -259,23 +256,7 @@ export default function UnifiedAccountsPage() {
     };
   }, [showWhatsAppDialog, whatsAppAccount, connectionStatus]);
 
-  // Countdown timer para QR Code
-  useEffect(() => {
-    if (!showWhatsAppDialog || connectionStatus !== "scanning") {
-      return;
-    }
-
-    const timer = setInterval(() => {
-      setQrCountdown(prev => {
-        if (prev <= 1) {
-          return 60; // Reset countdown
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [showWhatsAppDialog, connectionStatus]);
+  // Removed QR countdown - now using Puppeteer page
 
   // Atalho de teclado Ctrl+Shift+Q para abrir a tela interna do WhatsApp
   useEffect(() => {
@@ -526,21 +507,13 @@ export default function UnifiedAccountsPage() {
   };
 
   const openWhatsAppWeb = async (account: SocialAccount) => {
-    // Fluxo unificado: conectar sempre dentro do sistema
+    // Redirecionar para página de conexão Puppeteer
     navigate("/whatsapp/connect");
-    toast({
-      title: "Conectar WhatsApp",
-      description: "Abra o QR Code dentro do sistema para conectar sua conta.",
-    });
   };
 
   const handleOpenWhatsAppManually = () => {
-    // Fluxo unificado: não abrir WhatsApp Web diretamente
+    // Redirecionar para página de conexão Puppeteer
     navigate("/whatsapp/connect");
-    toast({
-      title: "Conectar WhatsApp",
-      description: "Use a tela interna de conexão para gerar o QR Code.",
-    });
   };
 
   const confirmWhatsAppConnection = async () => {
@@ -548,10 +521,8 @@ export default function UnifiedAccountsPage() {
     
     setConnectionStatus("connected");
     
-    // Get current metadata to preserve hyperbrowser_session_id
     const currentMetadata = whatsAppAccount.metadata || {};
     
-    // Update account as verified with all existing metadata
     await supabase.from("social_accounts").update({
       is_verified: true,
       is_active: true,
@@ -562,13 +533,12 @@ export default function UnifiedAccountsPage() {
       },
     }).eq("id", whatsAppAccount.id);
     
-    toast({ title: "WhatsApp conectado!", description: "Sua conta foi vinculada com sucesso" });
+    toast({ title: "WhatsApp conectado!" });
     fetchAccounts();
     
     setTimeout(() => {
       setShowWhatsAppDialog(false);
       setWhatsAppAccount(null);
-      setLiveUrl(null);
     }, 1500);
   };
 
@@ -1158,15 +1128,14 @@ export default function UnifiedAccountsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* WhatsApp Connection Dialog */}
+      {/* WhatsApp Connection Dialog - simplified, redirects to Puppeteer page */}
       <Dialog open={showWhatsAppDialog} onOpenChange={(open) => {
         if (!open) {
-          setLiveUrl(null);
           setConnectionStatus("waiting");
         }
         setShowWhatsAppDialog(open);
       }}>
-        <DialogContent className={liveUrl ? "max-w-4xl h-[85vh]" : "max-w-md"}>
+        <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold flex items-center gap-2">
               <Phone className="w-6 h-6 text-whatsapp" />
@@ -1174,141 +1143,9 @@ export default function UnifiedAccountsPage() {
             </DialogTitle>
           </DialogHeader>
           
-          <div className="flex-1 flex flex-col gap-4">
-            {/* Loading State */}
-            {hyperbrowserLoading && (
-              <div className="flex-1 flex flex-col items-center justify-center py-12">
-                <Loader2 className="w-16 h-16 animate-spin text-whatsapp mb-4" />
-                <p className="text-lg font-bold">Iniciando navegador...</p>
-                <p className="text-muted-foreground text-sm">Aguarde enquanto abrimos o WhatsApp Web</p>
-              </div>
-            )}
-
-            {/* Hyperbrowser iframe - when we have a live URL */}
-            {!hyperbrowserLoading && liveUrl && connectionStatus === "scanning" && (
-              <>
-                <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-3 flex items-start gap-2">
-                  <AlertTriangle className="w-5 h-5 text-yellow-500 shrink-0 mt-0.5" />
-                  <div className="text-sm">
-                    <p className="font-medium text-yellow-500">Escaneie o QR Code</p>
-                    <p className="text-muted-foreground">
-                      Abra o WhatsApp no seu celular → Configurações → Dispositivos conectados → Conectar dispositivo
-                    </p>
-                  </div>
-                </div>
-                
-                {/* Primary: Open in new tab - most reliable method */}
-                <div className="bg-primary/10 border border-primary/30 rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <div className="text-center sm:text-left">
-                    <p className="font-medium">WhatsApp Web está pronto!</p>
-                    <p className="text-sm text-muted-foreground">
-                      Clique no botão para abrir e escanear o QR Code
-                    </p>
-                  </div>
-                  <Button
-                    size="lg"
-                    onClick={() => window.open(liveUrl, "_blank", "noopener,noreferrer")}
-                    className="bg-whatsapp hover:bg-whatsapp/90 min-w-[200px]"
-                  >
-                    <ExternalLink className="w-5 h-5 mr-2" />
-                    Abrir WhatsApp Web
-                  </Button>
-                </div>
-
-                {/* WhatsApp bloqueia exibição embutida (iframe) */}
-                <div className="rounded-lg border bg-card p-4">
-                  <div className="flex items-start gap-2">
-                    <AlertTriangle className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-                    <div className="text-sm">
-                      <p className="font-medium">Exibição interna bloqueada</p>
-                      <p className="text-muted-foreground">
-                        O WhatsApp Web bloqueia abrir dentro do painel. Use o botão “Abrir WhatsApp Web” acima para escanear o QR Code.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* Manual mode fallback - when no live URL */}
-            {!hyperbrowserLoading && !liveUrl && (
-              <div className="py-6 space-y-6">
-                <div className="flex flex-col items-center">
-                  {connectionStatus === "waiting" && (
-                    <>
-                      <div className="w-20 h-20 rounded-full bg-whatsapp/20 flex items-center justify-center mb-4">
-                        <ExternalLink className="w-10 h-10 text-whatsapp" />
-                      </div>
-                      <p className="text-lg font-bold">Modo Manual</p>
-                      <p className="text-muted-foreground text-sm text-center mb-4">
-                        Não foi possível abrir o navegador automático. Clique abaixo para abrir manualmente.
-                      </p>
-                      <Button
-                        onClick={handleOpenWhatsAppManually}
-                        className="bg-whatsapp hover:bg-whatsapp/90"
-                      >
-                        <ExternalLink className="w-5 h-5 mr-2" />
-                        Abrir WhatsApp Web
-                      </Button>
-                    </>
-                  )}
-                  
-                  {connectionStatus === "scanning" && (
-                    <>
-                      <div className="w-20 h-20 rounded-full bg-whatsapp/20 flex items-center justify-center mb-4 animate-pulse relative">
-                        <QrCode className="w-10 h-10 text-whatsapp" />
-                        <div className="absolute -top-1 -right-1 w-7 h-7 rounded-full bg-whatsapp text-white text-xs font-bold flex items-center justify-center">
-                          {qrCountdown}
-                        </div>
-                      </div>
-                      <p className="text-lg font-bold">Escaneie o QR Code</p>
-                      <p className="text-muted-foreground text-sm text-center">
-                        Abra o WhatsApp no seu celular e escaneie o código QR na outra aba
-                      </p>
-                      
-                      {isPolling && (
-                        <div className="flex items-center gap-2 mt-3 text-xs text-muted-foreground">
-                          <span className="relative flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-whatsapp opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-whatsapp"></span>
-                          </span>
-                          Verificando conexão automaticamente...
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-
-                {/* Instructions */}
-                {connectionStatus === "scanning" && (
-                  <div className="bg-muted/50 p-4 rounded-xl space-y-2">
-                    <h4 className="font-bold text-sm">Como escanear:</h4>
-                    <ol className="text-sm text-muted-foreground space-y-1">
-                      <li className="flex items-start gap-2">
-                        <span className="font-bold text-whatsapp">1.</span>
-                        Abra o WhatsApp no seu celular
-                      </li>
-                      <li className="flex items-start gap-2">
-                        <span className="font-bold text-whatsapp">2.</span>
-                        Vá em Menu → Aparelhos conectados
-                      </li>
-                      <li className="flex items-start gap-2">
-                        <span className="font-bold text-whatsapp">3.</span>
-                        Toque em "Conectar aparelho"
-                      </li>
-                      <li className="flex items-start gap-2">
-                        <span className="font-bold text-whatsapp">4.</span>
-                        Escaneie o QR Code na aba aberta
-                      </li>
-                    </ol>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Connected state */}
-            {connectionStatus === "connected" && (
-              <div className="flex-1 flex flex-col items-center justify-center py-12">
+          <div className="py-6 space-y-6">
+            {connectionStatus === "connected" ? (
+              <div className="flex flex-col items-center">
                 <div className="w-20 h-20 rounded-full bg-whatsapp/20 flex items-center justify-center mb-4">
                   <CheckCircle className="w-10 h-10 text-whatsapp" />
                 </div>
@@ -1317,38 +1154,40 @@ export default function UnifiedAccountsPage() {
                   WhatsApp vinculado com sucesso
                 </p>
               </div>
+            ) : (
+              <div className="flex flex-col items-center">
+                <div className="w-20 h-20 rounded-full bg-whatsapp/20 flex items-center justify-center mb-4">
+                  <QrCode className="w-10 h-10 text-whatsapp" />
+                </div>
+                <p className="text-lg font-bold">Conectar via Puppeteer</p>
+                <p className="text-muted-foreground text-sm text-center mb-4">
+                  Clique abaixo para abrir a tela de conexão com QR Code
+                </p>
+                <Button
+                  onClick={() => {
+                    setShowWhatsAppDialog(false);
+                    navigate("/whatsapp/connect");
+                  }}
+                  className="bg-whatsapp hover:bg-whatsapp/90"
+                >
+                  <QrCode className="w-5 h-5 mr-2" />
+                  Abrir Tela de Conexão
+                </Button>
+              </div>
             )}
           </div>
 
-          <DialogFooter className="flex gap-2">
-            {connectionStatus === "scanning" && (
-              <>
-                {liveUrl && (
-                  <Button variant="outline" onClick={() => window.open(liveUrl, '_blank')}>
-                    <ExternalLink className="w-4 h-4 mr-2" />
-                    Abrir em Nova Aba
-                  </Button>
-                )}
-                {!liveUrl && (
-                  <Button variant="outline" onClick={handleOpenWhatsAppManually}>
-                    <ExternalLink className="w-4 h-4 mr-2" />
-                    Reabrir WhatsApp Web
-                  </Button>
-                )}
-                <Button 
-                  className="bg-whatsapp hover:bg-whatsapp/90"
-                  onClick={confirmWhatsAppConnection}
-                >
-                  <CheckCircle className="w-4 h-4 mr-2" /> Estou Conectado
-                </Button>
-              </>
-            )}
-            {connectionStatus === "connected" && (
+          <DialogFooter>
+            {connectionStatus === "connected" ? (
               <Button 
                 className="w-full bg-whatsapp hover:bg-whatsapp/90"
                 onClick={() => setShowWhatsAppDialog(false)}
               >
                 Fechar
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => setShowWhatsAppDialog(false)}>
+                Cancelar
               </Button>
             )}
           </DialogFooter>
