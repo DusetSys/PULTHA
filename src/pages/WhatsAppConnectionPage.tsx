@@ -128,6 +128,7 @@ export default function WhatsAppConnectionPage() {
     a.href = WHATSAPP_WEB_URL;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
+    a.referrerPolicy = "no-referrer";
     a.click();
   };
 
@@ -425,14 +426,16 @@ export default function WhatsAppConnectionPage() {
                     Alguns navegadores bloqueiam o WhatsApp Web quando aberto via pop-up. Tente uma destas opções:
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={openWhatsAppWebInTab}
-                      className="text-xs"
-                    >
-                      <ExternalLink className="w-3 h-3 mr-1" />
-                      Abrir WhatsApp Web Manualmente
+                    <Button variant="outline" size="sm" asChild className="text-xs">
+                      <a
+                        href={WHATSAPP_WEB_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        referrerPolicy="no-referrer"
+                      >
+                        <ExternalLink className="w-3 h-3 mr-1" />
+                        Abrir WhatsApp Web Manualmente
+                      </a>
                     </Button>
                     <Button
                       variant="ghost"
