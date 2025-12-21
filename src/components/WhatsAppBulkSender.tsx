@@ -128,6 +128,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   // Function to close WhatsApp tab(s)
   const closeWhatsAppTab = () => {
     const tabs = openedTabsRef.current;
+    const closedCount = tabs.filter(t => t && !t.closed).length;
     openedTabsRef.current = [];
 
     for (const tab of tabs) {
@@ -139,6 +140,17 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         tab.close();
       } catch (e) {}
     }
+
+    return closedCount;
+  };
+
+  // Handle manual close all tabs
+  const handleCloseAllTabs = () => {
+    const count = closeWhatsAppTab();
+    toast({
+      title: count > 0 ? "Abas fechadas" : "Nenhuma aba aberta",
+      description: count > 0 ? `${count} aba(s) do WhatsApp foram fechadas` : undefined,
+    });
   };
 
 
@@ -570,6 +582,29 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
                   {closeTabAfterSend ? "Ativado" : "Desativado"}
                 </Button>
               </div>
+
+              {/* Manual Close All Tabs Button */}
+              {!closeTabAfterSend && (
+                <div className="flex items-center justify-between p-3 rounded-lg border bg-orange-500/10 border-orange-500/30">
+                  <div className="flex items-center gap-2">
+                    <XCircle className="w-4 h-4 text-orange-500" />
+                    <div>
+                      <p className="text-sm font-medium">Fechar abas manualmente</p>
+                      <p className="text-xs text-muted-foreground">
+                        Fecha todas as abas do WhatsApp abertas
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleCloseAllTabs}
+                    className="border-orange-500/50 text-orange-600 hover:bg-orange-500/10"
+                  >
+                    Fechar Todas
+                  </Button>
+                </div>
+              )}
 
               {/* Random Delay Toggle */}
               <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
