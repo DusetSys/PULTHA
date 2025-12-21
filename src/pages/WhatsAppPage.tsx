@@ -371,43 +371,80 @@ export default function WhatsAppPage() {
       setProgress(0);
 
       toast({
-        title: "Disparo automático iniciado!",
-        description: `Enviando ${validNumbers.length} mensagens via backend (${accountWithSession.account_name})`,
+        title: "🚀 Disparo automático iniciado!",
+        description: `Enviando ${validNumbers.length} mensagens em background via ${accountWithSession.account_name}. Aguarde a notificação de conclusão.`,
       });
 
-      // Usar resultado real se disponível
-      const totalSent = data.sent || 0;
-      const totalFailed = data.failed || 0;
-      
-      if (totalSent > 0 || totalFailed > 0) {
-        // Resultado já disponível (síncrono)
-        setSent(totalSent);
-        setFailed(totalFailed);
-        setProgress(100);
-        setAutoModeActive(false);
-        toast({ 
-          title: "Disparo concluído!", 
-          description: `${totalSent} enviados, ${totalFailed} falhas.` 
-        });
-      } else {
-        // Polling para acompanhar progresso
-        const startTime = Date.now();
-        const expectedDelayMs = (delayBetweenMessages + 3) * 1000; // +3s margem
+      // O backend processa em background e cria uma notificação quando termina
+      // Vamos fazer polling nas notificações para saber quando terminou
+      const totalContacts = validNumbers.length;
+      const startTime = Date.now();
+      const expectedDelayPerMessage = (delayBetweenMessages + 4) * 1000; // tempo estimado por msg
+      const maxWaitTime = totalContacts * expectedDelayPerMessage + 30000; // tempo máximo de espera
 
-        autoPollingRef.current = setInterval(() => {
-          const elapsed = Date.now() - startTime;
-          const estimatedDone = Math.min(validNumbers.length, Math.floor(elapsed / expectedDelayMs) + 1);
-          setSent(estimatedDone);
-          setProgress(Math.round((estimatedDone / validNumbers.length) * 100));
+      const checkCompletion = async () => {
+        // Verificar se há notificação de conclusão
+        const { data: notifications } = await supabase
+          .from("notifications")
+          .select("*")
+          .eq("user_id", user!.id)
+          .eq("title", "Disparo concluído")
+          .gte("created_at", new Date(startTime).toISOString())
+          .order("created_at", { ascending: false })
+          .limit(1);
 
-          if (estimatedDone >= validNumbers.length) {
-            clearInterval(autoPollingRef.current!);
+        if (notifications && notifications.length > 0) {
+          const notification = notifications[0];
+          const notificationData = notification.data as { sent?: number; failed?: number } | null;
+          const finalSent = notificationData?.sent || totalContacts;
+          const finalFailed = notificationData?.failed || 0;
+          
+          setSent(finalSent);
+          setFailed(finalFailed);
+          setProgress(100);
+          setAutoModeActive(false);
+          
+          if (autoPollingRef.current) {
+            clearInterval(autoPollingRef.current);
             autoPollingRef.current = null;
-            setAutoModeActive(false);
-            toast({ title: "Disparo concluído!", description: `${estimatedDone} mensagens enviadas.` });
           }
-        }, 2000);
-      }
+          
+          toast({ 
+            title: "✅ Disparo concluído!", 
+            description: `${finalSent} enviados, ${finalFailed} falhas.` 
+          });
+          return true;
+        }
+        return false;
+      };
+
+      // Polling para acompanhar progresso estimado e verificar conclusão
+      autoPollingRef.current = setInterval(async () => {
+        const elapsed = Date.now() - startTime;
+        const estimatedDone = Math.min(totalContacts, Math.floor(elapsed / expectedDelayPerMessage) + 1);
+        
+        setSent(estimatedDone);
+        setProgress(Math.round((estimatedDone / totalContacts) * 100));
+
+        // Verificar se já terminou
+        const completed = await checkCompletion();
+        
+        // Timeout de segurança
+        if (!completed && elapsed > maxWaitTime) {
+          if (autoPollingRef.current) {
+            clearInterval(autoPollingRef.current);
+            autoPollingRef.current = null;
+          }
+          setAutoModeActive(false);
+          setSent(totalContacts);
+          setProgress(100);
+          toast({ 
+            title: "Disparo provavelmente concluído", 
+            description: `${totalContacts} mensagens processadas (verificar notificações).` 
+          });
+        }
+      }, 3000);
+
     } catch (err) {
       console.error("[AUTO] Erro:", err);
       toast({
