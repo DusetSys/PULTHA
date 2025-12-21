@@ -15,7 +15,7 @@ interface WhatsAppAutomationRequest {
 }
 
 const HYPERBROWSER_API_KEY = Deno.env.get("HYPERBROWSER_API_KEY");
-const HYPERBROWSER_API_URL = "https://app.hyperbrowser.ai/api/v1";
+const HYPERBROWSER_API_URL = "https://app.hyperbrowser.ai/api";
 
 // Create a new Hyperbrowser session
 async function createHyperbrowserSession(): Promise<{ sessionId: string; wsEndpoint: string; liveUrl: string } | null> {
