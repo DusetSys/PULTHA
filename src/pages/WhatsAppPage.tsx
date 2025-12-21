@@ -137,44 +137,14 @@ export default function WhatsAppPage() {
   };
 
   const handleCreateAccount = async () => {
-    if (!newAccountName.trim()) {
-      toast({ title: "Nome obrigatório", variant: "destructive" });
-      return;
-    }
-
-    setCreating(true);
-    try {
-      const { data, error } = await supabase.functions.invoke("whatsapp-v2", {
-        body: { action: "create_session", accountName: newAccountName.trim() },
-      });
-
-      if (error) throw error;
-
-      if (data.success) {
-        setShowAddDialog(false);
-        setNewAccountName("");
-        setConnectingAccount(data.account);
-        setLiveUrl(data.liveUrl);
-        startStatusPolling(data.account.id);
-        
-        toast({
-          title: "Sessão criada!",
-          description: "Escaneie o QR code no navegador que abrirá.",
-        });
-
-        fetchAccounts();
-      } else {
-        throw new Error(data.error);
-      }
-    } catch (err) {
-      toast({
-        title: "Erro",
-        description: err instanceof Error ? err.message : "Erro ao criar conta",
-        variant: "destructive",
-      });
-    } finally {
-      setCreating(false);
-    }
+    // Simply open WhatsApp Web directly in a new window
+    window.open("https://web.whatsapp.com", "_blank", "width=1200,height=800");
+    toast({
+      title: "WhatsApp Web aberto",
+      description: "Escaneie o QR Code e volte aqui quando estiver conectado.",
+    });
+    setShowAddDialog(false);
+    setNewAccountName("");
   };
 
   const startStatusPolling = (accountId: string) => {
@@ -762,86 +732,24 @@ export default function WhatsAppPage() {
         </TabsContent>
       </Tabs>
 
-      {/* Add Account Dialog */}
+      {/* Open WhatsApp Web Dialog */}
       <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Adicionar Conta WhatsApp</DialogTitle>
+            <DialogTitle>Abrir WhatsApp Web</DialogTitle>
             <DialogDescription>
-              Uma sessão de navegador será criada para você escanear o QR code.
+              Você será redirecionado para web.whatsapp.com em uma nova aba. Escaneie o QR Code para conectar.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div>
-              <label className="text-sm font-medium">Nome da conta</label>
-              <Input
-                placeholder="Ex: Meu WhatsApp Principal"
-                value={newAccountName}
-                onChange={(e) => setNewAccountName(e.target.value)}
-                className="mt-1"
-              />
-            </div>
-          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowAddDialog(false)}>
               Cancelar
             </Button>
-            <Button onClick={handleCreateAccount} disabled={creating} className="bg-whatsapp hover:bg-whatsapp/90">
-              {creating ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
-              Criar Sessão
+            <Button onClick={handleCreateAccount} className="bg-whatsapp hover:bg-whatsapp/90">
+              <ExternalLink className="w-4 h-4 mr-2" />
+              Abrir WhatsApp Web
             </Button>
           </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Connection Dialog */}
-      <Dialog open={!!connectingAccount && !!liveUrl} onOpenChange={() => {
-        if (statusPollingRef.current) {
-          clearInterval(statusPollingRef.current);
-          statusPollingRef.current = null;
-        }
-        setConnectingAccount(null);
-        setLiveUrl(null);
-      }}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <QrCode className="w-5 h-5 text-whatsapp" />
-              Conectar WhatsApp
-            </DialogTitle>
-            <DialogDescription>
-              Clique no botão abaixo para abrir o navegador e escanear o QR code.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="bg-muted/50 p-4 rounded-lg text-center">
-              <div className="flex items-center justify-center gap-2 mb-4">
-                {checkingStatus ? (
-                  <Loader2 className="w-5 h-5 animate-spin text-whatsapp" />
-                ) : (
-                  <QrCode className="w-5 h-5 text-muted-foreground" />
-                )}
-                <span className="text-sm">
-                  {checkingStatus ? "Verificando conexão..." : "Aguardando escaneamento do QR code..."}
-                </span>
-              </div>
-              <Button onClick={openLiveView} className="bg-whatsapp hover:bg-whatsapp/90">
-                <ExternalLink className="w-4 h-4 mr-2" />
-                Abrir Navegador
-              </Button>
-            </div>
-            
-            <div className="text-sm text-muted-foreground space-y-2">
-              <p><strong>Instruções:</strong></p>
-              <ol className="list-decimal list-inside space-y-1">
-                <li>Clique em "Abrir Navegador"</li>
-                <li>Aguarde o QR code aparecer</li>
-                <li>Abra o WhatsApp no celular</li>
-                <li>Vá em Configurações → Dispositivos conectados</li>
-                <li>Escaneie o QR code</li>
-              </ol>
-            </div>
-          </div>
         </DialogContent>
       </Dialog>
     </DashboardLayout>
