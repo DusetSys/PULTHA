@@ -6,6 +6,7 @@
 
   const VERSION = '5.0.0';
   let broadcastChannel = null;
+  let lastRequester = null;
 
   // Pending media to send
   let pendingMedia = null;
@@ -34,10 +35,22 @@
     const data = event.data;
     if (!data?.type) return;
 
+    // Guarda quem enviou (funciona mesmo quando window.opener é null em PWA/noopener)
+    if (event.source) {
+      lastRequester = event.source;
+    }
+
     // Aceita comandos apenas do opener (quando existir)
     if (window.opener && event.source !== window.opener) return;
 
     console.log('[Badaro Extension] postMessage recebido:', data.type);
+
+    if (data.type === 'BADARO_PING') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlPhone = urlParams.get('phone') || '';
+      sendBroadcast({ type: 'BADARO_PONG', version: VERSION, phone: data.phone || urlPhone });
+      return;
+    }
 
     if (data.type === 'BADARO_NAVIGATE_SEND') {
       navigateToNumber(data.phone, data.message);
@@ -118,6 +131,13 @@
     if (window.opener && !window.opener.closed) {
       try {
         window.opener.postMessage(data, '*');
+      } catch (e) {}
+    }
+
+    if (lastRequester && lastRequester !== window.opener) {
+      try {
+        // Responde diretamente ao emissor do comando (mais confiável que opener)
+        lastRequester.postMessage(data, '*');
       } catch (e) {}
     }
   }

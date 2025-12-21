@@ -124,7 +124,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
 
       console.log("[BulkSender] Evento recebido:", data.type);
 
-      if (data.type === "BADARO_EXTENSION_READY") {
+      if (data.type === "BADARO_EXTENSION_READY" || data.type === "BADARO_PONG") {
         const phone = typeof data.phone === "string" ? data.phone : "";
 
         if (phone) {
@@ -136,7 +136,11 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
           }
         }
 
-        console.log("[BulkSender] Extensão pronta", phone ? `para ${phone}` : "");
+        console.log(
+          "[BulkSender] Extensão pronta",
+          phone ? `para ${phone}` : "",
+          data.type === "BADARO_PONG" ? "(pong)" : ""
+        );
       }
 
       if (data.type === "BADARO_SEND_CONFIRMATION") {
@@ -354,7 +358,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         : "width=1200,height=800";
 
       let timeoutId: number | undefined;
-
+      let pingIntervalId: number | undefined;
       // If media, convert to base64 first
       let mediaBase64: string | undefined;
       if (hasMedia && media) {
@@ -389,6 +393,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       // Define resolver BEFORE anything else
       pendingResolveRef.current = (result) => {
         if (timeoutId) window.clearTimeout(timeoutId);
+        if (pingIntervalId) window.clearInterval(pingIntervalId);
         pendingResolveRef.current = null;
 
         // Close this tab right after confirmation if setting is enabled
@@ -409,7 +414,9 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       const timeout = hasMedia ? 40000 : 30000;
       timeoutId = window.setTimeout(() => {
         console.log("[BulkSender] Timeout para:", phone);
-        
+
+        if (pingIntervalId) window.clearInterval(pingIntervalId);
+
         if (pendingResolveRef.current) {
           pendingResolveRef.current = null;
         }
@@ -425,6 +432,14 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
 
         resolve({ success: false });
       }, timeout);
+
+      // Ping a aba para receber um PONG mesmo quando window.opener for null (PWA/noopener)
+      pingIntervalId = window.setInterval(() => {
+        try {
+          if (!tab || tab.closed) return;
+          tab.postMessage({ type: "BADARO_PING", phone }, "https://web.whatsapp.com");
+        } catch (e) {}
+      }, 800);
 
       // Wait for extension with retry
       const maxRetries = 3;
@@ -449,6 +464,8 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
           }
         }
       }
+
+      if (pingIntervalId) window.clearInterval(pingIntervalId);
 
       if (!ready) {
         console.log("[BulkSender] Extensão não ficou pronta após", maxRetries, "tentativas para", phone);
