@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 
@@ -20,9 +20,13 @@ export function usePuppeteerWhatsApp() {
   const [serverStatus, setServerStatus] = useState<PuppeteerServerStatus>("checking");
   const [serverMessage, setServerMessage] = useState<string | null>(null);
 
+  const healthCheckPromiseRef = useRef<Promise<boolean> | null>(null);
+
   // Helper to check if user is authenticated before making calls
   const ensureAuthenticated = useCallback(async (): Promise<boolean> => {
-    const { data: { session } } = await supabase.auth.getSession();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
     if (!session) {
       setServerStatus("auth_required");
       setServerMessage("Você precisa estar logado para usar esta funcionalidade.");
@@ -32,61 +36,72 @@ export function usePuppeteerWhatsApp() {
   }, []);
 
   const checkServerHealth = useCallback(async (): Promise<boolean> => {
-    setServerStatus("checking");
-    setServerMessage(null);
+    if (healthCheckPromiseRef.current) return healthCheckPromiseRef.current;
 
-    // Check if user is authenticated first
-    const isAuth = await ensureAuthenticated();
-    if (!isAuth) {
-      return false;
-    }
+    const promise = (async () => {
+      setServerStatus("checking");
+      setServerMessage(null);
 
-    try {
-      const { data, error } = await supabase.functions.invoke("puppeteer-whatsapp", {
-        body: { action: "health_check" },
-      });
+      // Check if user is authenticated first
+      const isAuth = await ensureAuthenticated();
+      if (!isAuth) {
+        return false;
+      }
 
-      if (error) {
-        console.error("[Puppeteer] Health check error:", error);
-        
-        // Check if it's an auth error (401)
-        if (error.message?.includes("401") || error.message?.includes("Unauthorized")) {
-          setServerStatus("auth_required");
-          setServerMessage("Sessão expirada. Por favor, faça login novamente.");
+      try {
+        const { data, error } = await supabase.functions.invoke("puppeteer-whatsapp", {
+          body: { action: "health_check" },
+        });
+
+        if (error) {
+          console.error("[Puppeteer] Health check error:", error);
+
+          // Check if it's an auth error (401)
+          if (error.message?.includes("401") || error.message?.includes("Unauthorized")) {
+            setServerStatus("auth_required");
+            setServerMessage("Sessão expirada. Por favor, faça login novamente.");
+            return false;
+          }
+
+          setServerOnline(false);
+          setServerStatus("offline");
+          setServerMessage(error.message);
           return false;
         }
-        
+
+        const status = data?.status;
+
+        if (status === "ok" || status === "online") {
+          setServerOnline(true);
+          setServerStatus("online");
+          return true;
+        }
+
+        if (status === "starting") {
+          setServerOnline(null);
+          setServerStatus("starting");
+          setServerMessage(data?.message || data?.error || null);
+          return false;
+        }
+
         setServerOnline(false);
         setServerStatus("offline");
-        setServerMessage(error.message);
-        return false;
-      }
-
-      const status = data?.status;
-
-      if (status === "ok" || status === "online") {
-        setServerOnline(true);
-        setServerStatus("online");
-        return true;
-      }
-
-      if (status === "starting") {
-        setServerOnline(null);
-        setServerStatus("starting");
         setServerMessage(data?.message || data?.error || null);
         return false;
+      } catch (err) {
+        console.error("[Puppeteer] Health check failed:", err);
+        setServerOnline(false);
+        setServerStatus("offline");
+        setServerMessage("Falha ao verificar o servidor Puppeteer");
+        return false;
       }
+    })();
 
-      setServerOnline(false);
-      setServerStatus("offline");
-      setServerMessage(data?.message || data?.error || null);
-      return false;
-    } catch (err) {
-      console.error("[Puppeteer] Health check failed:", err);
-      setServerOnline(false);
-      setServerStatus("offline");
-      setServerMessage("Falha ao verificar o servidor Puppeteer");
-      return false;
+    healthCheckPromiseRef.current = promise;
+    try {
+      return await promise;
+    } finally {
+      healthCheckPromiseRef.current = null;
     }
   }, [ensureAuthenticated]);
 

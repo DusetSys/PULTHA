@@ -35,6 +35,23 @@ async function fetchPuppeteer(endpoint: string, options: RequestInit = {}): Prom
 
     // Check if response is HTML (server error page)
     if (text.startsWith('<!DOCTYPE') || text.startsWith('<html') || contentType.includes('text/html')) {
+      const lowerText = text.toLowerCase();
+      const looksUnavailable =
+        response.status === 502 ||
+        lowerText.includes('service is currently unavailable') ||
+        lowerText.includes("render’s documentation") ||
+        lowerText.includes("render's documentation") ||
+        lowerText.includes('502 bad gateway');
+
+      if (looksUnavailable) {
+        console.error('[puppeteer-whatsapp] Upstream unavailable (HTML/502)');
+        return {
+          success: false,
+          error:
+            'Servidor Puppeteer indisponível no momento (502). Verifique o serviço do Puppeteer e tente novamente.',
+        };
+      }
+
       console.error('[puppeteer-whatsapp] Server returned HTML instead of JSON - server may be starting up');
       return {
         success: false,
