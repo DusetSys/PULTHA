@@ -616,7 +616,11 @@ serve(async (req) => {
         const template = request.messageTemplate;
         const campaignId = request.campaignId;
         
+        // Check if campaignId is a valid UUID (for logging purposes)
+        const isValidUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(campaignId || "");
+        
         console.log(`[WhatsApp Automation] Starting bulk send for ${contacts.length} contacts`);
+        console.log(`[WhatsApp Automation] Campaign ID: ${campaignId} (valid UUID: ${isValidUuid})`);
 
         // Process in background to return immediately
         const backgroundBulkSend = async () => {
@@ -636,15 +640,22 @@ serve(async (req) => {
             try {
               const sendResult = await sendWhatsAppMessage(sessionId, contact.phone, personalizedMessage);
               
-              // Log to campaign_logs
-              await supabase.from("campaign_logs").insert({
-                campaign_id: campaignId,
-                contact_id: contact.id,
-                status: sendResult.success ? "sent" : "failed",
-                error_message: sendResult.error || null,
-                account_id: request.accountId,
-                account_name: account.account_name,
-              });
+              // Only log to campaign_logs if campaignId is a valid UUID
+              if (isValidUuid) {
+                // Check if contact.id is also a valid UUID
+                const isContactIdValid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(contact.id || "");
+                
+                if (isContactIdValid) {
+                  await supabase.from("campaign_logs").insert({
+                    campaign_id: campaignId,
+                    contact_id: contact.id,
+                    status: sendResult.success ? "sent" : "failed",
+                    error_message: sendResult.error || null,
+                    account_id: request.accountId,
+                    account_name: account.account_name,
+                  });
+                }
+              }
 
               if (sendResult.success) {
                 sent++;
@@ -654,8 +665,8 @@ serve(async (req) => {
                 console.log(`[WhatsApp Automation] ❌ Failed ${contact.phone}: ${sendResult.error}`);
               }
 
-              // Update session progress every 5 messages
-              if ((i + 1) % 5 === 0 || i === contacts.length - 1) {
+              // Update session progress every 5 messages (only if valid campaign)
+              if (isValidUuid && ((i + 1) % 5 === 0 || i === contacts.length - 1)) {
                 await supabase
                   .from("send_sessions")
                   .update({
@@ -679,14 +690,20 @@ serve(async (req) => {
               failed++;
               console.error(`[WhatsApp Automation] Error sending to ${contact.phone}:`, err);
               
-              await supabase.from("campaign_logs").insert({
-                campaign_id: campaignId,
-                contact_id: contact.id,
-                status: "failed",
-                error_message: String(err),
-                account_id: request.accountId,
-                account_name: account.account_name,
-              });
+              // Only log errors if valid UUIDs
+              if (isValidUuid) {
+                const isContactIdValid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(contact.id || "");
+                if (isContactIdValid) {
+                  await supabase.from("campaign_logs").insert({
+                    campaign_id: campaignId,
+                    contact_id: contact.id,
+                    status: "failed",
+                    error_message: String(err),
+                    account_id: request.accountId,
+                    account_name: account.account_name,
+                  });
+                }
+              }
             }
 
             // Delay between messages (except for last one)
@@ -695,26 +712,28 @@ serve(async (req) => {
             }
           }
 
-          // Mark campaign as completed
-          await supabase
-            .from("send_sessions")
-            .update({
-              status: "completed",
-              completed_at: new Date().toISOString(),
-              total_sent: sent,
-              total_failed: failed,
-            })
-            .eq("campaign_id", campaignId);
+          // Mark campaign as completed (only if valid campaign)
+          if (isValidUuid) {
+            await supabase
+              .from("send_sessions")
+              .update({
+                status: "completed",
+                completed_at: new Date().toISOString(),
+                total_sent: sent,
+                total_failed: failed,
+              })
+              .eq("campaign_id", campaignId);
 
-          await supabase
-            .from("campaigns")
-            .update({
-              status: "completed",
-              completed_at: new Date().toISOString(),
-              sent_count: sent,
-              failed_count: failed,
-            })
-            .eq("id", campaignId);
+            await supabase
+              .from("campaigns")
+              .update({
+                status: "completed",
+                completed_at: new Date().toISOString(),
+                sent_count: sent,
+                failed_count: failed,
+              })
+              .eq("id", campaignId);
+          }
 
           // Create notification
           await supabase.from("notifications").insert({
@@ -722,7 +741,7 @@ serve(async (req) => {
             type: "success",
             title: "Disparo concluído",
             message: `Campanha finalizada: ${sent} enviados, ${failed} falhas`,
-            data: { campaign_id: campaignId, sent, failed },
+            data: { campaign_id: isValidUuid ? campaignId : null, sent, failed },
           });
 
           console.log(`[WhatsApp Automation] Bulk send completed: ${sent} sent, ${failed} failed`);
