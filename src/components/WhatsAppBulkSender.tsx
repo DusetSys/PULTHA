@@ -373,57 +373,23 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         windowFeatures
       );
 
-      if (tab) {
-        openedTabsRef.current.push(tab);
-
-        // Wait until extension is ready inside the WhatsApp tab before sending any command
-        (async () => {
-          const ready = await waitForExtensionReady(phone, 20000);
-          console.log("[BulkSender] Extensão pronta?", phone, ready);
-
-          if (!ready) return;
-          if (!tab || tab.closed) return;
-
-          // one-time token (avoid reusing readiness from an old tab)
-          readyPhonesRef.current.delete(phone);
-
-          try {
-            if (hasMedia && mediaBase64) {
-              tab.postMessage(
-                {
-                  type: "BADARO_SEND_MEDIA",
-                  phone,
-                  message: msg,
-                  mediaBase64,
-                  mediaType: media.type,
-                  mimeType: media.file.type,
-                },
-                "https://web.whatsapp.com"
-              );
-            } else {
-              tab.postMessage(
-                {
-                  type: "BADARO_SEND_TEXT",
-                  phone,
-                  message: msg,
-                },
-                "https://web.whatsapp.com"
-              );
-            }
-          } catch (e) {
-            console.error("[BulkSender] Erro ao enviar comando para extensão:", e);
-          }
-        })();
+      if (!tab) {
+        console.error("[BulkSender] Popup bloqueado");
+        resolve({ success: false });
+        return;
       }
+
+      openedTabsRef.current.push(tab);
 
       // Focus back on main window
       if (minimizedMode) {
         setTimeout(() => window.focus(), 100);
       }
 
-      // Define resolver before starting timeout
+      // Define resolver BEFORE anything else
       pendingResolveRef.current = (result) => {
         if (timeoutId) window.clearTimeout(timeoutId);
+        pendingResolveRef.current = null;
 
         // Close this tab right after confirmation if setting is enabled
         if (closeTabAfterSend && tab && !tab.closed) {
@@ -435,16 +401,18 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
           } catch (e) {}
         }
 
+        console.log("[BulkSender] Resultado recebido para", phone, result);
         resolve(result);
       };
 
-      // Longer timeout for media (35s vs 25s)
-      const timeout = hasMedia ? 35000 : 25000;
+      // Set timeout BEFORE waiting for extension
+      const timeout = hasMedia ? 40000 : 30000;
       timeoutId = window.setTimeout(() => {
-        if (!pendingResolveRef.current) return;
-
         console.log("[BulkSender] Timeout para:", phone);
-        pendingResolveRef.current = null;
+        
+        if (pendingResolveRef.current) {
+          pendingResolveRef.current = null;
+        }
 
         if (tab && !tab.closed) {
           try {
@@ -457,6 +425,54 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
 
         resolve({ success: false });
       }, timeout);
+
+      // Now wait for extension to be ready
+      const ready = await waitForExtensionReady(phone, 20000);
+      console.log("[BulkSender] Extensão pronta?", phone, ready);
+
+      if (!ready) {
+        console.log("[BulkSender] Extensão não ficou pronta a tempo para", phone);
+        // Don't resolve here - let timeout handle it or wait for confirmation
+        return;
+      }
+      
+      if (tab.closed) {
+        console.log("[BulkSender] Aba foi fechada antes de enviar comando para", phone);
+        return;
+      }
+
+      // Clear the ready state to avoid reusing from old tab
+      readyPhonesRef.current.delete(phone);
+
+      // Send command to extension
+      try {
+        if (hasMedia && mediaBase64) {
+          console.log("[BulkSender] Enviando comando BADARO_SEND_MEDIA para", phone);
+          tab.postMessage(
+            {
+              type: "BADARO_SEND_MEDIA",
+              phone,
+              message: msg,
+              mediaBase64,
+              mediaType: media.type,
+              mimeType: media.file.type,
+            },
+            "https://web.whatsapp.com"
+          );
+        } else {
+          console.log("[BulkSender] Enviando comando BADARO_SEND_TEXT para", phone);
+          tab.postMessage(
+            {
+              type: "BADARO_SEND_TEXT",
+              phone,
+              message: msg,
+            },
+            "https://web.whatsapp.com"
+          );
+        }
+      } catch (e) {
+        console.error("[BulkSender] Erro ao enviar comando para extensão:", e);
+      }
     });
   };
 
