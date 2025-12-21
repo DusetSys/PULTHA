@@ -4,6 +4,21 @@
 (function() {
   'use strict';
 
+  // ===== DETECÇÃO DA EXTENSÃO =====
+  // Marca que a extensão está instalada (usado pelo app para detectar)
+  document.documentElement.setAttribute('data-badaro-extension', 'installed');
+  
+  // Responde a mensagens do app para confirmar que está ativa
+  window.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'BADARO_EXTENSION_PING') {
+      window.postMessage({ type: 'BADARO_EXTENSION_PONG', version: '1.0.0' }, '*');
+    }
+  });
+
+  // Dispara evento customizado para notificar que a extensão carregou
+  window.dispatchEvent(new CustomEvent('badaro-extension-loaded', { detail: { version: '1.0.0' } }));
+
+  // ===== AUTO-ENVIO =====
   // Verifica se é uma URL de envio automático
   const urlParams = new URLSearchParams(window.location.search);
   const hasPhone = urlParams.has('phone');
