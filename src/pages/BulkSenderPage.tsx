@@ -269,6 +269,7 @@ export default function BulkSenderPage() {
         {/* Main Sender Dashboard */}
         <BulkSenderDashboard
           campaignId={campaign.id}
+          campaignName={campaign.name}
           platform={campaign.platform}
           messageContent={campaign.message_content}
           contacts={contacts}

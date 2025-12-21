@@ -252,6 +252,8 @@ export type Database = {
       }
       campaign_logs: {
         Row: {
+          account_id: string | null
+          account_name: string | null
           campaign_id: string
           contact_id: string
           error_message: string | null
@@ -260,6 +262,8 @@ export type Database = {
           status: string
         }
         Insert: {
+          account_id?: string | null
+          account_name?: string | null
           campaign_id: string
           contact_id: string
           error_message?: string | null
@@ -268,6 +272,8 @@ export type Database = {
           status: string
         }
         Update: {
+          account_id?: string | null
+          account_name?: string | null
           campaign_id?: string
           contact_id?: string
           error_message?: string | null
@@ -276,6 +282,13 @@ export type Database = {
           status?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "campaign_logs_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "campaign_logs_campaign_id_fkey"
             columns: ["campaign_id"]

@@ -31,6 +31,7 @@ import { useToast } from "@/hooks/use-toast";
 import SendProgressMonitor from "./SendProgressMonitor";
 import InvalidNumbersDetector, { detectInvalidNumber } from "./InvalidNumbersDetector";
 import AccountRotationIndicator from "./AccountRotationIndicator";
+import CampaignReport from "./CampaignReport";
 
 interface Contact {
   id: string;
@@ -41,6 +42,7 @@ interface Contact {
 
 interface BulkSenderDashboardProps {
   campaignId: string;
+  campaignName?: string;
   platform: string;
   messageContent: string;
   contacts: Contact[];
@@ -55,6 +57,7 @@ type SessionStatus = "idle" | "running" | "paused" | "completed" | "error";
 
 export default function BulkSenderDashboard({
   campaignId,
+  campaignName = "Campanha",
   platform,
   messageContent,
   contacts,
@@ -95,6 +98,7 @@ export default function BulkSenderDashboard({
   const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
   const [currentAccountId, setCurrentAccountId] = useState<string | null>(null);
   const [sendingActive, setSendingActive] = useState(false);
+  const [showReport, setShowReport] = useState(false);
 
   const logScrollRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -614,6 +618,27 @@ export default function BulkSenderDashboard({
           </div>
         </CardContent>
       </Card>
+
+      {/* Show Report when completed */}
+      {(status === "completed" || showReport) && (
+        <CampaignReport
+          campaignId={campaignId}
+          campaignName={campaignName}
+          platform={platform}
+          onClose={() => setShowReport(false)}
+        />
+      )}
+
+      {/* Button to show report */}
+      {status !== "completed" && !showReport && (session?.total_sent || 0) > 0 && (
+        <Button
+          variant="outline"
+          className="w-full"
+          onClick={() => setShowReport(true)}
+        >
+          Ver Relatório Parcial
+        </Button>
+      )}
 
       {/* Side Panels */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

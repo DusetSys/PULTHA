@@ -200,19 +200,23 @@ async function sendTelegramMessage(
   }
 }
 
-// Log campaign message
+// Log campaign message with account info
 async function logCampaignMessage(
   supabase: any,
   campaignId: string,
   contactId: string,
   status: string,
-  errorMessage?: string
+  errorMessage?: string,
+  accountId?: string,
+  accountName?: string
 ) {
   await supabase.from("campaign_logs").insert({
     campaign_id: campaignId,
     contact_id: contactId,
     status,
     error_message: errorMessage,
+    account_id: accountId || null,
+    account_name: accountName || "API Oficial",
   });
 }
 
@@ -476,13 +480,15 @@ serve(async (req: Request) => {
             }
           }
 
-          // Log result
+          // Log result with account info
           await logCampaignMessage(
             supabase,
             campaignId,
             contact.id,
             result.success ? "sent" : "failed",
-            result.error
+            result.error,
+            undefined, // accountId - using API oficial
+            "API Oficial"
           );
 
           if (result.success) {
@@ -509,7 +515,7 @@ serve(async (req: Request) => {
         } catch (error) {
           console.error(`[Bulk Send] Error sending to ${contact.phone}:`, error);
           totalFailed++;
-          await logCampaignMessage(supabase, campaignId, contact.id, "failed", String(error));
+          await logCampaignMessage(supabase, campaignId, contact.id, "failed", String(error), undefined, "API Oficial");
         }
 
         // Delay between messages
