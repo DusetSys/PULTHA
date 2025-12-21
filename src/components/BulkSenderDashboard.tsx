@@ -86,6 +86,8 @@ export default function BulkSenderDashboard({
   const [maxPerDay, setMaxPerDay] = useState(500);
   const [pauseOnLimit, setPauseOnLimit] = useState(true);
   const [detectInvalid, setDetectInvalid] = useState(true);
+  const [autoMode, setAutoMode] = useState(false);
+  const [autoStarting, setAutoStarting] = useState(false);
 
   // Local UI state
   const [status, setStatus] = useState<SessionStatus>("idle");
@@ -96,6 +98,7 @@ export default function BulkSenderDashboard({
 
   const logScrollRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Sync session state
   useEffect(() => {
@@ -132,6 +135,102 @@ export default function BulkSenderDashboard({
     addActivityLog(entry);
   }, [addActivityLog]);
 
+  // Start automatic bulk sending via edge function
+  const handleAutoStart = async () => {
+    setAutoStarting(true);
+    addLocalLog("info", "🚀 Iniciando disparo automático no servidor...");
+    
+    try {
+      const { data, error } = await supabase.functions.invoke("bulk-send", {
+        body: {
+          campaignId,
+          delaySeconds: delay,
+          maxPerHour,
+          maxPerDay,
+        },
+      });
+
+      if (error || !data?.success) {
+        addLocalLog("error", `❌ Erro: ${data?.error || error?.message || "Erro desconhecido"}`);
+        toast({
+          title: "Erro ao iniciar",
+          description: data?.error || error?.message || "Erro desconhecido",
+          variant: "destructive",
+        });
+        setAutoStarting(false);
+        return;
+      }
+
+      setAutoMode(true);
+      setStatus("running");
+      addLocalLog("success", `✅ Disparo automático iniciado - ${data.totalContacts} contatos pendentes`);
+      toast({
+        title: "Disparo automático iniciado",
+        description: `Processando ${data.totalContacts} contatos em segundo plano`,
+      });
+
+      // Start polling for progress updates
+      startProgressPolling();
+    } catch (err) {
+      addLocalLog("error", `❌ Erro: ${err instanceof Error ? err.message : "Erro desconhecido"}`);
+      toast({
+        title: "Erro",
+        description: err instanceof Error ? err.message : "Erro desconhecido",
+        variant: "destructive",
+      });
+    } finally {
+      setAutoStarting(false);
+    }
+  };
+
+  // Poll for progress updates when in auto mode
+  const startProgressPolling = () => {
+    if (pollingRef.current) {
+      clearInterval(pollingRef.current);
+    }
+
+    pollingRef.current = setInterval(async () => {
+      // Refresh session data
+      const { data: sessionData } = await supabase
+        .from("send_sessions")
+        .select("*")
+        .eq("campaign_id", campaignId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .single();
+
+      if (sessionData) {
+        setStatus(sessionData.status as SessionStatus);
+        
+        if (sessionData.status === "completed" || sessionData.status === "paused") {
+          if (pollingRef.current) {
+            clearInterval(pollingRef.current);
+            pollingRef.current = null;
+          }
+          setAutoMode(false);
+          
+          if (sessionData.status === "completed") {
+            addLocalLog("success", `🎉 Disparo concluído: ${sessionData.total_sent} enviados, ${sessionData.total_failed} falhas`);
+            toast({
+              title: "Disparo concluído!",
+              description: `${sessionData.total_sent} mensagens enviadas com sucesso`,
+            });
+            onComplete?.();
+          }
+        }
+      }
+    }, 3000);
+  };
+
+  // Cleanup polling on unmount
+  useEffect(() => {
+    return () => {
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current);
+      }
+    };
+  }, []);
+
   const handleStart = async () => {
     if (!session) {
       // Create new session
@@ -147,7 +246,7 @@ export default function BulkSenderDashboard({
     setStatus("running");
     setSendingActive(true);
     await startSession();
-    addLocalLog("info", "▶️ Disparo iniciado");
+    addLocalLog("info", "▶️ Disparo manual iniciado");
     
     // Start sending process
     abortControllerRef.current = new AbortController();
@@ -321,39 +420,70 @@ export default function BulkSenderDashboard({
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Control Buttons */}
-          <div className="flex gap-2">
-            {status === "idle" || status === "paused" ? (
+          <div className="flex flex-col gap-3">
+            {/* Auto Mode - Primary Option */}
+            {(status === "idle" || status === "paused") && !autoMode && (
               <Button
                 size="lg"
-                className="flex-1 bg-whatsapp hover:bg-whatsapp/90 text-white"
-                onClick={handleStart}
+                className="w-full bg-gradient-to-r from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70 text-primary-foreground"
+                onClick={handleAutoStart}
+                disabled={autoStarting}
               >
-                <Play className="h-5 w-5 mr-2" />
-                {status === "paused" ? "CONTINUAR" : "INICIAR DISPARO"}
-              </Button>
-            ) : status === "running" ? (
-              <Button
-                size="lg"
-                variant="outline"
-                className="flex-1 border-yellow-500 text-yellow-500 hover:bg-yellow-500/10"
-                onClick={handlePause}
-              >
-                <Pause className="h-5 w-5 mr-2" />
-                PAUSAR
-              </Button>
-            ) : null}
-
-            {(status === "running" || status === "paused") && (
-              <Button
-                size="lg"
-                variant="outline"
-                className="border-destructive text-destructive hover:bg-destructive/10"
-                onClick={handleStop}
-              >
-                <Square className="h-5 w-5 mr-2" />
-                PARAR
+                {autoStarting ? (
+                  <>
+                    <RefreshCw className="h-5 w-5 mr-2 animate-spin" />
+                    INICIANDO...
+                  </>
+                ) : (
+                  <>
+                    <Zap className="h-5 w-5 mr-2" />
+                    🚀 DISPARO AUTOMÁTICO
+                  </>
+                )}
               </Button>
             )}
+
+            {/* Manual Mode Buttons */}
+            <div className="flex gap-2">
+              {(status === "idle" || status === "paused") && !autoMode ? (
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="flex-1"
+                  onClick={handleStart}
+                >
+                  <Play className="h-5 w-5 mr-2" />
+                  {status === "paused" ? "CONTINUAR MANUAL" : "DISPARO MANUAL"}
+                </Button>
+              ) : status === "running" && !autoMode ? (
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="flex-1 border-yellow-500 text-yellow-500 hover:bg-yellow-500/10"
+                  onClick={handlePause}
+                >
+                  <Pause className="h-5 w-5 mr-2" />
+                  PAUSAR
+                </Button>
+              ) : autoMode && status === "running" ? (
+                <div className="flex-1 flex items-center justify-center gap-2 p-3 bg-primary/10 rounded-lg border border-primary/30">
+                  <RefreshCw className="h-5 w-5 animate-spin text-primary" />
+                  <span className="text-primary font-medium">Processando automaticamente...</span>
+                </div>
+              ) : null}
+
+              {(status === "running" || status === "paused") && !autoMode && (
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="border-destructive text-destructive hover:bg-destructive/10"
+                  onClick={handleStop}
+                >
+                  <Square className="h-5 w-5 mr-2" />
+                  PARAR
+                </Button>
+              )}
+            </div>
           </div>
 
           {/* Progress Bar */}
