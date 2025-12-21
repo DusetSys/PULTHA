@@ -51,20 +51,42 @@ export default function PuppeteerWhatsAppPanel({
   const [pollingActive, setPollingActive] = useState(false);
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
+  const [wakeUpActive, setWakeUpActive] = useState(false);
+  const [wakeUpTimeLeft, setWakeUpTimeLeft] = useState(0);
 
   // Check server health on mount
   useEffect(() => {
     checkServerHealth();
   }, [checkServerHealth]);
 
-  // Auto-retry health checks while server is starting
+  // Wake up server: retry every 5s for 60s
   useEffect(() => {
-    if (serverStatus !== "starting") return;
-    const t = setTimeout(() => {
+    if (!wakeUpActive) return;
+    
+    if (serverStatus === "online") {
+      setWakeUpActive(false);
+      setWakeUpTimeLeft(0);
+      return;
+    }
+
+    if (wakeUpTimeLeft <= 0) {
+      setWakeUpActive(false);
+      return;
+    }
+
+    const interval = setInterval(() => {
+      setWakeUpTimeLeft((prev) => prev - 1);
+    }, 1000);
+
+    const retryTimeout = setTimeout(() => {
       checkServerHealth();
-    }, 8000);
-    return () => clearTimeout(t);
-  }, [serverStatus, checkServerHealth]);
+    }, 5000);
+
+    return () => {
+      clearInterval(interval);
+      clearTimeout(retryTimeout);
+    };
+  }, [wakeUpActive, wakeUpTimeLeft, serverStatus, checkServerHealth]);
 
   // Poll for connection status when waiting for QR scan
   useEffect(() => {
@@ -117,6 +139,12 @@ export default function PuppeteerWhatsAppPanel({
     setCheckingHealth(true);
     await checkServerHealth();
     setCheckingHealth(false);
+  };
+
+  const handleWakeUp = () => {
+    setWakeUpActive(true);
+    setWakeUpTimeLeft(60);
+    checkServerHealth();
   };
 
   const handleClose = () => {
@@ -195,16 +223,36 @@ export default function PuppeteerWhatsAppPanel({
             </Button>
           </div>
 
-          {serverStatus === "starting" && (
-            <p className="text-xs text-muted-foreground mt-2">
-              {serverMessage || "Servidor iniciando... aguarde alguns segundos."}
-            </p>
+          {(serverStatus === "starting" || serverStatus === "offline") && !wakeUpActive && (
+            <div className="mt-3">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleWakeUp}
+                className="w-full"
+              >
+                <Power className="w-4 h-4 mr-2" />
+                Acordar Servidor
+              </Button>
+              <p className="text-xs text-muted-foreground mt-1">
+                {serverMessage || "Clique para iniciar tentativas automáticas por 60s"}
+              </p>
+            </div>
           )}
 
-          {serverStatus === "offline" && (
-            <p className="text-xs text-destructive mt-2">
-              {serverMessage || "Servidor não está acessível."}
-            </p>
+          {wakeUpActive && (
+            <div className="mt-3 p-3 rounded-lg bg-muted/50 border">
+              <div className="flex items-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                <span className="text-sm font-medium">Acordando servidor...</span>
+                <Badge variant="outline" className="ml-auto">
+                  {wakeUpTimeLeft}s
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Tentando conectar automaticamente...
+              </p>
+            </div>
           )}
         </CardContent>
       </Card>
