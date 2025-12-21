@@ -545,8 +545,8 @@ export default function WhatsAppConnectionPage() {
       // Save session state BEFORE stopping
       if (hyperbrowserSessionId) {
         await saveSessionState(account, hyperbrowserSessionId);
-        // Don't stop the session - keep it alive for persistence
-        // await stopHyperbrowserSession(hyperbrowserSessionId);
+        // Stop the session to free up the slot for other accounts (free plan = 1 session)
+        await stopHyperbrowserSession(hyperbrowserSessionId);
       }
 
       const existingMetadata = (account.metadata || {}) as { [key: string]: unknown };
@@ -861,11 +861,11 @@ export default function WhatsAppConnectionPage() {
 
   const confirmConnection = async (account: WhatsAppAccount) => {
     try {
-      // Save session state for persistence BEFORE anything else
+      // Save session state for persistence BEFORE stopping
       if (hyperbrowserSessionId) {
         await saveSessionState(account, hyperbrowserSessionId);
-        // Keep session alive for persistence instead of stopping
-        // await stopHyperbrowserSession(hyperbrowserSessionId);
+        // Stop the session to free up the slot for other accounts (free plan = 1 session)
+        await stopHyperbrowserSession(hyperbrowserSessionId);
       }
 
       const existingMetadata = (account.metadata || {}) as { [key: string]: unknown };
