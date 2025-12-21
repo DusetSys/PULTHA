@@ -36,7 +36,6 @@ async function createHyperbrowserSession(): Promise<{ sessionId: string; wsEndpo
       body: JSON.stringify({
         useProxy: true,
         proxyCountry: "BR",
-        solveCaptchas: true,
       }),
     });
 
