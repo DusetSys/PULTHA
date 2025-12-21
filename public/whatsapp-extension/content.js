@@ -10,6 +10,9 @@
   // Pending media to send
   let pendingMedia = null;
 
+  // Pending text command to send
+  let pendingText = null;
+
   // ===== BROADCAST CHANNEL SETUP =====
   function setupBroadcastChannel() {
     try {
@@ -38,6 +41,15 @@
 
     if (data.type === 'BADARO_NAVIGATE_SEND') {
       navigateToNumber(data.phone, data.message);
+    }
+
+    if (data.type === 'BADARO_SEND_TEXT') {
+      console.log('[Badaro Extension] Recebido texto para envio');
+      pendingText = {
+        phone: data.phone,
+        message: data.message,
+      };
+      startTextCommandSend();
     }
 
     if (data.type === 'BADARO_SEND_MEDIA') {
@@ -314,6 +326,93 @@
     }
 
     attemptCaptionSend();
+  }
+
+  // ===== TEXT COMMAND SEND (from app) =====
+  function startTextCommandSend() {
+    if (!pendingText) return;
+
+    const { phone, message } = pendingText;
+    console.log('[Badaro Extension] Iniciando envio de texto (comando) para:', phone);
+
+    let attempts = 0;
+    const maxAttempts = 30;
+
+    function attempt() {
+      if (!pendingText) return;
+
+      if (attempts >= maxAttempts) {
+        console.log('[Badaro Extension] Timeout texto (comando)');
+        sendConfirmation('timeout', phone);
+        showNotification('⏱ Timeout texto', 'error');
+        pendingText = null;
+        return;
+      }
+
+      attempts++;
+
+      // Verifica número inválido
+      const invalidPopup = document.querySelector('[data-testid="popup-controls-ok"]');
+      const pageText = document.body?.innerText?.toLowerCase() || '';
+      const isInvalid = invalidPopup ||
+        pageText.includes('número de telefone compartilhado') ||
+        pageText.includes('phone number shared via url is invalid');
+
+      if (isInvalid) {
+        console.log('[Badaro Extension] Número inválido');
+        sendConfirmation('invalid_number', phone);
+        showNotification('✗ Inválido', 'error');
+        pendingText = null;
+        return;
+      }
+
+      const msgBox = document.querySelector('[data-testid="conversation-compose-box-input"]') ||
+        document.querySelector('div[contenteditable="true"][data-tab="10"]') ||
+        document.querySelector('div[contenteditable="true"]');
+
+      const sendBtn = document.querySelector('button[data-testid="compose-btn-send"]') ||
+        document.querySelector('span[data-testid="send"]') ||
+        document.querySelector('span[data-icon="send"]') ||
+        document.querySelector('[data-icon="send"]') ||
+        document.querySelector('button[aria-label="Enviar"]') ||
+        document.querySelector('button[aria-label="Send"]') ||
+        document.querySelector('[aria-label="Enviar"]') ||
+        document.querySelector('[aria-label="Send"]');
+
+      if (!msgBox || !sendBtn) {
+        setTimeout(attempt, 1000);
+        return;
+      }
+
+      try {
+        // inserir texto
+        msgBox.focus();
+        msgBox.innerHTML = '';
+        if (message && message.trim()) {
+          document.execCommand('insertText', false, message);
+          if (!msgBox.textContent || !msgBox.textContent.trim()) {
+            msgBox.textContent = message;
+            msgBox.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        }
+
+        setTimeout(() => {
+          try {
+            sendBtn.click();
+            console.log('[Badaro Extension] ✓ Texto enviado (comando):', phone);
+            sendConfirmation('success', phone);
+            showNotification('✓ Enviado', 'success');
+            pendingText = null;
+          } catch (e) {
+            setTimeout(attempt, 1000);
+          }
+        }, 400);
+      } catch (e) {
+        setTimeout(attempt, 1000);
+      }
+    }
+
+    setTimeout(attempt, 1200);
   }
 
   // ===== AUTO-ENVIO (texto simples) =====
