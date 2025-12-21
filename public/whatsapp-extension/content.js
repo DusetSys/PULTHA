@@ -75,24 +75,73 @@
   let mediaAttached = false;
 
   // Função para baixar mídia e converter para File
+  // 1) tenta via fetch da página (pode falhar por CORS)
+  // 2) fallback via service worker da extensão (sem CORS, requer host_permissions)
+  function downloadViaBackground(url) {
+    return new Promise((resolve) => {
+      try {
+        if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+          resolve(null);
+          return;
+        }
+
+        chrome.runtime.sendMessage({ type: 'BADARO_DOWNLOAD_MEDIA', url }, (resp) => {
+          if (chrome.runtime?.lastError) {
+            console.log('[Badaro Extension] Background download error:', chrome.runtime.lastError.message);
+            resolve(null);
+            return;
+          }
+          resolve(resp);
+        });
+      } catch (e) {
+        resolve(null);
+      }
+    });
+  }
+
   async function downloadMedia(url, type) {
     try {
       console.log('[Badaro Extension] Baixando mídia:', url);
-      
-      // Adiciona headers para evitar CORS
-      const response = await fetch(url, {
-        mode: 'cors',
-        credentials: 'omit'
-      });
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+
+      let blob = null;
+      let mimeType = '';
+      let fileName = '';
+
+      // Tentativa 1: fetch direto
+      try {
+        const response = await fetch(url, {
+          mode: 'cors',
+          credentials: 'omit'
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+
+        blob = await response.blob();
+        mimeType = blob.type || response.headers.get('content-type') || type || '';
+
+        const urlPath = (response.url || url).split('?')[0];
+        fileName = urlPath.split('/').pop() || 'media';
+
+        console.log('[Badaro Extension] Download via fetch OK');
+      } catch (e) {
+        console.log('[Badaro Extension] Fetch direto falhou (provável CORS). Tentando via background...');
+
+        const bg = await downloadViaBackground(url);
+        if (!bg?.ok || !bg.arrayBuffer) {
+          console.log('[Badaro Extension] Background download falhou:', bg?.error);
+          return null;
+        }
+
+        mimeType = bg.contentType || type || '';
+        fileName = bg.fileName || 'media';
+        blob = new Blob([bg.arrayBuffer], { type: mimeType || 'application/octet-stream' });
+
+        console.log('[Badaro Extension] Download via background OK');
       }
-      
-      const blob = await response.blob();
-      
-      // Determina o tipo correto
-      let mimeType = blob.type || type;
+
+      // Determina o tipo correto (fallback)
       if (!mimeType || mimeType === 'application/octet-stream') {
         if (url.match(/\.(jpg|jpeg)$/i)) mimeType = 'image/jpeg';
         else if (url.match(/\.png$/i)) mimeType = 'image/png';
@@ -103,17 +152,15 @@
         else if (url.match(/\.pdf$/i)) mimeType = 'application/pdf';
         else mimeType = type || 'image/jpeg';
       }
-      
-      // Extrai o nome do arquivo
-      const urlPath = url.split('?')[0];
-      let fileName = urlPath.split('/').pop() || 'media';
+
+      // Normaliza nome do arquivo
       if (!fileName.includes('.')) {
-        const ext = mimeType.split('/')[1] || 'jpg';
+        const ext = mimeType.split('/')[1] || 'bin';
         fileName = `media.${ext}`;
       }
-      
+
       const file = new File([blob], fileName, { type: mimeType });
-      console.log('[Badaro Extension] Mídia baixada:', file.name, file.type, file.size, 'bytes');
+      console.log('[Badaro Extension] Mídia pronta:', file.name, file.type, file.size, 'bytes');
       return file;
     } catch (error) {
       console.error('[Badaro Extension] Erro ao baixar mídia:', error);
@@ -287,13 +334,13 @@
       }
       
       if (previewFound) {
-        console.log('[Badaro Extension] Mídia anexada com sucesso!');
+        console.log('[Badaro Extension] Preview encontrado: mídia anexada');
         return true;
-      } else {
-        console.log('[Badaro Extension] Preview não encontrado, mas prosseguindo...');
-        return true; // Tenta continuar mesmo assim
       }
-      
+
+      console.log('[Badaro Extension] Preview não encontrado, mas tentando enviar mesmo assim...');
+      return true;
+
     } catch (error) {
       console.error('[Badaro Extension] Erro ao anexar mídia:', error);
       return false;
@@ -414,23 +461,28 @@
     // Se tem mídia, anexa primeiro
     if (mediaUrl) {
       console.log('[Badaro Extension] Processando mídia...');
-      
+
       const file = await downloadMedia(mediaUrl, mediaType);
-      
-      if (file) {
-        const attached = await attachMedia(file);
-        if (attached) {
-          mediaAttached = true;
-          console.log('[Badaro Extension] Mídia pronta, aguardando botão enviar...');
-          await new Promise(resolve => setTimeout(resolve, 2000));
-        } else {
-          console.log('[Badaro Extension] Falha ao anexar mídia, tentando enviar só texto');
-        }
-      } else {
-        console.log('[Badaro Extension] Falha ao baixar mídia, tentando enviar só texto');
+      if (!file) {
+        console.log('[Badaro Extension] Falha ao baixar mídia');
+        sendConfirmation('error', 'Falha ao baixar mídia', phone);
+        showNotification('Falha ao baixar mídia!', 'error');
+        return;
       }
+
+      const attached = await attachMedia(file);
+      if (!attached) {
+        console.log('[Badaro Extension] Falha ao anexar mídia');
+        sendConfirmation('error', 'Falha ao anexar mídia', phone);
+        showNotification('Falha ao anexar mídia!', 'error');
+        return;
+      }
+
+      mediaAttached = true;
+      console.log('[Badaro Extension] Mídia pronta, aguardando botão enviar...');
+      await new Promise(resolve => setTimeout(resolve, 2000));
     }
-    
+
     // Inicia a busca pelo botão enviar
     findAndClickSendButton();
   }

@@ -4,7 +4,10 @@
   "version": "1.0.0",
   "description": "Automatiza o envio de mensagens no WhatsApp Web",
   "permissions": ["activeTab", "scripting"],
-  "host_permissions": ["https://web.whatsapp.com/*"],
+  "host_permissions": ["https://web.whatsapp.com/*", "https://*/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
       "matches": ["https://web.whatsapp.com/*"],
