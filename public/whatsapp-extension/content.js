@@ -10,7 +10,17 @@
   // Responde a mensagens do app para confirmar que está ativa
   window.addEventListener('message', (event) => {
     if (event.data && event.data.type === 'BADARO_EXTENSION_PING') {
-      window.postMessage({ type: 'BADARO_EXTENSION_PONG', version: '2.0.0' }, '*');
+      window.postMessage({ type: 'BADARO_EXTENSION_PONG', version: '2.0.1' }, '*');
+    }
+
+    if (event.data && event.data.type === 'BADARO_CLOSE_TAB') {
+      console.log('[Badaro Extension] Recebeu comando para fechar a aba');
+      try {
+        window.close();
+      } catch (e) {
+        console.log('[Badaro Extension] Não foi possível fechar a aba:', e);
+      }
+      return;
     }
     
     // Handle navigation command from main app
@@ -26,11 +36,11 @@
   // ===== NAVIGATION AND SEND =====
   function navigateAndSend(phone, message) {
     const encodedMessage = encodeURIComponent(message);
-    const waUrl = `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}`;
-    
+    const waUrl = `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}&autosend=true`;
+
     // Navigate to the new URL
     window.location.href = waUrl;
-    
+
     // The auto-send logic will kick in after page loads
   }
 
