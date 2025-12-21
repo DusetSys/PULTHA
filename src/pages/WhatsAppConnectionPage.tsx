@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import {
   Dialog,
   DialogContent,
@@ -32,6 +33,8 @@ import {
   ScanLine,
   RefreshCw,
   ExternalLink,
+  Wifi,
+  Radio,
 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -65,9 +68,9 @@ const CONNECTION_STEPS = [
   },
   {
     step: 3,
-    title: "Confirmar Conexão",
-    description: "Após escanear, clique em 'Confirmar Conexão' abaixo para registrar a conta",
-    icon: CheckCircle2,
+    title: "Aguardar Detecção",
+    description: "Após escanear, a conexão será detectada automaticamente",
+    icon: Radio,
   },
 ];
 
@@ -83,10 +86,103 @@ export default function WhatsAppConnectionPage() {
   const [creatingAccount, setCreatingAccount] = useState(false);
   const [confirmingConnection, setConfirmingConnection] = useState<string | null>(null);
   const [currentStep, setCurrentStep] = useState(1);
+  const [isWaitingForConnection, setIsWaitingForConnection] = useState(false);
+  const [waitingProgress, setWaitingProgress] = useState(0);
+  const [waitingSeconds, setWaitingSeconds] = useState(0);
+  const whatsappWindowRef = useRef<Window | null>(null);
+  const checkIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Fetch accounts on mount
   useEffect(() => {
     if (user) void fetchAccounts();
   }, [user]);
+
+  // Real-time subscription for automatic connection detection
+  useEffect(() => {
+    if (!user) return;
+
+    const channel = supabase
+      .channel('whatsapp-connection-changes')
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'social_accounts',
+          filter: `user_id=eq.${user.id}`,
+        },
+        (payload) => {
+          const updated = payload.new as any;
+          if (updated.platform === 'whatsapp' && updated.is_verified) {
+            console.log('[WhatsApp] Connection detected via realtime!');
+            toast({ 
+              title: "WhatsApp Conectado!", 
+              description: "Conexão detectada automaticamente." 
+            });
+            setIsWaitingForConnection(false);
+            setCurrentStep(1);
+            fetchAccounts();
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user]);
+
+  // Waiting timer and progress
+  useEffect(() => {
+    if (!isWaitingForConnection) {
+      setWaitingProgress(0);
+      setWaitingSeconds(0);
+      if (checkIntervalRef.current) {
+        clearInterval(checkIntervalRef.current);
+        checkIntervalRef.current = null;
+      }
+      return;
+    }
+
+    const maxWaitTime = 120; // 2 minutes max
+    let elapsed = 0;
+
+    checkIntervalRef.current = setInterval(() => {
+      elapsed += 1;
+      setWaitingSeconds(elapsed);
+      setWaitingProgress((elapsed / maxWaitTime) * 100);
+
+      // Check if WhatsApp window was closed
+      if (whatsappWindowRef.current && whatsappWindowRef.current.closed) {
+        console.log('[WhatsApp] Window closed, prompting user');
+        // Don't stop waiting, user might have connected
+      }
+
+      if (elapsed >= maxWaitTime) {
+        setIsWaitingForConnection(false);
+        toast({
+          title: "Tempo esgotado",
+          description: "Clique em 'Conectar' na conta para confirmar manualmente.",
+          variant: "destructive"
+        });
+      }
+    }, 1000);
+
+    return () => {
+      if (checkIntervalRef.current) {
+        clearInterval(checkIntervalRef.current);
+      }
+    };
+  }, [isWaitingForConnection]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (checkIntervalRef.current) {
+        clearInterval(checkIntervalRef.current);
+      }
+    };
+  }, []);
 
   const fetchAccounts = async () => {
     if (!user) return;
@@ -144,8 +240,19 @@ export default function WhatsAppConnectionPage() {
   };
 
   const openWhatsAppWeb = () => {
-    window.open("https://web.whatsapp.com", "_blank", "noopener,noreferrer");
+    const win = window.open("https://web.whatsapp.com", "_blank", "noopener,noreferrer");
+    whatsappWindowRef.current = win;
     setCurrentStep(2);
+    setIsWaitingForConnection(true);
+    toast({
+      title: "WhatsApp Web aberto",
+      description: "Escaneie o QR Code e aguarde a detecção automática."
+    });
+  };
+
+  const stopWaiting = () => {
+    setIsWaitingForConnection(false);
+    setCurrentStep(1);
   };
 
   const confirmConnection = async (account: WhatsAppAccount) => {
@@ -365,35 +472,82 @@ export default function WhatsAppConnectionPage() {
               })}
             </div>
 
-            {/* Action Buttons */}
-            <div className="flex flex-wrap gap-3 pt-4 border-t border-whatsapp/20">
-              <Button
-                onClick={openWhatsAppWeb}
-                className="bg-whatsapp hover:bg-whatsapp/90 gap-2"
-                size="lg"
-              >
-                <Globe className="w-5 h-5" />
-                Abrir WhatsApp Web
-                <ExternalLink className="w-4 h-4" />
-              </Button>
+            {/* Action Buttons or Waiting State */}
+            {isWaitingForConnection ? (
+              <div className="pt-4 border-t border-whatsapp/20 space-y-4">
+                {/* Waiting Animation */}
+                <div className="flex items-center gap-4 p-4 bg-whatsapp/10 rounded-xl border border-whatsapp/30">
+                  <div className="relative">
+                    <div className="w-12 h-12 rounded-full bg-whatsapp/20 flex items-center justify-center">
+                      <Radio className="w-6 h-6 text-whatsapp animate-pulse" />
+                    </div>
+                    <div className="absolute inset-0 rounded-full border-2 border-whatsapp/50 animate-ping" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="font-semibold text-whatsapp flex items-center gap-2">
+                      <Wifi className="w-4 h-4 animate-pulse" />
+                      Aguardando conexão...
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Escaneie o QR Code no WhatsApp Web. A conexão será detectada automaticamente.
+                    </p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <Progress value={waitingProgress} className="h-2 flex-1" />
+                      <span className="text-xs text-muted-foreground w-12">
+                        {Math.floor(waitingSeconds / 60)}:{(waitingSeconds % 60).toString().padStart(2, '0')}
+                      </span>
+                    </div>
+                  </div>
+                </div>
 
-              {disconnectedAccounts.length > 0 && currentStep >= 2 && (
-                <Button
-                  onClick={() => disconnectedAccounts[0] && confirmConnection(disconnectedAccounts[0])}
-                  variant="outline"
-                  size="lg"
-                  className="gap-2 border-whatsapp text-whatsapp hover:bg-whatsapp/10"
-                  disabled={confirmingConnection !== null}
-                >
-                  {confirmingConnection ? (
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-5 h-5" />
+                <div className="flex gap-3">
+                  <Button
+                    onClick={stopWaiting}
+                    variant="outline"
+                    size="sm"
+                  >
+                    <XCircle className="w-4 h-4 mr-2" />
+                    Cancelar
+                  </Button>
+                  
+                  {disconnectedAccounts.length > 0 && (
+                    <Button
+                      onClick={() => disconnectedAccounts[0] && confirmConnection(disconnectedAccounts[0])}
+                      variant="outline"
+                      size="sm"
+                      className="border-whatsapp text-whatsapp hover:bg-whatsapp/10"
+                      disabled={confirmingConnection !== null}
+                    >
+                      {confirmingConnection ? (
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="w-4 h-4 mr-2" />
+                      )}
+                      Confirmar Manualmente
+                    </Button>
                   )}
-                  Confirmar Conexão
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-3 pt-4 border-t border-whatsapp/20">
+                <Button
+                  onClick={openWhatsAppWeb}
+                  className="bg-whatsapp hover:bg-whatsapp/90 gap-2"
+                  size="lg"
+                  disabled={accounts.length === 0}
+                >
+                  <Globe className="w-5 h-5" />
+                  Abrir WhatsApp Web
+                  <ExternalLink className="w-4 h-4" />
                 </Button>
-              )}
-            </div>
+
+                {accounts.length === 0 && (
+                  <p className="text-sm text-muted-foreground self-center">
+                    Adicione uma conta primeiro para conectar
+                  </p>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
 
