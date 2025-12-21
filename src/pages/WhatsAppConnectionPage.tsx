@@ -1,8 +1,9 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 import type { Json } from "@/integrations/supabase/types";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
@@ -119,10 +120,103 @@ export default function WhatsAppConnectionPage() {
     }
   };
 
+  const WHATSAPP_WEB_URL = "https://web.whatsapp.com/";
+
+  const openWhatsAppWebInTab = () => {
+    const a = document.createElement("a");
+    a.href = WHATSAPP_WEB_URL;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.click();
+  };
+
+  const openWhatsAppWebWindow = (existing?: Window | null) => {
+    if (existing && !existing.closed) {
+      try {
+        existing.focus();
+        existing.location.replace(WHATSAPP_WEB_URL);
+        return existing;
+      } catch {
+        // ignore and fall through
+      }
+    }
+
+    const win = window.open(
+      "about:blank",
+      "_blank",
+      "noopener,noreferrer,width=1000,height=700",
+    );
+
+    if (win) {
+      try {
+        win.opener = null;
+      } catch {
+        // ignore
+      }
+
+      try {
+        win.location.replace(WHATSAPP_WEB_URL);
+      } catch {
+        // ignore
+      }
+
+      win.focus();
+      return win;
+    }
+
+    // Popup blocked → open via anchor (noreferrer)
+    openWhatsAppWebInTab();
+    return null;
+  };
+
+  const startConnection = (accountId: string, existingWindow?: Window | null) => {
+    setConnectingAccountId(accountId);
+    setShowConnectDialog(true);
+
+    const win = openWhatsAppWebWindow(existingWindow ?? null);
+    setWhatsappWindow(win);
+
+    if (!win) {
+      toast({
+        title: "Janela bloqueada pelo navegador",
+        description: "Abrimos o WhatsApp Web em uma nova aba. Se não abrir, habilite pop-ups para este site.",
+        action: (
+          <ToastAction altText="Abrir WhatsApp Web" onClick={openWhatsAppWebInTab}>
+            Abrir WhatsApp Web
+          </ToastAction>
+        ),
+      });
+    }
+  };
+
   const createAndConnect = async () => {
     if (!user || !newAccountName.trim()) return;
+
+    // Abre uma janela em branco imediatamente (evita bloqueio de pop-up e reduz problemas de referer)
+    const preOpened = window.open(
+      "about:blank",
+      "_blank",
+      "noopener,noreferrer,width=1000,height=700",
+    );
+
+    if (preOpened) {
+      try {
+        preOpened.opener = null;
+      } catch {
+        // ignore
+      }
+
+      try {
+        preOpened.document.title = "Conectar WhatsApp";
+        preOpened.document.body.innerHTML =
+          "<p style='font-family:system-ui;padding:16px'>Abrindo WhatsApp Web…</p>";
+      } catch {
+        // ignore
+      }
+    }
+
     setCreatingAccount(true);
-    
+
     try {
       // Create the account
       const { data: newAccount, error } = await supabase
@@ -143,27 +237,17 @@ export default function WhatsAppConnectionPage() {
       toast({ title: "Conta criada! Abrindo WhatsApp Web..." });
       setShowNewAccountDialog(false);
       setNewAccountName("");
-      
+
       // Refresh accounts list
       await fetchAccounts();
-      
+
       // Start connection flow
-      startConnection(newAccount.id);
-      
+      startConnection(newAccount.id, preOpened);
     } catch (error) {
       toast({ title: "Erro ao criar conta", variant: "destructive" });
     } finally {
       setCreatingAccount(false);
     }
-  };
-
-  const startConnection = (accountId: string) => {
-    setConnectingAccountId(accountId);
-    setShowConnectDialog(true);
-    
-    // Open WhatsApp Web
-    const win = window.open("https://web.whatsapp.com", "_blank", "width=1000,height=700");
-    setWhatsappWindow(win);
   };
 
   const confirmConnection = async () => {
