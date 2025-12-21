@@ -171,29 +171,20 @@ export default function WhatsAppPage() {
 
         if ((data as any)?.manual && (data as any)?.whatsappLink) {
           const link = (data as any).whatsappLink as string;
+          
+          // Open WhatsApp link automatically
+          window.open(link, '_blank');
+          
+          // Count as sent (manual mode)
+          localSent++;
+          setSent(localSent);
+          
+          // Continue to next number after a delay for user to send
           toast({
-            title: "Envio manual necessário",
-            description: "Esta conta está em modo manual. Abra o link para enviar no WhatsApp.",
-            variant: "destructive",
-            action: (
-              <ToastAction
-                altText="Abrir link"
-                onClick={() => {
-                  const a = document.createElement('a');
-                  a.href = link;
-                  a.target = '_blank';
-                  a.rel = 'noopener noreferrer';
-                  (a as any).referrerPolicy = 'no-referrer';
-                  a.click();
-                }}
-              >
-                Abrir link
-              </ToastAction>
-            ),
+            title: "Link aberto",
+            description: `Envie a mensagem para ${number.formatted} no WhatsApp Web aberto.`,
           });
-          localFailed++;
-          setFailed(localFailed);
-          break;
+          continue;
         }
 
         if (error || (data && !(data as any).success)) {
