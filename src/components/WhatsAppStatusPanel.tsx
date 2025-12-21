@@ -174,7 +174,7 @@ export default function WhatsAppStatusPanel() {
           </div>
           <p className="text-muted-foreground mb-4">Nenhuma conta WhatsApp cadastrada</p>
           <Button 
-            onClick={() => navigate("/unified-accounts")}
+            onClick={() => navigate("/accounts")}
             className="bg-whatsapp hover:bg-whatsapp/90"
           >
             <MessageCircle className="w-4 h-4 mr-2" />
@@ -216,7 +216,7 @@ export default function WhatsAppStatusPanel() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => navigate("/unified-accounts")}
+            onClick={() => navigate("/accounts")}
             className="text-xs"
           >
             Gerenciar
@@ -293,7 +293,7 @@ export default function WhatsAppStatusPanel() {
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7"
-                    onClick={() => navigate("/unified-accounts")}
+                    onClick={() => navigate("/accounts")}
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                   </Button>
