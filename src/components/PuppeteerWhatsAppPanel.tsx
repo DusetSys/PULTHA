@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { usePuppeteerWhatsApp } from "@/hooks/usePuppeteerWhatsApp";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,7 +38,8 @@ export default function PuppeteerWhatsAppPanel({
   const {
     loading,
     session,
-    serverOnline,
+    serverStatus,
+    serverMessage,
     checkServerHealth,
     createSession,
     checkStatus,
@@ -55,6 +56,15 @@ export default function PuppeteerWhatsAppPanel({
   useEffect(() => {
     checkServerHealth();
   }, [checkServerHealth]);
+
+  // Auto-retry health checks while server is starting
+  useEffect(() => {
+    if (serverStatus !== "starting") return;
+    const t = setTimeout(() => {
+      checkServerHealth();
+    }, 8000);
+    return () => clearTimeout(t);
+  }, [serverStatus, checkServerHealth]);
 
   // Poll for connection status when waiting for QR scan
   useEffect(() => {
@@ -117,6 +127,24 @@ export default function PuppeteerWhatsAppPanel({
     }
   };
 
+  const statusLabel =
+    serverStatus === "checking"
+      ? "Verificando..."
+      : serverStatus === "starting"
+      ? "Iniciando..."
+      : serverStatus === "online"
+      ? "Online"
+      : "Offline";
+
+  const statusVariantClass =
+    serverStatus === "online"
+      ? "bg-green-500/10 text-green-500 border-green-500/30"
+      : serverStatus === "offline"
+      ? "bg-red-500/10 text-red-500 border-red-500/30"
+      : "bg-muted";
+
+  const canConnect = serverStatus === "online";
+
   return (
     <>
       <Card className="glass border-whatsapp/30">
@@ -126,22 +154,15 @@ export default function PuppeteerWhatsAppPanel({
               <Server className="w-4 h-4" />
               Servidor Puppeteer
             </CardTitle>
-            <Badge 
-              variant="outline" 
-              className={serverOnline === true 
-                ? "bg-green-500/10 text-green-500 border-green-500/30" 
-                : serverOnline === false 
-                  ? "bg-red-500/10 text-red-500 border-red-500/30"
-                  : "bg-muted"}
-            >
-              {serverOnline === null ? (
+            <Badge variant="outline" className={statusVariantClass}>
+              {serverStatus === "checking" || serverStatus === "starting" ? (
                 <Loader2 className="w-3 h-3 mr-1 animate-spin" />
-              ) : serverOnline ? (
+              ) : serverStatus === "online" ? (
                 <Wifi className="w-3 h-3 mr-1" />
               ) : (
                 <WifiOff className="w-3 h-3 mr-1" />
               )}
-              {serverOnline === null ? "Verificando..." : serverOnline ? "Online" : "Offline"}
+              {statusLabel}
             </Badge>
           </div>
         </CardHeader>
@@ -150,7 +171,7 @@ export default function PuppeteerWhatsAppPanel({
             <Button
               size="sm"
               onClick={handleConnect}
-              disabled={loading || !serverOnline}
+              disabled={loading || !canConnect}
               className="bg-whatsapp hover:bg-whatsapp/90 flex-1"
             >
               {loading ? (
@@ -173,9 +194,16 @@ export default function PuppeteerWhatsAppPanel({
               )}
             </Button>
           </div>
-          {serverOnline === false && (
+
+          {serverStatus === "starting" && (
+            <p className="text-xs text-muted-foreground mt-2">
+              {serverMessage || "Servidor iniciando... aguarde alguns segundos."}
+            </p>
+          )}
+
+          {serverStatus === "offline" && (
             <p className="text-xs text-destructive mt-2">
-              Servidor não está acessível. Verifique se o Render está ativo.
+              {serverMessage || "Servidor não está acessível."}
             </p>
           )}
         </CardContent>
@@ -205,6 +233,7 @@ export default function PuppeteerWhatsAppPanel({
                     src={session.qrCode}
                     alt="QR Code WhatsApp"
                     className="w-64 h-64"
+                    loading="lazy"
                   />
                 </div>
                 <p className="text-sm text-muted-foreground text-center">
@@ -230,15 +259,9 @@ export default function PuppeteerWhatsAppPanel({
                 </div>
                 <div className="text-center">
                   <p className="font-medium text-lg">Conectado!</p>
-                  {session.phoneNumber && (
-                    <p className="text-muted-foreground">{session.phoneNumber}</p>
-                  )}
+                  {session.phoneNumber && <p className="text-muted-foreground">{session.phoneNumber}</p>}
                 </div>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={handleDisconnect}
-                >
+                <Button variant="destructive" size="sm" onClick={handleDisconnect}>
                   <Power className="w-4 h-4 mr-2" />
                   Desconectar
                 </Button>
@@ -260,11 +283,7 @@ export default function PuppeteerWhatsAppPanel({
 
             {screenshot && (
               <div className="border rounded-lg overflow-hidden">
-                <img
-                  src={screenshot}
-                  alt="Screenshot"
-                  className="w-full"
-                />
+                <img src={screenshot} alt="Screenshot do WhatsApp Web" className="w-full" loading="lazy" />
               </div>
             )}
           </div>

@@ -106,15 +106,25 @@ serve(async (req) => {
     switch (request.action) {
       case 'health_check': {
         const result = await fetchPuppeteer('/health');
-        
+
         if (!result.success) {
-          return new Response(JSON.stringify({ 
-            status: 'offline', 
-            error: result.error,
-            message: 'Servidor Puppeteer não está disponível. No Render.com gratuito, o servidor pode levar até 30 segundos para iniciar após ficar inativo.'
-          }), {
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
+          const msg = result.error || 'Servidor Puppeteer indisponível';
+          const lower = msg.toLowerCase();
+          const isStarting = lower.includes('iniciando') || lower.includes('timeout');
+
+          return new Response(
+            JSON.stringify({
+              status: isStarting ? 'starting' : 'offline',
+              error: msg,
+              message: isStarting
+                ? 'Servidor Puppeteer está iniciando. Aguarde alguns segundos e tente novamente.'
+                : 'Servidor Puppeteer não está disponível.',
+              retryAfterSeconds: isStarting ? 8 : null,
+            }),
+            {
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            }
+          );
         }
 
         return new Response(JSON.stringify(result.data), {
