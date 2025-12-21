@@ -264,9 +264,31 @@ export default function WhatsAppConnectionPage() {
     return null;
   };
 
-  const startConnection = (accountId: string) => {
+  const startConnection = async (accountId: string) => {
     setConnectingAccountId(accountId);
     setShowConnectDialog(true);
+
+    // Force manual flow (no session) and clear any previous session data
+    try {
+      const account = accounts.find((a) => a.id === accountId);
+      const cleaned = {
+        ...(account?.metadata ?? {}),
+        browser_status: "connecting",
+        connection_type: "whatsapp-web-manual",
+        hyperbrowser_session_id: undefined,
+        hyperbrowser_live_url: undefined,
+      } as any;
+
+      await supabase
+        .from("social_accounts")
+        .update({ metadata: JSON.parse(JSON.stringify(cleaned)) })
+        .eq("id", accountId);
+
+      await fetchAccounts();
+    } catch {
+      // ignore
+    }
+
     const win = openWhatsAppWebWindow();
     setWhatsappWindow(win);
   };
@@ -286,7 +308,10 @@ export default function WhatsAppConnectionPage() {
           account_name: newAccountName.trim(),
           is_active: false,
           is_verified: false,
-          metadata: { browser_status: "connecting" } as unknown as Json,
+          metadata: {
+            browser_status: "connecting",
+            connection_type: "whatsapp-web-manual",
+          } as unknown as Json,
         })
         .select()
         .single();
@@ -324,7 +349,9 @@ export default function WhatsAppConnectionPage() {
             ...account?.metadata,
             browser_status: "connected",
             last_connected_at: new Date().toISOString(),
-            connection_type: (account?.metadata as any)?.hyperbrowser_session_id ? "hyperbrowser" : "whatsapp-web-manual",
+            connection_type: "whatsapp-web-manual",
+            hyperbrowser_session_id: undefined,
+            hyperbrowser_live_url: undefined,
           })),
         })
         .eq("id", connectingAccountId);
@@ -584,14 +611,6 @@ export default function WhatsAppConnectionPage() {
                               >
                                 <Globe className="w-4 h-4 mr-1" />
                                 Abrir WhatsApp Web
-                              </Button>
-                              <Button
-                                size="sm"
-                                onClick={() => connectViaBrowserSession(account.id)}
-                                className="bg-whatsapp hover:bg-whatsapp/90"
-                              >
-                                <Monitor className="w-4 h-4 mr-1" />
-                                Conectar (Sessão)
                               </Button>
                             </>
                           ) : (

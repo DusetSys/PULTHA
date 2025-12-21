@@ -173,7 +173,7 @@ export default function WhatsAppPage() {
           const link = (data as any).whatsappLink as string;
           toast({
             title: "Envio manual necessário",
-            description: "Esta conta não tem sessão de automação ativa. Reconecte em /whatsapp/connect (Conectar (Sessão)).",
+            description: "Esta conta está em modo manual. Abra o link para enviar no WhatsApp.",
             variant: "destructive",
             action: (
               <ToastAction
@@ -245,7 +245,7 @@ export default function WhatsAppPage() {
   }, [user]);
 
   const fetchAccounts = async () => {
-    // Buscar contas verificadas e conectadas com sessão de automação
+    // Buscar contas verificadas e conectadas (modo manual)
     const { data } = await supabase
       .from("social_accounts")
       .select("id, account_name, is_active, is_verified, sends_today, daily_limit, metadata")
@@ -254,11 +254,8 @@ export default function WhatsAppPage() {
       .eq("is_verified", true);
 
     if (data) {
-      const connected = data.filter((a) =>
-        a.is_active &&
-        a.is_verified &&
-        (a.metadata as any)?.browser_status === "connected" &&
-        !!(a.metadata as any)?.hyperbrowser_session_id
+      const connected = data.filter(
+        (a) => a.is_active && a.is_verified && (a.metadata as any)?.browser_status === "connected"
       );
 
       setAccounts(
