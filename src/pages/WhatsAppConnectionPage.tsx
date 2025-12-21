@@ -666,6 +666,10 @@ export default function WhatsAppConnectionPage() {
                                   Ver Sessão
                                 </DropdownMenuItem>
                               )}
+                              <DropdownMenuItem onClick={() => openManualWhatsAppWeb()}>
+                                <Globe className="w-4 h-4 mr-2" />
+                                Conexão Manual
+                              </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => disconnectAccount(account)}>
                                 <RefreshCw className="w-4 h-4 mr-2" />
                                 Reiniciar Sessão
