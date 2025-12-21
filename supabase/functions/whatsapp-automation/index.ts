@@ -257,10 +257,17 @@ async function sendWhatsAppMessage(
 
     // IMPORTANT: click the actual button (clicking the inner icon can be flaky)
     const sendButtonSelector = [
+      'button[data-testid="compose-btn-send"]',
       'button[aria-label="Enviar"]',
       'button[aria-label="Send"]',
       'button[aria-label="Enviar mensagem"]',
       'button[aria-label="Send message"]',
+    ].join(", ");
+
+    const confirmSelector = [
+      'span[data-icon="msg-time"]',
+      'span[data-icon="msg-check"]',
+      'span[data-icon="msg-dblcheck"]',
     ].join(", ");
 
     const response = await fetch(`${HYPERBROWSER_API_URL}/scrape`, {
@@ -272,16 +279,16 @@ async function sendWhatsAppMessage(
       body: JSON.stringify({
         sessionId,
         url: chatUrl,
-        waitFor: 8000,
+        waitFor: 12000,
         actions: [
           // Wait for the conversation UI
-          { type: "wait", selector: "#main", timeout: 20000 },
-          // Wait for send button to appear (labels vary by language)
-          { type: "wait", selector: sendButtonSelector, timeout: 20000 },
+          { type: "wait", selector: "#main", timeout: 25000 },
+          // Wait for send button to appear (it only appears when there's text)
+          { type: "wait", selector: sendButtonSelector, timeout: 25000 },
           // Click send
           { type: "click", selector: sendButtonSelector },
-          // Give the UI time to dispatch
-          { type: "wait", value: 2500 },
+          // Confirm the message got queued/sent (best-effort)
+          { type: "wait", selector: confirmSelector, timeout: 12000 },
         ],
       }),
     });
@@ -294,20 +301,23 @@ async function sendWhatsAppMessage(
 
     const data = await response.json().catch(() => ({} as any));
 
-    // Best-effort confirmation
+    if (data?.status === "failed" || data?.error) {
+      console.error("[WhatsApp Automation] Scrape error:", data?.error || data);
+      return { success: false, error: data?.error || "Falha ao enviar no WhatsApp Web" };
+    }
+
     const html = data.html || "";
     const messageSent =
       html.includes('data-icon="msg-check"') ||
       html.includes('data-icon="msg-dblcheck"') ||
       html.includes('data-icon="msg-time"');
 
-    if (messageSent) {
-      console.log("[WhatsApp Automation] Message sent successfully");
-      return { success: true };
+    if (!messageSent) {
+      console.error("[WhatsApp Automation] Could not confirm message after click");
+      return { success: false, error: "Não consegui confirmar o envio após clicar em Enviar" };
     }
 
-    // Even if we can't confirm, consider it sent if no error
-    console.log("[WhatsApp Automation] Message likely sent (no confirmation found)");
+    console.log("[WhatsApp Automation] Message sent successfully");
     return { success: true };
   } catch (error) {
     console.error("[WhatsApp Automation] Error sending message:", error);
