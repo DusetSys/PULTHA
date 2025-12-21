@@ -79,7 +79,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     ((value: { success: boolean; isInvalid?: boolean }) => void) | null
   >(null);
   const currentPhoneRef = useRef<string>("");
-  const isFirstSendRef = useRef(true);
+  
 
   // Extension coordination
   const broadcastChannelRef = useRef<BroadcastChannel | null>(null);
@@ -216,51 +216,42 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     setCurrentIndex(0);
   };
 
-  // Send single message via WhatsApp Web - uses single tab approach
-  const sendSingleMessage = async (phone: string, msg: string, isFirst: boolean): Promise<{ success: boolean; isInvalid?: boolean }> => {
+  // Send single message via WhatsApp Web - opens new tab for each message
+  // This is more reliable because the extension auto-sends based on URL params
+  const sendSingleMessage = async (phone: string, msg: string): Promise<{ success: boolean; isInvalid?: boolean }> => {
     return new Promise((resolve) => {
       currentPhoneRef.current = phone;
 
       const encodedMessage = encodeURIComponent(msg);
-      const waUrl = `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}&autosend=true`;
+      const waUrl = `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}`;
 
       const windowFeatures = minimizedMode
         ? "width=500,height=400,left=9999,top=9999,toolbar=no,menubar=no"
         : "width=1200,height=800";
 
-      if (isFirst) {
-        // First message: open the WhatsApp tab
-        if (whatsappTabRef.current && !whatsappTabRef.current.closed) {
-          try {
-            whatsappTabRef.current.close();
-          } catch (e) {}
-        }
-
-        console.log("[BulkSender] Abrindo aba WhatsApp para:", phone);
-        whatsappTabRef.current = window.open(waUrl, "badaro_whatsapp_bulk", windowFeatures);
-      } else {
-        // Subsequent messages: send navigation command via BroadcastChannel
-        console.log("[BulkSender] Enviando comando de navegação para:", phone);
-        sendToExtension({
-          type: "BADARO_NAVIGATE_SEND",
-          phone: phone,
-          message: msg,
-        });
+      // Close previous tab if exists
+      if (whatsappTabRef.current && !whatsappTabRef.current.closed) {
+        try {
+          whatsappTabRef.current.close();
+        } catch (e) {}
       }
+
+      console.log("[BulkSender] Abrindo aba para:", phone);
+      whatsappTabRef.current = window.open(waUrl, "badaro_whatsapp_bulk", windowFeatures);
 
       // Focus back on main window
       if (minimizedMode) {
         setTimeout(() => window.focus(), 100);
       }
 
-      // Timeout fallback
+      // Timeout fallback - wait for confirmation from extension
       const timeoutId = setTimeout(() => {
         if (pendingResolveRef.current) {
-          console.log("[BulkSender] Timeout para:", phone);
+          console.log("[BulkSender] Timeout para:", phone, "- assumindo sucesso");
           pendingResolveRef.current = null;
           resolve({ success: true }); // Assume success on timeout
         }
-      }, 20000);
+      }, 25000);
 
       pendingResolveRef.current = (result) => {
         clearTimeout(timeoutId);
@@ -284,7 +275,6 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     setIsPaused(false);
     pauseRef.current = false;
     stopRef.current = false;
-    isFirstSendRef.current = true; // Reset first send flag
     
     if (sendLog.length === 0 || currentIndex === 0) {
       initializeSendLog();
@@ -319,9 +309,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       ));
 
       try {
-        const isFirst = isFirstSendRef.current;
-        isFirstSendRef.current = false;
-        const result = await sendSingleMessage(numbers[i], message, isFirst);
+        const result = await sendSingleMessage(numbers[i], message);
         
         setSendLog(prev => prev.map((log, idx) => 
           idx === i ? { 
@@ -342,7 +330,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         ));
       }
 
-      // Wait before next message
+      // Wait before next message (includes time for sending)
       if (i < numbers.length - 1 && !stopRef.current) {
         await new Promise(resolve => setTimeout(resolve, delaySeconds * 1000));
       }
