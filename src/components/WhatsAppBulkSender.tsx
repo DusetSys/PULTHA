@@ -65,7 +65,6 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   const [delaySeconds, setDelaySeconds] = useState(5);
   const [showSettings, setShowSettings] = useState(false);
   const [minimizedMode, setMinimizedMode] = useState(true);
-  const [reuseTabMode, setReuseTabMode] = useState(true); // New: reuse same tab
   const [lastConfirmation, setLastConfirmation] = useState<{
     phone: string;
     status: string;
@@ -82,29 +81,23 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   const currentPhoneRef = useRef<string>("");
   const isFirstSendRef = useRef(true);
 
-  // Extension coordination (reuse tab)
-  const extensionReadyRef = useRef(false);
-  const pendingReadyResolveRef = useRef<(() => void) | null>(null);
+  // Extension coordination
+  const broadcastChannelRef = useRef<BroadcastChannel | null>(null);
 
-  // Listen for messages from extension
+  // Listen for messages from extension via BroadcastChannel
   useEffect(() => {
     const handleExtensionEvent = (data: any) => {
       if (!data?.type) return;
 
+      console.log("[BulkSender] Evento recebido:", data.type);
+
       if (data.type === "BADARO_EXTENSION_READY") {
-        console.log("[BulkSender] Extensão pronta:", data);
-        extensionReadyRef.current = true;
-        if (pendingReadyResolveRef.current) {
-          const cb = pendingReadyResolveRef.current;
-          pendingReadyResolveRef.current = null;
-          cb();
-        }
-        return;
+        console.log("[BulkSender] Extensão pronta");
       }
 
       if (data.type === "BADARO_SEND_CONFIRMATION") {
         const { phone, status, message } = data;
-        console.log("[BulkSender] Recebeu confirmação:", data);
+        console.log("[BulkSender] Confirmação:", phone, status);
 
         setLastConfirmation({ phone, status, message });
 
@@ -118,34 +111,54 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       }
     };
 
-    const onWindowMessage = (event: MessageEvent) => handleExtensionEvent(event.data);
-    window.addEventListener("message", onWindowMessage);
-
-    // Also listen via BroadcastChannel
-    let channel: BroadcastChannel | null = null;
+    // Setup BroadcastChannel
     try {
-      channel = new BroadcastChannel("badaro_whatsapp_channel");
-      channel.onmessage = (event) => handleExtensionEvent(event.data);
+      broadcastChannelRef.current = new BroadcastChannel("badaro_whatsapp_channel");
+      broadcastChannelRef.current.onmessage = (event) => handleExtensionEvent(event.data);
+      console.log("[BulkSender] BroadcastChannel conectado");
     } catch (e) {
       console.log("[BulkSender] BroadcastChannel não suportado");
     }
 
+    // Also listen via window message
+    const onWindowMessage = (event: MessageEvent) => handleExtensionEvent(event.data);
+    window.addEventListener("message", onWindowMessage);
+
     return () => {
       window.removeEventListener("message", onWindowMessage);
-      channel?.close();
+      broadcastChannelRef.current?.close();
 
-      // Ensure WhatsApp tab is closed when leaving the page
-      if (whatsappTabRef.current && !whatsappTabRef.current.closed) {
-        try {
-          whatsappTabRef.current.postMessage({ type: "BADARO_CLOSE_TAB" }, "*");
-          whatsappTabRef.current.close();
-        } catch {
-          // ignore
-        }
-        whatsappTabRef.current = null;
-      }
+      // Close WhatsApp tab
+      closeWhatsAppTab();
     };
   }, []);
+
+  // Function to close WhatsApp tab
+  const closeWhatsAppTab = () => {
+    // Send close command via broadcast
+    try {
+      const channel = new BroadcastChannel("badaro_whatsapp_channel");
+      channel.postMessage({ type: "BADARO_CLOSE_TAB" });
+      channel.close();
+    } catch (e) {}
+
+    // Also try direct close
+    if (whatsappTabRef.current && !whatsappTabRef.current.closed) {
+      try {
+        whatsappTabRef.current.close();
+      } catch (e) {}
+      whatsappTabRef.current = null;
+    }
+  };
+
+  // Function to send command to extension
+  const sendToExtension = (data: any) => {
+    try {
+      broadcastChannelRef.current?.postMessage(data);
+    } catch (e) {
+      console.log("[BulkSender] Erro ao enviar comando:", e);
+    }
+  };
 
   // Parse numbers from input
   const parseNumbers = (input: string): string[] => {
@@ -203,60 +216,52 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     setCurrentIndex(0);
   };
 
-  // Send single message via WhatsApp Web
+  // Send single message via WhatsApp Web - uses single tab approach
   const sendSingleMessage = async (phone: string, msg: string, isFirst: boolean): Promise<{ success: boolean; isInvalid?: boolean }> => {
     return new Promise((resolve) => {
+      currentPhoneRef.current = phone;
+
       const encodedMessage = encodeURIComponent(msg);
       const waUrl = `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}&autosend=true`;
-      
-      // Store current phone for matching confirmations
-      currentPhoneRef.current = phone;
-      
-      // Window size based on minimized mode
-      const windowFeatures = minimizedMode 
-        ? "width=400,height=300,left=9999,top=9999,toolbar=no,menubar=no" 
+
+      const windowFeatures = minimizedMode
+        ? "width=500,height=400,left=9999,top=9999,toolbar=no,menubar=no"
         : "width=1200,height=800";
-      
-      if (reuseTabMode && !isFirst && whatsappTabRef.current && !whatsappTabRef.current.closed) {
-        // Reuse existing tab - navigate via URL change
-        // The extension will detect the URL change and auto-send
-        try {
-          whatsappTabRef.current.location.href = waUrl;
-          console.log('[BulkSender] Navegando na mesma aba para:', phone);
-        } catch (e) {
-          // If navigation fails (cross-origin), open new tab
-          console.log('[BulkSender] Falha na navegação, abrindo nova aba');
-          whatsappTabRef.current = window.open(waUrl, "badaro_whatsapp_sender", windowFeatures);
-        }
-      } else {
-        // First message or reuseTabMode disabled - open new tab
+
+      if (isFirst) {
+        // First message: open the WhatsApp tab
         if (whatsappTabRef.current && !whatsappTabRef.current.closed) {
           try {
             whatsappTabRef.current.close();
-          } catch (e) {
-            console.log('[BulkSender] Erro ao fechar aba anterior:', e);
-          }
+          } catch (e) {}
         }
-        
-        whatsappTabRef.current = window.open(waUrl, "badaro_whatsapp_sender", windowFeatures);
-        console.log('[BulkSender] Abrindo nova aba para:', phone);
+
+        console.log("[BulkSender] Abrindo aba WhatsApp para:", phone);
+        whatsappTabRef.current = window.open(waUrl, "badaro_whatsapp_bulk", windowFeatures);
+      } else {
+        // Subsequent messages: send navigation command via BroadcastChannel
+        console.log("[BulkSender] Enviando comando de navegação para:", phone);
+        sendToExtension({
+          type: "BADARO_NAVIGATE_SEND",
+          phone: phone,
+          message: msg,
+        });
       }
-      
-      // Focus back on main window in minimized mode
+
+      // Focus back on main window
       if (minimizedMode) {
         setTimeout(() => window.focus(), 100);
       }
-      
-      // Set up timeout fallback
+
+      // Timeout fallback
       const timeoutId = setTimeout(() => {
         if (pendingResolveRef.current) {
-          console.log('[BulkSender] Timeout - assumindo sucesso');
+          console.log("[BulkSender] Timeout para:", phone);
           pendingResolveRef.current = null;
-          resolve({ success: true });
+          resolve({ success: true }); // Assume success on timeout
         }
-      }, 15000); // 15 segundos timeout
-      
-      // Store resolve function for confirmation callback
+      }, 20000);
+
       pendingResolveRef.current = (result) => {
         clearTimeout(timeoutId);
         resolve(result);
@@ -347,10 +352,8 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     setIsPaused(false);
     
     // Close WhatsApp tab automatically
-    if (whatsappTabRef.current && !whatsappTabRef.current.closed) {
-      whatsappTabRef.current.close();
-      whatsappTabRef.current = null;
-    }
+    console.log("[BulkSender] Fechando aba do WhatsApp...");
+    closeWhatsAppTab();
     
     if (!stopRef.current) {
       const successCount = sendLog.filter(l => l.status === "success").length + 1;
@@ -535,25 +538,15 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
                 </Button>
               </div>
 
-              {/* Reuse Tab Mode Toggle */}
-              <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
-                <div className="flex items-center gap-3">
-                  <Send className="w-5 h-5 text-primary" />
-                  <div>
-                    <p className="text-sm font-medium">Reutilizar Aba</p>
-                    <p className="text-xs text-muted-foreground">
-                      Navega na mesma aba (mais rápido)
-                    </p>
-                  </div>
+              {/* Single Tab Info */}
+              <div className="flex items-center gap-3 p-3 rounded-lg border bg-green-500/10 border-green-500/20">
+                <CheckCircle2 className="w-5 h-5 text-green-500" />
+                <div>
+                  <p className="text-sm font-medium text-green-600">Aba Única Ativa</p>
+                  <p className="text-xs text-muted-foreground">
+                    Uma única aba é usada para todos os envios
+                  </p>
                 </div>
-                <Button
-                  variant={reuseTabMode ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setReuseTabMode(!reuseTabMode)}
-                  disabled={isSending}
-                >
-                  {reuseTabMode ? "Ativado" : "Desativado"}
-                </Button>
               </div>
 
               <div>
