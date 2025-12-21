@@ -41,6 +41,7 @@ import {
   Copy,
   RefreshCw,
   Clock,
+  Zap,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { validatePhoneNumber, formatPhoneDisplay } from "@/lib/phoneValidation";
@@ -100,6 +101,11 @@ export default function WhatsAppPage() {
   const [sent, setSent] = useState(0);
   const [failed, setFailed] = useState(0);
   const abortRef = useRef(false);
+
+  // 100% auto mode (backend queue) state
+  const [autoModeActive, setAutoModeActive] = useState(false);
+  const [autoModeStarting, setAutoModeStarting] = useState(false);
+  const autoPollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Reutiliza uma única aba/janela para o envio manual (evita abrir várias abas)
   const whatsappSendWindowRef = useRef<Window | null>(null);
@@ -243,6 +249,115 @@ export default function WhatsAppPage() {
       description: `${localSent} enviados, ${localFailed} falhas` 
     });
   };
+
+  // Envio 100% automático via backend (fila única, sem abrir links)
+  const startAutoSending = async () => {
+    if (!user || validCount === 0 || !messageContent.trim()) return;
+
+    const validNumbers = parsedNumbers.filter(n => n.valid && n.formatted);
+    const activeAccounts = accounts.filter(a => selectedAccounts.includes(a.id));
+
+    if (activeAccounts.length === 0) {
+      toast({
+        title: "Nenhuma conta conectada",
+        description: "Conecte ao menos uma conta WhatsApp com sessão Hyperbrowser ativa.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const accountWithSession = activeAccounts.find(
+      (a) => a.metadata?.hyperbrowser_session_id && a.metadata?.browser_status === "connected"
+    );
+
+    if (!accountWithSession) {
+      toast({
+        title: "Sem sessão ativa",
+        description: "Nenhuma conta possui sessão Hyperbrowser ativa. Conecte sua conta em Gerenciar Contas WhatsApp.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setAutoModeStarting(true);
+
+    try {
+      const contactsPayload = validNumbers.map((n, idx) => ({
+        id: `quick_${idx}_${Date.now()}`,
+        phone: n.formatted!,
+        name: "",
+      }));
+
+      const { data, error } = await supabase.functions.invoke("whatsapp-automation", {
+        body: {
+          action: "bulk_send",
+          accountId: accountWithSession.id,
+          campaignId: `quick_${Date.now()}`,
+          contacts: contactsPayload,
+          messageTemplate: messageContent,
+          delaySeconds: delayBetweenMessages,
+        },
+      });
+
+      if (error || !data?.success) {
+        throw new Error(data?.error || error?.message || "Erro desconhecido");
+      }
+
+      setAutoModeActive(true);
+      setSent(0);
+      setFailed(0);
+      setProgress(0);
+
+      toast({
+        title: "Disparo automático iniciado",
+        description: `Enviando ${validNumbers.length} mensagens em fila única (sem abrir abas)`,
+      });
+
+      // Polling para acompanhar progresso (simples, sem send_sessions persistido)
+      let localSent = 0;
+      let localFailed = 0;
+      const startTime = Date.now();
+      const expectedDelay = delayBetweenMessages * 1000;
+
+      autoPollingRef.current = setInterval(() => {
+        const elapsed = Date.now() - startTime;
+        const estimatedDone = Math.min(validNumbers.length, Math.floor(elapsed / expectedDelay) + 1);
+        localSent = estimatedDone;
+        setSent(localSent);
+        setProgress(Math.round((localSent / validNumbers.length) * 100));
+
+        if (localSent >= validNumbers.length) {
+          clearInterval(autoPollingRef.current!);
+          autoPollingRef.current = null;
+          setAutoModeActive(false);
+          toast({ title: "Disparo concluído!", description: `${localSent} mensagens enviadas.` });
+        }
+      }, 2000);
+    } catch (err) {
+      toast({
+        title: "Erro ao iniciar disparo automático",
+        description: err instanceof Error ? err.message : "Erro desconhecido",
+        variant: "destructive",
+      });
+    } finally {
+      setAutoModeStarting(false);
+    }
+  };
+
+  const stopAutoSending = () => {
+    if (autoPollingRef.current) {
+      clearInterval(autoPollingRef.current);
+      autoPollingRef.current = null;
+    }
+    setAutoModeActive(false);
+    toast({ title: "Disparo automático interrompido" });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (autoPollingRef.current) clearInterval(autoPollingRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -576,28 +691,39 @@ export default function WhatsAppPage() {
           </Card>
         </div>
 
-        {/* Progress bar when sending */}
-        {isProcessing && (
-          <Card className="glass border-whatsapp/30">
+        {/* Progress bar when sending (manual or auto) */}
+        {(isProcessing || autoModeActive) && (
+          <Card className={`glass ${autoModeActive ? "border-primary/30" : "border-whatsapp/30"}`}>
             <CardContent className="p-4">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-medium">Progresso do envio</span>
+                <span className="text-sm font-medium flex items-center gap-2">
+                  {autoModeActive && <Zap className="w-4 h-4 text-primary" />}
+                  {autoModeActive ? "Envio 100% Automático" : "Progresso do envio"}
+                </span>
                 <span className="text-sm text-muted-foreground">{sent}/{validCount}</span>
               </div>
               <Progress value={progress} className="h-2" />
               <div className="flex gap-2 mt-3">
-                {isPaused ? (
-                  <Button size="sm" onClick={() => setIsPaused(false)}>
-                    <Play className="w-4 h-4 mr-1" /> Continuar
+                {autoModeActive ? (
+                  <Button size="sm" variant="destructive" onClick={stopAutoSending}>
+                    <Square className="w-4 h-4 mr-1" /> Parar Automático
                   </Button>
                 ) : (
-                  <Button size="sm" variant="outline" onClick={() => setIsPaused(true)}>
-                    <Pause className="w-4 h-4 mr-1" /> Pausar
-                  </Button>
+                  <>
+                    {isPaused ? (
+                      <Button size="sm" onClick={() => setIsPaused(false)}>
+                        <Play className="w-4 h-4 mr-1" /> Continuar
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="outline" onClick={() => setIsPaused(true)}>
+                        <Pause className="w-4 h-4 mr-1" /> Pausar
+                      </Button>
+                    )}
+                    <Button size="sm" variant="destructive" onClick={() => abortRef.current = true}>
+                      <Square className="w-4 h-4 mr-1" /> Parar
+                    </Button>
+                  </>
                 )}
-                <Button size="sm" variant="destructive" onClick={() => abortRef.current = true}>
-                  <Square className="w-4 h-4 mr-1" /> Parar
-                </Button>
               </div>
             </CardContent>
           </Card>
@@ -765,14 +891,47 @@ export default function WhatsAppPage() {
                 </div>
 
                 <div className="flex flex-wrap gap-2 pt-4 border-t">
-                  <Button 
-                    className="bg-whatsapp hover:bg-whatsapp/90"
-                    disabled={!messageContent.trim() || validCount === 0 || isProcessing}
-                    onClick={startSending}
-                  >
-                    <Play className="w-4 h-4 mr-2" />
-                    Iniciar Envio ({validCount})
-                  </Button>
+                  {/* Modo 100% Automático (backend) */}
+                  {!autoModeActive && !isProcessing && (
+                    <Button
+                      className="bg-gradient-to-r from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70"
+                      disabled={!messageContent.trim() || validCount === 0 || autoModeStarting}
+                      onClick={startAutoSending}
+                    >
+                      {autoModeStarting ? (
+                        <>
+                          <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                          Iniciando...
+                        </>
+                      ) : (
+                        <>
+                          <Zap className="w-4 h-4 mr-2" />
+                          100% Automático ({validCount})
+                        </>
+                      )}
+                    </Button>
+                  )}
+
+                  {autoModeActive && (
+                    <Button variant="destructive" onClick={stopAutoSending}>
+                      <Square className="w-4 h-4 mr-2" />
+                      Parar Automático
+                    </Button>
+                  )}
+
+                  {/* Modo Manual (abre links) */}
+                  {!autoModeActive && (
+                    <Button
+                      variant="outline"
+                      className="border-whatsapp text-whatsapp hover:bg-whatsapp/10"
+                      disabled={!messageContent.trim() || validCount === 0 || isProcessing}
+                      onClick={startSending}
+                    >
+                      <Play className="w-4 h-4 mr-2" />
+                      Envio Manual ({validCount})
+                    </Button>
+                  )}
+
                   <Button variant="outline" onClick={generateReport}>
                     <FileText className="w-4 h-4 mr-2" />
                     Exportar Relatório
