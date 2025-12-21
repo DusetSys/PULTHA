@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -138,6 +139,7 @@ const PROXY_TYPES = [
 export default function UnifiedAccountsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [accounts, setAccounts] = useState<SocialAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPlatform, setSelectedPlatform] = useState<string>("all");
@@ -275,27 +277,22 @@ export default function UnifiedAccountsPage() {
     return () => clearInterval(timer);
   }, [showWhatsAppDialog, connectionStatus]);
 
-  // Atalho de teclado Ctrl+Shift+Q para abrir WhatsApp Web
+  // Atalho de teclado Ctrl+Shift+Q para abrir a tela interna do WhatsApp
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'q') {
         e.preventDefault();
-        // Copia o link como fallback (alguns navegadores bloqueiam abertura direta)
-        navigator.clipboard?.writeText("https://web.whatsapp.com").catch(() => undefined);
-        window.open("https://web.whatsapp.com", "_blank", "noopener,noreferrer");
-        if (showWhatsAppDialog) {
-          toast({
-            title: "Abrindo WhatsApp Web…",
-            description: "Se aparecer bloqueado, cole o link que já foi copiado na barra de endereço.",
-          });
-          setConnectionStatus("scanning");
-        }
+        navigate("/whatsapp/connect");
+        toast({
+          title: "Conectar WhatsApp",
+          description: "Abrindo a tela interna de QR Code.",
+        });
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showWhatsAppDialog]);
+  }, [navigate, toast]);
 
   const fetchAccounts = async (isRefresh = false) => {
     if (isRefresh) {
@@ -529,34 +526,21 @@ export default function UnifiedAccountsPage() {
   };
 
   const openWhatsAppWeb = async (account: SocialAccount) => {
-    setWhatsAppAccount(account);
-    setConnectionStatus("waiting");
-    setQrCountdown(60);
-    setLiveUrl(null);
-    setShowWhatsAppDialog(true);
-    setHyperbrowserLoading(false);
-
-    // Abrir o WhatsApp Web diretamente (sem navegador remoto)
-    navigator.clipboard?.writeText("https://web.whatsapp.com").catch(() => undefined);
-    window.open("https://web.whatsapp.com", "_blank", "noopener,noreferrer");
-
+    // Fluxo unificado: conectar sempre dentro do sistema
+    navigate("/whatsapp/connect");
     toast({
-      title: "WhatsApp Web aberto",
-      description: "Escaneie o QR Code e depois clique em 'Estou Conectado'.",
+      title: "Conectar WhatsApp",
+      description: "Abra o QR Code dentro do sistema para conectar sua conta.",
     });
-
-    setConnectionStatus("scanning");
   };
 
   const handleOpenWhatsAppManually = () => {
-    // Copia URL como fallback (se abrir em nova aba ficar bloqueado)
-    navigator.clipboard?.writeText("https://web.whatsapp.com").catch(() => undefined);
-    window.open("https://web.whatsapp.com", "_blank", "noopener,noreferrer");
+    // Fluxo unificado: não abrir WhatsApp Web diretamente
+    navigate("/whatsapp/connect");
     toast({
-      title: "Link copiado",
-      description: "Se abrir bloqueado, cole na barra de endereço e pressione Enter.",
+      title: "Conectar WhatsApp",
+      description: "Use a tela interna de conexão para gerar o QR Code.",
     });
-    setConnectionStatus("scanning");
   };
 
   const confirmWhatsAppConnection = async () => {
