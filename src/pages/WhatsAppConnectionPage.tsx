@@ -707,7 +707,17 @@ export default function WhatsAppConnectionPage() {
       }
 
       console.log("[WhatsApp] Close all sessions result:", data);
-      toast({ title: "Sessões fechadas!", description: "Aguarde 10 segundos antes de tentar novamente." });
+      
+      if (data?.stillActive) {
+        toast({ 
+          title: "Sessões ainda ativas", 
+          description: "Algumas sessões ainda estão ativas. Aguarde mais alguns segundos.", 
+          variant: "destructive" 
+        });
+      } else {
+        toast({ title: "Sessões fechadas!", description: "Você já pode tentar conectar novamente." });
+      }
+      
       setSessionLimitError(false);
       return true;
     } catch (err: any) {
