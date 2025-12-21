@@ -139,92 +139,8 @@ export default function WhatsAppConnectionPage() {
     openExternalNoReferrer(WHATSAPP_WEB_URL);
   };
 
-  const closeAllHyperbrowserSessions = async () => {
-    try {
-      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
-        body: { action: "close_all_sessions" },
-      });
+  // Hyperbrowser functions removed - using manual WhatsApp Web connection only
 
-      if (error || data?.success === false) {
-        toast({
-          title: "Não foi possível encerrar sessões",
-          description: error?.message || data?.error || "Tente novamente.",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      toast({ title: "Sessões encerradas", description: "Tente conectar novamente." });
-    } catch (e: any) {
-      toast({ title: "Erro ao encerrar sessões", variant: "destructive" });
-    }
-  };
-
-  const connectViaBrowserSession = async (accountId: string) => {
-    if (!user) return;
-
-    setConnectingAccountId(accountId);
-    setShowConnectDialog(true);
-
-    toast({
-      title: "Criando sessão segura…",
-      description: "Vamos abrir uma sessão de navegador para escanear o QR sem bloqueio.",
-    });
-
-    try {
-      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
-        body: { action: "create_session" },
-      });
-
-      if (error || data?.success === false) {
-        toast({
-          title: "Não foi possível criar a sessão",
-          description: error?.message || data?.error || "Tente novamente.",
-          variant: "destructive",
-          action: (
-            <ToastAction altText="Encerrar sessões" onClick={closeAllHyperbrowserSessions}>
-              Encerrar sessões
-            </ToastAction>
-          ),
-        });
-        return;
-      }
-
-      const sessionId: string | undefined = data?.sessionId || data?.session?.id;
-      const liveUrl: string | undefined = data?.liveUrl || data?.session?.liveUrl;
-
-      const current = accounts.find((a) => a.id === accountId);
-
-      await supabase
-        .from("social_accounts")
-        .update({
-          metadata: JSON.parse(
-            JSON.stringify({
-              ...(current?.metadata ?? {}),
-              browser_status: "connecting",
-              connection_type: "hyperbrowser",
-              hyperbrowser_session_id: sessionId ?? (current?.metadata as any)?.hyperbrowser_session_id,
-              hyperbrowser_live_url: liveUrl ?? (current?.metadata as any)?.hyperbrowser_live_url,
-            })
-          ),
-        })
-        .eq("id", accountId);
-
-      await fetchAccounts();
-
-      if (liveUrl) {
-        openExternalNoReferrer(liveUrl);
-      } else {
-        openWhatsAppWebInTab();
-      }
-    } catch (e: any) {
-      toast({
-        title: "Erro ao iniciar sessão",
-        description: String(e?.message || e),
-        variant: "destructive",
-      });
-    }
-  };
 
   const openWhatsAppWebWindow = (existing?: Window | null) => {
     if (existing && !existing.closed) {
@@ -290,8 +206,6 @@ export default function WhatsAppConnectionPage() {
         ...(account?.metadata ?? {}),
         browser_status: "connecting",
         connection_type: "whatsapp-web-manual",
-        hyperbrowser_session_id: undefined,
-        hyperbrowser_live_url: undefined,
       } as any;
 
       await supabase
@@ -372,8 +286,6 @@ export default function WhatsAppConnectionPage() {
             browser_status: "connected",
             last_connected_at: new Date().toISOString(),
             connection_type: "whatsapp-web-manual",
-            hyperbrowser_session_id: undefined,
-            hyperbrowser_live_url: undefined,
           })),
         })
         .eq("id", connectingAccountId);
@@ -439,8 +351,6 @@ export default function WhatsAppConnectionPage() {
   const clearSessionData = async (account: WhatsAppAccount) => {
     try {
       const cleanedMeta = { ...(account.metadata ?? {}) } as any;
-      delete cleanedMeta.hyperbrowser_session_id;
-      delete cleanedMeta.hyperbrowser_live_url;
       cleanedMeta.browser_status = "disconnected";
       cleanedMeta.connection_type = undefined;
 
@@ -636,11 +546,8 @@ export default function WhatsAppConnectionPage() {
                           <div>
                             <div className="flex items-center gap-2">
                               <h3 className="font-medium">{account.account_name}</h3>
-                              <Badge 
-                                variant={((account.metadata as any)?.hyperbrowser_session_id) ? "secondary" : "outline"}
-                                className="text-[10px] px-1.5 py-0"
-                              >
-                                {((account.metadata as any)?.hyperbrowser_session_id) ? "Hyperbrowser" : "Manual"}
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                                Manual
                               </Badge>
                             </div>
                             <div className="flex items-center gap-2 mt-1">

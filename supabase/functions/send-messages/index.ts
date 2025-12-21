@@ -524,247 +524,14 @@ serve(async (req: Request) => {
         } else {
           // Check if account is connected (via manual WhatsApp Web flow)
           const browserStatus = account.metadata?.browser_status;
-          const hyperbrowserSessionId = account.metadata?.hyperbrowser_session_id;
           const isVerified = account.metadata?.is_verified;
           
           // Accept multiple valid connected statuses
           const validConnectedStatuses = ['connected', 'online', 'authenticated', 'active', 'ready'];
           const isManuallyConnected = validConnectedStatuses.includes(browserStatus?.toLowerCase?.() || '') || isVerified === true;
-          const hasHyperbrowserSession = !!hyperbrowserSessionId;
           
-          // If has Hyperbrowser session, use automation
-          if (hasHyperbrowserSession && isManuallyConnected) {
-            console.log(`[HYPERBROWSER] Sending WhatsApp message via automation to ${phone}`);
-            
-            try {
-              const HYPERBROWSER_API_KEY = Deno.env.get('HYPERBROWSER_API_KEY');
-              
-              if (!HYPERBROWSER_API_KEY) {
-                throw new Error('Hyperbrowser API key not configured');
-              }
-
-              // First, validate that the session still exists
-              console.log(`[HYPERBROWSER] Validating session ${hyperbrowserSessionId}...`);
-              const sessionCheckResponse = await fetch(`https://api.hyperbrowser.ai/api/session/${hyperbrowserSessionId}`, {
-                method: 'GET',
-                headers: {
-                  'x-api-key': HYPERBROWSER_API_KEY,
-                },
-              });
-              
-              if (!sessionCheckResponse.ok) {
-                const sessionStatus = sessionCheckResponse.status;
-                console.error(`[HYPERBROWSER] Session validation failed with status ${sessionStatus}`);
-                
-                // Session expired or doesn't exist - update account status
-                console.log(`[HYPERBROWSER] Marking account ${accountId} as disconnected due to expired session`);
-                await supabase
-                  .from('social_accounts')
-                  .update({
-                    metadata: {
-                      ...account.metadata,
-                      browser_status: 'session_expired',
-                      hyperbrowser_session_id: null,
-                      session_expired_at: new Date().toISOString(),
-                    }
-                  })
-                  .eq('id', accountId);
-                
-                result = { 
-                  success: false, 
-                  error: 'Sessão WhatsApp expirou. Por favor, reconecte a conta em /whatsapp/connect.' 
-                };
-                // Session is valid; send via Hyperbrowser Browser-Use agent (task API)
-                const formattedPhone = (phone || '').replace(/\D/g, "");
-                if (!formattedPhone) {
-                  throw new Error('Phone number is required');
-                }
-
-                // Escape message for the prompt
-                const escapedMessage = message.replace(/"/g, '\\"').replace(/\n/g, '\\n');
-                
-                const browserUseTask = [
-                  `IMPORTANT: Follow these steps IN ORDER.`,
-                  ``,
-                  `1. Navigate to: https://web.whatsapp.com/send?phone=${formattedPhone}`,
-                  `2. Wait up to 20 seconds for the chat interface to fully load.`,
-                  `3. CHECK: Do you see a QR code or login/scan prompt?`,
-                  `   - If YES: Reply EXACTLY with "SEND_FAILED: NOT_LOGGED_IN" and stop.`,
-                  `   - If NO: Continue to step 4.`,
-                  `4. Locate the message input field (usually at bottom of screen, with placeholder text like "Type a message").`,
-                  `5. Click on the input field to focus it.`,
-                  `6. Type this EXACT message (copy character by character):`,
-                  `   "${escapedMessage}"`,
-                  `7. Find and click the SEND button (green circle with arrow/paper plane icon on the right side of input).`,
-                  `8. VERIFICATION: Wait 3-5 seconds, then look at the chat area on the right side.`,
-                  `   - Find the LAST message bubble (the most recent message, usually at the bottom).`,
-                  `   - Check if it contains the text you just sent: "${escapedMessage.substring(0, 50)}..."`,
-                  `   - Look for a single checkmark (✓) or double checkmark (✓✓) next to your message.`,
-                  `9. RESULT:`,
-                  `   - If you see your message in the chat with checkmark(s): Reply EXACTLY "VERIFIED_SENT"`,
-                  `   - If you see an error popup or red icon: Reply EXACTLY "SEND_FAILED: ERROR_POPUP"`,
-                  `   - If you cannot find your message after 5 seconds: Reply EXACTLY "SEND_FAILED: NOT_VERIFIED"`,
-                  `   - If the page shows "Phone number shared via url is invalid": Reply EXACTLY "SEND_FAILED: INVALID_NUMBER"`,
-                ].join('\n');
-
-                console.log(`[HYPERBROWSER] Starting Browser-Use task for ${formattedPhone}...`);
-
-                const startResponse = await fetch('https://api.hyperbrowser.ai/api/task/browser-use', {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    'x-api-key': HYPERBROWSER_API_KEY,
-                  },
-                  body: JSON.stringify({
-                    task: browserUseTask,
-                    sessionId: hyperbrowserSessionId,
-                    keepBrowserOpen: true,
-                    llm: 'gemini-2.5-flash',
-                    maxSteps: 20,
-                  }),
-                });
-
-                const startText = await startResponse.text();
-                if (!startResponse.ok) {
-                  console.error('[HYPERBROWSER] Failed to start Browser-Use task:', startText);
-                  throw new Error(`Falha ao iniciar automação (${startResponse.status})`);
-                }
-
-                let started: any;
-                try {
-                  started = JSON.parse(startText);
-                } catch {
-                  console.error('[HYPERBROWSER] Non-JSON start response:', startText);
-                  throw new Error('Falha ao iniciar automação (resposta inválida)');
-                }
-
-                const jobId = started?.jobId || started?.id;
-                if (!jobId) {
-                  console.error('[HYPERBROWSER] Browser-Use start response missing jobId:', started);
-                  throw new Error('Falha ao iniciar automação (jobId ausente)');
-                }
-
-                console.log(`[HYPERBROWSER] Browser-Use task started: ${jobId}`);
-
-                const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-                // Poll status (keep short to avoid function timeouts)
-                let status = started?.status || 'pending';
-                for (let attempt = 1; attempt <= 18; attempt++) {
-                  await sleep(2500);
-
-                  const statusResp = await fetch(`https://api.hyperbrowser.ai/api/task/browser-use/${jobId}/status`, {
-                    method: 'GET',
-                    headers: {
-                      'x-api-key': HYPERBROWSER_API_KEY,
-                    },
-                  });
-
-                  const statusText = await statusResp.text();
-                  if (!statusResp.ok) {
-                    console.warn(`[HYPERBROWSER] Status poll failed (${statusResp.status}): ${statusText.substring(0, 200)}`);
-                    continue;
-                  }
-
-                  try {
-                    const statusJson = JSON.parse(statusText);
-                    status = statusJson?.status || status;
-                  } catch {
-                    console.warn('[HYPERBROWSER] Status poll returned non-JSON');
-                  }
-
-                  console.log(`[HYPERBROWSER] Browser-Use status (${attempt}/18): ${status}`);
-                  if (status === 'completed' || status === 'failed') break;
-                }
-
-                // Fetch full result
-                const fullResp = await fetch(`https://api.hyperbrowser.ai/api/task/browser-use/${jobId}`, {
-                  method: 'GET',
-                  headers: {
-                    'x-api-key': HYPERBROWSER_API_KEY,
-                  },
-                });
-
-                const fullText = await fullResp.text();
-                if (!fullResp.ok) {
-                  console.error(`[HYPERBROWSER] Failed to fetch Browser-Use result (${fullResp.status}):`, fullText);
-                  throw new Error(`Automação falhou ao obter resultado (${fullResp.status})`);
-                }
-
-                let full: any;
-                try {
-                  full = JSON.parse(fullText);
-                } catch {
-                  console.error('[HYPERBROWSER] Non-JSON Browser-Use result:', fullText);
-                  throw new Error('Automação falhou (resposta inválida)');
-                }
-
-                const finalResult: string = full?.data?.finalResult || '';
-                const finalError: string = full?.error || '';
-
-                console.log('[HYPERBROWSER] Browser-Use finalResult (preview):', finalResult.substring(0, 250));
-                if (finalError) console.log('[HYPERBROWSER] Browser-Use error:', finalError);
-
-                // Parse result keywords for verification
-                const verifiedSent = finalResult.includes('VERIFIED_SENT');
-                const sentOk = finalResult.includes('SENT_OK') || verifiedSent;
-                const notLoggedIn = finalResult.includes('SEND_FAILED: NOT_LOGGED_IN') ||
-                  /qr|login|log in|scan/i.test(finalResult) ||
-                  /qr|login|log in|scan/i.test(finalError);
-                const invalidNumber = finalResult.includes('SEND_FAILED: INVALID_NUMBER') ||
-                  /invalid|inválido/i.test(finalResult);
-                const notVerified = finalResult.includes('SEND_FAILED: NOT_VERIFIED');
-                const errorPopup = finalResult.includes('SEND_FAILED: ERROR_POPUP');
-
-                if (status === 'completed' && (verifiedSent || sentOk)) {
-                  console.log(`[HYPERBROWSER] Message ${verifiedSent ? 'VERIFIED' : 'sent'} to ${formattedPhone}`);
-                  result = { success: true };
-                } else if (notLoggedIn) {
-                  await supabase
-                    .from('social_accounts')
-                    .update({
-                      metadata: {
-                        ...account.metadata,
-                        browser_status: 'needs_qr',
-                        last_error: 'NOT_LOGGED_IN',
-                        last_error_at: new Date().toISOString(),
-                      },
-                    })
-                    .eq('id', accountId);
-
-                  result = {
-                    success: false,
-                    error: 'WhatsApp não está logado nesta sessão. Reconecte a conta e escaneie o QR em /whatsapp/connect.',
-                  };
-                } else if (invalidNumber) {
-                  result = {
-                    success: false,
-                    error: `Número inválido: ${formattedPhone}. Verifique o formato do telefone.`,
-                  };
-                } else if (notVerified) {
-                  result = {
-                    success: false,
-                    error: 'Mensagem não verificada: não foi possível confirmar o envio no chat. Tente novamente.',
-                  };
-                } else if (errorPopup) {
-                  result = {
-                    success: false,
-                    error: 'Erro ao enviar: WhatsApp exibiu um popup de erro. Verifique a conexão.',
-                  };
-                } else {
-                  result = {
-                    success: false,
-                    error: `Falha na automação (${status}). ${finalError || finalResult.substring(0, 100) || 'Erro desconhecido'}`.trim(),
-                  };
-                }
-              }
-              
-            } catch (automationError) {
-              console.error('[HYPERBROWSER] Automation error:', automationError);
-              result = { success: false, error: String(automationError) };
-            }
-          } else if (isManuallyConnected && !hasHyperbrowserSession) {
-            // Account is connected manually but no automation - generate WhatsApp link for manual send
+          if (isManuallyConnected) {
+            // Account is connected manually - generate WhatsApp link for manual send
             const formattedPhone = (phone || '').replace(/\D/g, "");
             const encodedMessage = encodeURIComponent(message);
             const whatsappLink = `https://wa.me/${formattedPhone}?text=${encodedMessage}`;
@@ -772,12 +539,6 @@ serve(async (req: Request) => {
             console.log(`[MANUAL] Account connected manually. Generated link for ${formattedPhone}`);
             
             // Return success with the link for frontend to handle
-            result = { 
-              success: true, 
-              error: undefined,
-            };
-            
-            // Store the link in response for frontend
             return new Response(
               JSON.stringify({ 
                 success: true, 
@@ -789,8 +550,7 @@ serve(async (req: Request) => {
             );
           } else {
             // No connection at all
-            const hasSession = hasHyperbrowserSession;
-            console.log(`[ERROR] WhatsApp not connected for account ${accountId}. Status: ${browserStatus}, hasSession: ${hasSession}, isManuallyConnected: ${isManuallyConnected}`);
+            console.log(`[ERROR] WhatsApp not connected for account ${accountId}. Status: ${browserStatus}, isManuallyConnected: ${isManuallyConnected}`);
             result = { 
               success: false, 
               error: 'Conta WhatsApp não conectada. Conecte a conta primeiro em /whatsapp/connect.'
