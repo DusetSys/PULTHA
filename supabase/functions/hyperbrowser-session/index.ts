@@ -857,15 +857,15 @@ serve(async (req) => {
         const scrapeWithSSConfig: any = {
           url: request.url,
           scrapeOptions: {
-            formats: ['markdown', 'html', 'links', 'screenshot'],
-            timeout: 20000,
-            waitFor: 3000, // Increased wait time for page to fully load
+            // Keep this lightweight — WhatsApp is heavy and often fails when extracting markdown/links.
+            formats: ['html', 'screenshot'],
+            timeout: 30000,
+            waitFor: 5000,
           },
         };
 
         if (request.sessionId) {
           scrapeWithSSConfig.sessionId = request.sessionId;
-          scrapeWithSSConfig.useExistingPage = true; // Try to use existing page instead of navigating
         }
 
         console.log(`Scraping with screenshot: ${request.url}`);
@@ -891,13 +891,17 @@ serve(async (req) => {
         const jobId = parsed.data?.jobId || parsed.data?.id;
         let status = parsed.data?.status;
         let result = extract(parsed.data);
+        let jobError: string | null =
+          parsed.data?.error ? String(parsed.data.error).slice(0, 500) :
+          parsed.data?.message ? String(parsed.data.message).slice(0, 500) :
+          null;
 
         // Some API responses include the result immediately.
         if (result.screenshot || result.html || result.markdown) {
           return new Response(
             JSON.stringify({
               success: true,
-              data: { ...result, jobId: jobId ?? null, status: status ?? 'completed' },
+              data: { ...result, jobId: jobId ?? null, status: status ?? 'completed', error: jobError },
               screenshot: result.screenshot,
             }),
             { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -924,6 +928,22 @@ serve(async (req) => {
           if (!got.ok) continue;
 
           status = got.data?.status ?? status;
+
+          if (status === 'failed') {
+            const rawErr =
+              got.data?.error ??
+              got.data?.message ??
+              got.data?.data?.error ??
+              got.data?.data?.message ??
+              null;
+
+            jobError = rawErr
+              ? String(rawErr).slice(0, 500)
+              : (jobError ?? 'Scrape job failed');
+
+            console.log(`[scrape_with_screenshot] Job ${jobId} failed: ${jobError}`);
+          }
+
           const extracted = extract(got.data);
 
           result = {
@@ -933,13 +953,14 @@ serve(async (req) => {
             screenshot: extracted.screenshot ?? result.screenshot,
           };
 
+          if (status === 'failed') break;
           if (result.screenshot || result.html || result.markdown || status === 'completed') break;
         }
 
         return new Response(
           JSON.stringify({
             success: true,
-            data: { ...result, jobId, status: status ?? 'pending' },
+            data: { ...result, jobId, status: status ?? 'pending', error: jobError },
             screenshot: result.screenshot,
           }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
