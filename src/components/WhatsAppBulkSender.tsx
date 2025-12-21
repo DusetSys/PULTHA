@@ -432,12 +432,18 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
 
       if (!ready) {
         console.log("[BulkSender] Extensão não ficou pronta a tempo para", phone);
-        // Don't resolve here - let timeout handle it or wait for confirmation
+        // Resolve with failure instead of just returning
+        if (pendingResolveRef.current) {
+          pendingResolveRef.current({ success: false });
+        }
         return;
       }
       
       if (tab.closed) {
         console.log("[BulkSender] Aba foi fechada antes de enviar comando para", phone);
+        if (pendingResolveRef.current) {
+          pendingResolveRef.current({ success: false });
+        }
         return;
       }
 
