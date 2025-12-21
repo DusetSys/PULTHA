@@ -63,6 +63,7 @@ interface SocialAccount {
   is_active: boolean;
   sends_today: number;
   daily_limit: number;
+  metadata?: any;
 }
 
 export default function WhatsAppPage() {
@@ -168,8 +169,35 @@ export default function WhatsAppPage() {
           }
         });
 
-        if (error || (data && !data.success)) {
-          console.error('Erro ao enviar:', error || data?.error);
+        if ((data as any)?.manual && (data as any)?.whatsappLink) {
+          const link = (data as any).whatsappLink as string;
+          toast({
+            title: "Envio manual necessário",
+            description: "Esta conta não tem sessão de automação ativa. Reconecte em /whatsapp/connect (Conectar (Sessão)).",
+            variant: "destructive",
+            action: (
+              <ToastAction
+                altText="Abrir link"
+                onClick={() => {
+                  const a = document.createElement('a');
+                  a.href = link;
+                  a.target = '_blank';
+                  a.rel = 'noopener noreferrer';
+                  (a as any).referrerPolicy = 'no-referrer';
+                  a.click();
+                }}
+              >
+                Abrir link
+              </ToastAction>
+            ),
+          });
+          localFailed++;
+          setFailed(localFailed);
+          break;
+        }
+
+        if (error || (data && !(data as any).success)) {
+          console.error('Erro ao enviar:', error || (data as any)?.error);
           localFailed++;
           setFailed(localFailed);
         } else {
@@ -217,29 +245,33 @@ export default function WhatsAppPage() {
   }, [user]);
 
   const fetchAccounts = async () => {
-    // Buscar contas verificadas E ativas (conectadas corretamente)
+    // Buscar contas verificadas e conectadas com sessão de automação
     const { data } = await supabase
       .from("social_accounts")
       .select("id, account_name, is_active, is_verified, sends_today, daily_limit, metadata")
       .eq("user_id", user?.id)
       .eq("platform", "whatsapp")
       .eq("is_verified", true);
-    
+
     if (data) {
-      // Filtrar apenas as que estão realmente conectadas
-      const connected = data.filter(a => 
-        a.is_active && 
-        a.is_verified && 
-        (a.metadata as any)?.browser_status === "connected"
+      const connected = data.filter((a) =>
+        a.is_active &&
+        a.is_verified &&
+        (a.metadata as any)?.browser_status === "connected" &&
+        !!(a.metadata as any)?.hyperbrowser_session_id
       );
-      setAccounts(connected.map(a => ({
-        id: a.id,
-        account_name: a.account_name,
-        is_active: a.is_active ?? false,
-        sends_today: a.sends_today ?? 0,
-        daily_limit: a.daily_limit ?? 500,
-      })));
-      setSelectedAccounts(connected.map(a => a.id));
+
+      setAccounts(
+        connected.map((a) => ({
+          id: a.id,
+          account_name: a.account_name,
+          is_active: a.is_active ?? false,
+          sends_today: a.sends_today ?? 0,
+          daily_limit: a.daily_limit ?? 500,
+          metadata: a.metadata as any,
+        }))
+      );
+      setSelectedAccounts(connected.map((a) => a.id));
     }
   };
 
