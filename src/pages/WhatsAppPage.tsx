@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { invokeWhatsAppAutomation } from "@/lib/whatsappAutomation";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
-import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -117,17 +117,53 @@ export default function WhatsAppPage() {
 
   // Reutiliza uma única aba/janela para o envio manual (evita abrir várias abas)
   const whatsappSendWindowRef = useRef<Window | null>(null);
+
+  const ensureWhatsAppSendWindow = () => {
+    const existing = whatsappSendWindowRef.current;
+    if (existing && !existing.closed) return true;
+
+    const win = window.open("https://web.whatsapp.com", "badaro_whatsapp_sender");
+    if (!win) {
+      toast({
+        title: "Pop-up bloqueado",
+        description: "Permita pop-ups para abrir o WhatsApp e enviar para o número.",
+        variant: "destructive",
+      });
+      return false;
+    }
+
+    whatsappSendWindowRef.current = win;
+    win.focus?.();
+    return true;
+  };
+
   const openOrReuseWhatsAppSendWindow = (url: string) => {
     const existing = whatsappSendWindowRef.current;
 
     if (existing && !existing.closed) {
-      existing.location.href = url;
-      existing.focus();
-      return;
+      try {
+        existing.location.href = url;
+        existing.focus();
+        return true;
+      } catch {
+        // if cross-origin navigation fails for some reason, fallback below
+      }
     }
 
-    whatsappSendWindowRef.current = window.open(url, "badaro_whatsapp_sender");
-    whatsappSendWindowRef.current?.focus?.();
+    // If the user blocked popups, opening here (after awaits) may fail. We warn and stop.
+    const win = window.open(url, "badaro_whatsapp_sender");
+    if (!win) {
+      toast({
+        title: "Pop-up bloqueado",
+        description: "Permita pop-ups para abrir o WhatsApp e enviar para o número.",
+        variant: "destructive",
+      });
+      return false;
+    }
+
+    whatsappSendWindowRef.current = win;
+    win.focus?.();
+    return true;
   };
 
   // Stats
@@ -156,6 +192,12 @@ export default function WhatsAppPage() {
     setSent(0);
     setFailed(0);
     setProgress(0);
+
+    // Abrir a aba do WhatsApp Web imediatamente (antes de qualquer await) para evitar bloqueio de pop-up
+    if (!ensureWhatsAppSendWindow()) {
+      setIsProcessing(false);
+      return;
+    }
 
     let currentAccountIndex = 0;
     let messagesSinceRotation = 0;
@@ -321,15 +363,13 @@ export default function WhatsAppPage() {
 
       console.log("[AUTO] Chamando whatsapp-automation bulk_send...");
       
-      const { data, error } = await supabase.functions.invoke("whatsapp-automation", {
-        body: {
-          action: "bulk_send",
-          accountId: accountWithSession.id,
-          campaignId: `quick_${Date.now()}`,
-          contacts: contactsPayload,
-          messageTemplate: messageContent,
-          delaySeconds: delayBetweenMessages,
-        },
+      const { data, error } = await invokeWhatsAppAutomation({
+        action: "bulk_send",
+        accountId: accountWithSession.id,
+        campaignId: `quick_${Date.now()}`,
+        contacts: contactsPayload,
+        messageTemplate: messageContent,
+        delaySeconds: delayBetweenMessages,
       });
 
       console.log("[AUTO] Resposta:", data, error);
@@ -490,11 +530,9 @@ export default function WhatsAppPage() {
     setSessionStatus("checking");
 
     try {
-      const { data, error } = await supabase.functions.invoke("whatsapp-automation", {
-        body: {
-          action: "check_connection",
-          accountId: primaryAccount.id,
-        },
+      const { data, error } = await invokeWhatsAppAutomation({
+        action: "check_connection",
+        accountId: primaryAccount.id,
       });
 
       if (error) throw error;

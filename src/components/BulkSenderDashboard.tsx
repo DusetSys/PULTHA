@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { invokeWhatsAppAutomation } from "@/lib/whatsappAutomation";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSendSession, ActivityLogEntry } from "@/hooks/useSendSession";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -180,16 +180,14 @@ export default function BulkSenderDashboard({
             name: c.name || "",
           })).filter(c => c.phone);
 
-          const { data, error } = await supabase.functions.invoke("whatsapp-automation", {
-            body: {
-              action: "bulk_send",
-              accountId: account?.id,
-              campaignId,
-              contacts: contactsForBulk,
-              messageTemplate: messageContent,
-              delaySeconds: delay,
-            },
-          });
+           const { data, error } = await invokeWhatsAppAutomation({
+             action: "bulk_send",
+             accountId: account?.id,
+             campaignId,
+             contacts: contactsForBulk,
+             messageTemplate: messageContent,
+             delaySeconds: delay,
+           });
 
           if (error || !data?.success) {
             addLocalLog("error", `❌ Erro: ${data?.error || error?.message || "Erro desconhecido"}`);
