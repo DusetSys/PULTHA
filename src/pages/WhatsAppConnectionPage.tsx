@@ -710,21 +710,35 @@ export default function WhatsAppConnectionPage() {
               </ol>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2">
               <Button
                 variant="outline"
-                onClick={cancelConnection}
-                className="flex-1"
+                onClick={() => {
+                  const win = openWhatsAppWebWindow(whatsappWindow);
+                  setWhatsappWindow(win);
+                }}
+                className="w-full"
               >
-                Cancelar
+                <ExternalLink className="w-4 h-4 mr-2" />
+                {whatsappWindow && !whatsappWindow.closed ? "Focar na Aba" : "Reabrir WhatsApp Web"}
               </Button>
-              <Button
-                onClick={confirmConnection}
-                className="flex-1 bg-whatsapp hover:bg-whatsapp/90"
-              >
-                <CheckCircle2 className="w-4 h-4 mr-2" />
-                Confirmar Conexão
-              </Button>
+              
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  onClick={cancelConnection}
+                  className="flex-1"
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  onClick={confirmConnection}
+                  className="flex-1 bg-whatsapp hover:bg-whatsapp/90"
+                >
+                  <CheckCircle2 className="w-4 h-4 mr-2" />
+                  Confirmar
+                </Button>
+              </div>
             </div>
 
             <p className="text-xs text-center text-muted-foreground">
