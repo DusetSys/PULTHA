@@ -40,6 +40,7 @@ import {
   Globe,
   MessageSquare,
   Copy,
+  Monitor,
 } from "lucide-react";
 
 interface AccountMetadata {
@@ -123,13 +124,104 @@ export default function WhatsAppConnectionPage() {
 
   const WHATSAPP_WEB_URL = "https://web.whatsapp.com/";
 
-  const openWhatsAppWebInTab = () => {
+  const openExternalNoReferrer = (url: string) => {
     const a = document.createElement("a");
-    a.href = WHATSAPP_WEB_URL;
+    a.href = url;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
     a.referrerPolicy = "no-referrer";
     a.click();
+  };
+
+  const openWhatsAppWebInTab = () => {
+    openExternalNoReferrer(WHATSAPP_WEB_URL);
+  };
+
+  const closeAllHyperbrowserSessions = async () => {
+    try {
+      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: { action: "close_all_sessions" },
+      });
+
+      if (error || data?.success === false) {
+        toast({
+          title: "Não foi possível encerrar sessões",
+          description: error?.message || data?.error || "Tente novamente.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      toast({ title: "Sessões encerradas", description: "Tente conectar novamente." });
+    } catch (e: any) {
+      toast({ title: "Erro ao encerrar sessões", variant: "destructive" });
+    }
+  };
+
+  const connectViaBrowserSession = async (accountId: string) => {
+    if (!user) return;
+
+    setConnectingAccountId(accountId);
+    setShowConnectDialog(true);
+
+    toast({
+      title: "Criando sessão segura…",
+      description: "Vamos abrir uma sessão de navegador para escanear o QR sem bloqueio.",
+    });
+
+    try {
+      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: { action: "create_session" },
+      });
+
+      if (error || data?.success === false) {
+        toast({
+          title: "Não foi possível criar a sessão",
+          description: error?.message || data?.error || "Tente novamente.",
+          variant: "destructive",
+          action: (
+            <ToastAction altText="Encerrar sessões" onClick={closeAllHyperbrowserSessions}>
+              Encerrar sessões
+            </ToastAction>
+          ),
+        });
+        return;
+      }
+
+      const sessionId: string | undefined = data?.sessionId || data?.session?.id;
+      const liveUrl: string | undefined = data?.liveUrl || data?.session?.liveUrl;
+
+      const current = accounts.find((a) => a.id === accountId);
+
+      await supabase
+        .from("social_accounts")
+        .update({
+          metadata: JSON.parse(
+            JSON.stringify({
+              ...(current?.metadata ?? {}),
+              browser_status: "connecting",
+              connection_type: "hyperbrowser",
+              hyperbrowser_session_id: sessionId ?? (current?.metadata as any)?.hyperbrowser_session_id,
+              hyperbrowser_live_url: liveUrl ?? (current?.metadata as any)?.hyperbrowser_live_url,
+            })
+          ),
+        })
+        .eq("id", accountId);
+
+      await fetchAccounts();
+
+      if (liveUrl) {
+        openExternalNoReferrer(liveUrl);
+      } else {
+        openWhatsAppWebInTab();
+      }
+    } catch (e: any) {
+      toast({
+        title: "Erro ao iniciar sessão",
+        description: String(e?.message || e),
+        variant: "destructive",
+      });
+    }
   };
 
   const openWhatsAppWebWindow = (existing?: Window | null) => {
@@ -267,7 +359,7 @@ export default function WhatsAppConnectionPage() {
             ...account?.metadata,
             browser_status: "connected",
             last_connected_at: new Date().toISOString(),
-            connection_type: "whatsapp-web-manual",
+            connection_type: (account?.metadata as any)?.hyperbrowser_session_id ? "hyperbrowser" : "whatsapp-web-manual",
           })),
         })
         .eq("id", connectingAccountId);
@@ -512,15 +604,25 @@ export default function WhatsAppConnectionPage() {
 
                         <div className="flex items-center gap-2">
                           {!isConnected ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => startConnection(account.id)}
-                              className="border-whatsapp text-whatsapp hover:bg-whatsapp/10"
-                            >
-                              <ExternalLink className="w-4 h-4 mr-1" />
-                              Conectar
-                            </Button>
+                            <>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => startConnection(account.id)}
+                                className="border-whatsapp text-whatsapp hover:bg-whatsapp/10"
+                              >
+                                <Globe className="w-4 h-4 mr-1" />
+                                Abrir WhatsApp Web
+                              </Button>
+                              <Button
+                                size="sm"
+                                onClick={() => connectViaBrowserSession(account.id)}
+                                className="bg-whatsapp hover:bg-whatsapp/90"
+                              >
+                                <Monitor className="w-4 h-4 mr-1" />
+                                Conectar (Sessão)
+                              </Button>
+                            </>
                           ) : (
                             <Button
                               variant="outline"
@@ -543,7 +645,7 @@ export default function WhatsAppConnectionPage() {
                                 <Edit2 className="w-4 h-4 mr-2" />
                                 Renomear
                               </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => window.open("https://web.whatsapp.com", "_blank")}>
+                              <DropdownMenuItem onClick={() => openWhatsAppWebInTab()}>
                                 <Globe className="w-4 h-4 mr-2" />
                                 Abrir WhatsApp Web
                               </DropdownMenuItem>
