@@ -609,17 +609,19 @@ export default function WhatsAppConnectionPage() {
         // await stopHyperbrowserSession(hyperbrowserSessionId);
       }
 
+      const existingMetadata = (account.metadata || {}) as { [key: string]: unknown };
       await supabase
         .from("social_accounts")
         .update({
           is_active: true,
           is_verified: true,
-          metadata: {
+          metadata: JSON.parse(JSON.stringify({
+            ...existingMetadata,
             phone_number: account.metadata?.phone_number,
             browser_status: "connected",
             last_connected_at: new Date().toISOString(),
-            hyperbrowser_session_id: hyperbrowserSessionId ?? null,
-          },
+            hyperbrowser_session_id: hyperbrowserSessionId || account.metadata?.hyperbrowser_session_id || null,
+          })),
         })
         .eq("id", account.id);
 
@@ -875,13 +877,15 @@ export default function WhatsAppConnectionPage() {
     setIsQrExpired(false);
 
     try {
+      const existingMetadata = (account.metadata || {}) as { [key: string]: unknown };
       await supabase
         .from("social_accounts")
         .update({
-          metadata: {
+          metadata: JSON.parse(JSON.stringify({
+            ...existingMetadata,
             phone_number: account.metadata?.phone_number ?? null,
             browser_status: "connecting",
-          },
+          })),
         })
         .eq("id", account.id);
 
@@ -910,17 +914,19 @@ export default function WhatsAppConnectionPage() {
         // await stopHyperbrowserSession(hyperbrowserSessionId);
       }
 
+      const existingMetadata = (account.metadata || {}) as { [key: string]: unknown };
       await supabase
         .from("social_accounts")
         .update({
           is_active: true,
           is_verified: true,
-          metadata: {
+          metadata: JSON.parse(JSON.stringify({
+            ...existingMetadata,
             phone_number: account.metadata?.phone_number ?? null,
             browser_status: "connected",
             last_connected_at: new Date().toISOString(),
-            hyperbrowser_session_id: hyperbrowserSessionId ?? null,
-          },
+            hyperbrowser_session_id: hyperbrowserSessionId || account.metadata?.hyperbrowser_session_id || null,
+          })),
         })
         .eq("id", account.id);
 
@@ -939,15 +945,17 @@ export default function WhatsAppConnectionPage() {
 
   const disconnectAccount = async (account: WhatsAppAccount) => {
     try {
+      const existingMetadata = (account.metadata || {}) as { [key: string]: unknown };
       await supabase
         .from("social_accounts")
         .update({
           is_active: false,
           is_verified: false,
-          metadata: {
+          metadata: JSON.parse(JSON.stringify({
+            ...existingMetadata,
             phone_number: account.metadata?.phone_number ?? null,
             browser_status: "disconnected",
-          },
+          })),
         })
         .eq("id", account.id);
 
