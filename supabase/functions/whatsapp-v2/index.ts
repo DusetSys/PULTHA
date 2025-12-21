@@ -68,6 +68,18 @@ async function createHyperbrowserSession(): Promise<{ sessionId: string; liveUrl
   return { sessionId: data.id, liveUrl: data.liveUrl || "" };
 }
 
+async function closeHyperbrowserSession(sessionId: string): Promise<void> {
+  console.log("[HYPERBROWSER] Fechando sessão:", sessionId);
+  try {
+    await fetch(`https://app.hyperbrowser.ai/api/session/${sessionId}/stop`, {
+      method: "PUT",
+      headers: { "x-api-key": HYPERBROWSER_API_KEY! },
+    });
+  } catch (err) {
+    console.error("[HYPERBROWSER] Erro ao fechar sessão:", err);
+  }
+}
+
 async function getSessionLiveUrl(sessionId: string): Promise<string | null> {
   const response = await fetch(
     `https://app.hyperbrowser.ai/api/session/${sessionId}`,
@@ -386,6 +398,30 @@ Deno.serve(async (req) => {
           status: 400,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
+      }
+
+      // Close any existing sessions for this user before creating new one
+      const { data: existingAccounts } = await supabaseAdmin
+        .from("social_accounts")
+        .select("metadata")
+        .eq("user_id", user.id)
+        .eq("platform", "whatsapp_v2")
+        .eq("is_active", true);
+
+      if (existingAccounts && existingAccounts.length > 0) {
+        for (const acc of existingAccounts) {
+          const meta = acc.metadata as { hyperbrowser_session_id?: string } | null;
+          if (meta?.hyperbrowser_session_id) {
+            console.log("[CLEANUP] Fechando sessão anterior:", meta.hyperbrowser_session_id);
+            await closeHyperbrowserSession(meta.hyperbrowser_session_id);
+          }
+        }
+        // Deactivate old accounts
+        await supabaseAdmin
+          .from("social_accounts")
+          .update({ is_active: false })
+          .eq("user_id", user.id)
+          .eq("platform", "whatsapp_v2");
       }
 
       // Create Hyperbrowser session
