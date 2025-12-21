@@ -10,9 +10,16 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
 interface RequestPayload {
-  action: "create_session" | "get_status" | "close_session" | "list_accounts";
+  action: "create_session" | "get_status" | "close_session" | "list_accounts" | "validate_numbers" | "send_message";
   accountId?: string;
   accountName?: string;
+  phones?: string[];
+  phone?: string;
+  message?: string;
+  mediaUrl?: string;
+  mediaType?: string;
+  contactId?: string;
+  campaignId?: string;
 }
 
 // ==================== HYPERBROWSER HELPERS ====================
@@ -147,6 +154,156 @@ async function closeSession(sessionId: string): Promise<boolean> {
   );
 
   return response.ok;
+}
+
+// ==================== VALIDATION HELPERS ====================
+
+async function validatePhoneOnWhatsApp(sessionId: string, phone: string): Promise<{ valid: boolean; error?: string }> {
+  console.log(`[HYPERBROWSER] Validando número: ${phone}`);
+  
+  try {
+    // Format phone for WhatsApp URL
+    const cleanPhone = phone.replace(/\D/g, "");
+    const waUrl = `https://web.whatsapp.com/send?phone=${cleanPhone}`;
+    
+    const response = await fetch("https://app.hyperbrowser.ai/api/scrape", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": HYPERBROWSER_API_KEY!,
+      },
+      body: JSON.stringify({
+        url: waUrl,
+        sessionId: sessionId,
+        waitFor: 5000,
+      }),
+    });
+
+    if (!response.ok) {
+      return { valid: false, error: "Erro ao verificar número" };
+    }
+
+    const data = await response.json();
+    const html = data.data?.html || data.html || "";
+
+    // Check for invalid number indicators
+    if (
+      html.includes("Phone number shared via url is invalid") ||
+      html.includes("número inválido") ||
+      html.includes("invalid-link")
+    ) {
+      return { valid: false, error: "Número não registrado no WhatsApp" };
+    }
+
+    // Check for chat input (valid number)
+    if (
+      html.includes('data-testid="conversation-compose-box-input"') ||
+      html.includes("_amk0") ||
+      html.includes("conversation-panel")
+    ) {
+      return { valid: true };
+    }
+
+    // Not sure, assume valid but with warning
+    return { valid: true };
+  } catch (err) {
+    console.error("[HYPERBROWSER] Erro na validação:", err);
+    return { valid: false, error: "Erro ao validar número" };
+  }
+}
+
+// ==================== SEND MESSAGE HELPER ====================
+
+async function sendWhatsAppMessage(
+  sessionId: string,
+  phone: string,
+  message: string
+): Promise<{ success: boolean; error?: string }> {
+  console.log(`[HYPERBROWSER] Enviando mensagem para: ${phone}`);
+  
+  try {
+    const cleanPhone = phone.replace(/\D/g, "");
+    const encodedMessage = encodeURIComponent(message);
+    const waUrl = `https://web.whatsapp.com/send?phone=${cleanPhone}&text=${encodedMessage}`;
+    
+    // Navigate to WhatsApp with phone and message
+    const navResponse = await fetch("https://app.hyperbrowser.ai/api/scrape", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": HYPERBROWSER_API_KEY!,
+      },
+      body: JSON.stringify({
+        url: waUrl,
+        sessionId: sessionId,
+        waitFor: 5000,
+      }),
+    });
+
+    if (!navResponse.ok) {
+      return { success: false, error: "Erro ao navegar para conversa" };
+    }
+
+    const navData = await navResponse.json();
+    const html = navData.data?.html || navData.html || "";
+
+    // Check for invalid number
+    if (
+      html.includes("Phone number shared via url is invalid") ||
+      html.includes("número inválido") ||
+      html.includes("invalid-link")
+    ) {
+      return { success: false, error: "Número não registrado no WhatsApp" };
+    }
+
+    // Wait a bit and then press Enter using browser action
+    await new Promise(r => setTimeout(r, 2000));
+    
+    // Use browser action to click send button
+    const actionResponse = await fetch("https://app.hyperbrowser.ai/api/browser-action", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": HYPERBROWSER_API_KEY!,
+      },
+      body: JSON.stringify({
+        sessionId: sessionId,
+        action: "press",
+        key: "Enter",
+      }),
+    });
+
+    if (!actionResponse.ok) {
+      // Fallback: try clicking send button via scrape
+      console.log("[HYPERBROWSER] Tentando clicar no botão enviar...");
+      const clickResponse = await fetch("https://app.hyperbrowser.ai/api/scrape", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": HYPERBROWSER_API_KEY!,
+        },
+        body: JSON.stringify({
+          url: "about:blank", // Just execute on current page
+          sessionId: sessionId,
+          waitFor: 1000,
+          script: `
+            const sendBtn = document.querySelector('[data-testid="send"]') || 
+                           document.querySelector('button[aria-label*="Send"]') ||
+                           document.querySelector('span[data-icon="send"]')?.closest('button');
+            if (sendBtn) sendBtn.click();
+          `,
+        }),
+      });
+    }
+
+    // Wait for message to send
+    await new Promise(r => setTimeout(r, 2000));
+
+    return { success: true };
+  } catch (err) {
+    console.error("[HYPERBROWSER] Erro ao enviar:", err);
+    return { success: false, error: err instanceof Error ? err.message : "Erro ao enviar" };
+  }
 }
 
 // ==================== MAIN HANDLER ====================
@@ -389,6 +546,164 @@ Deno.serve(async (req) => {
 
       return new Response(
         JSON.stringify({ success: true, message: "Sessão encerrada" }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // ==================== VALIDATE NUMBERS ====================
+    if (payload.action === "validate_numbers") {
+      if (!payload.accountId || !payload.phones || payload.phones.length === 0) {
+        return new Response(JSON.stringify({ error: "accountId e phones são obrigatórios" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      // Get account
+      const { data: account, error: fetchError } = await supabaseAdmin
+        .from("social_accounts")
+        .select("*")
+        .eq("id", payload.accountId)
+        .eq("user_id", user.id)
+        .eq("is_active", true)
+        .single();
+
+      if (fetchError || !account) {
+        return new Response(JSON.stringify({ error: "Conta não encontrada ou não está conectada" }), {
+          status: 404,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const metadata = (account.metadata as Record<string, unknown>) || {};
+      const sessionId = metadata.session_id as string;
+
+      if (!sessionId) {
+        return new Response(JSON.stringify({ error: "Sessão não encontrada. Reconecte a conta." }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const results: Array<{ phone: string; valid: boolean; error?: string }> = [];
+
+      for (const phone of payload.phones) {
+        const result = await validatePhoneOnWhatsApp(sessionId, phone);
+        results.push({ phone, ...result });
+
+        // Store validation result
+        await supabaseAdmin.from("number_validations").upsert({
+          user_id: user.id,
+          phone,
+          platform: "whatsapp",
+          is_valid: result.valid,
+          error_message: result.error || null,
+          validation_date: new Date().toISOString(),
+        }, { onConflict: "user_id,phone,platform" });
+
+        // Small delay between validations
+        await new Promise(r => setTimeout(r, 1500));
+      }
+
+      const validCount = results.filter(r => r.valid).length;
+      const invalidCount = results.filter(r => !r.valid).length;
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          results,
+          summary: { total: results.length, valid: validCount, invalid: invalidCount },
+        }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // ==================== SEND MESSAGE ====================
+    if (payload.action === "send_message") {
+      if (!payload.accountId || !payload.phone || !payload.message) {
+        return new Response(JSON.stringify({ error: "accountId, phone e message são obrigatórios" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      // Get account
+      const { data: account, error: fetchError } = await supabaseAdmin
+        .from("social_accounts")
+        .select("*")
+        .eq("id", payload.accountId)
+        .eq("user_id", user.id)
+        .eq("is_active", true)
+        .single();
+
+      if (fetchError || !account) {
+        return new Response(JSON.stringify({ error: "Conta não encontrada ou não está conectada" }), {
+          status: 404,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const metadata = (account.metadata as Record<string, unknown>) || {};
+      const sessionId = metadata.session_id as string;
+
+      if (!sessionId) {
+        return new Response(JSON.stringify({ error: "Sessão não encontrada. Reconecte a conta." }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      // Send message
+      const result = await sendWhatsAppMessage(sessionId, payload.phone, payload.message);
+
+      // Log the attempt
+      if (payload.campaignId && payload.contactId) {
+        await supabaseAdmin.from("campaign_logs").insert({
+          campaign_id: payload.campaignId,
+          contact_id: payload.contactId,
+          account_id: payload.accountId,
+          account_name: account.account_name,
+          status: result.success ? "sent" : "failed",
+          error_message: result.error || null,
+          sent_at: new Date().toISOString(),
+        });
+      }
+
+      // Update account send counters
+      const now = new Date();
+      const lastHourReset = new Date(account.last_hour_reset || 0);
+      const lastDayReset = new Date(account.last_day_reset || 0);
+      
+      let sendsThisHour = account.sends_this_hour || 0;
+      let sendsToday = account.sends_today || 0;
+      
+      // Reset hourly counter if needed
+      if (now.getTime() - lastHourReset.getTime() > 3600000) {
+        sendsThisHour = 0;
+      }
+      
+      // Reset daily counter if needed
+      if (now.getDate() !== lastDayReset.getDate()) {
+        sendsToday = 0;
+      }
+
+      if (result.success) {
+        sendsThisHour++;
+        sendsToday++;
+        
+        await supabaseAdmin.from("social_accounts").update({
+          sends_this_hour: sendsThisHour,
+          sends_today: sendsToday,
+          last_hour_reset: sendsThisHour === 1 ? now.toISOString() : account.last_hour_reset,
+          last_day_reset: sendsToday === 1 ? now.toISOString() : account.last_day_reset,
+        }).eq("id", account.id);
+      }
+
+      return new Response(
+        JSON.stringify({
+          success: result.success,
+          error: result.error,
+        }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
