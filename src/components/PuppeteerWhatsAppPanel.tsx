@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { usePuppeteerWhatsApp } from "@/hooks/usePuppeteerWhatsApp";
+import { useAlertSound } from "@/hooks/useAlertSound";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -47,12 +48,23 @@ export default function PuppeteerWhatsAppPanel({
     closeSession,
   } = usePuppeteerWhatsApp();
 
+  const { playAlertSound } = useAlertSound();
+  const prevServerStatus = useRef(serverStatus);
+
   const [showDialog, setShowDialog] = useState(false);
   const [pollingActive, setPollingActive] = useState(false);
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
   const [wakeUpActive, setWakeUpActive] = useState(false);
   const [wakeUpTimeLeft, setWakeUpTimeLeft] = useState(0);
+
+  // Play sound when server comes online
+  useEffect(() => {
+    if (prevServerStatus.current !== "online" && serverStatus === "online") {
+      playAlertSound("success");
+    }
+    prevServerStatus.current = serverStatus;
+  }, [serverStatus, playAlertSound]);
 
   // Check server health on mount
   useEffect(() => {
