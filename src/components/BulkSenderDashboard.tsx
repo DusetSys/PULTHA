@@ -99,6 +99,17 @@ export default function BulkSenderDashboard({
   const [currentAccountId, setCurrentAccountId] = useState<string | null>(null);
   const [sendingActive, setSendingActive] = useState(false);
   const [showReport, setShowReport] = useState(false);
+  
+  // Real-time progress state
+  const [realtimeProgress, setRealtimeProgress] = useState({
+    sent: 0,
+    failed: 0,
+    total: 0,
+    currentContact: "",
+    startedAt: null as Date | null,
+    speed: 0, // messages per minute
+  });
+  const [autoPausing, setAutoPausing] = useState(false);
 
   const logScrollRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -255,6 +266,9 @@ export default function BulkSenderDashboard({
       clearInterval(pollingRef.current);
     }
 
+    const startTime = new Date();
+    setRealtimeProgress(prev => ({ ...prev, startedAt: startTime, total: contacts.length }));
+
     pollingRef.current = setInterval(async () => {
       // Refresh session data
       const { data: sessionData } = await supabase
@@ -266,9 +280,25 @@ export default function BulkSenderDashboard({
         .single();
 
       if (sessionData) {
+        const sent = sessionData.total_sent || 0;
+        const failed = sessionData.total_failed || 0;
+        const total = sessionData.total_to_send || contacts.length;
+        
+        // Calculate speed (messages per minute)
+        const elapsedMinutes = (Date.now() - startTime.getTime()) / 60000;
+        const speed = elapsedMinutes > 0 ? Math.round((sent + failed) / elapsedMinutes) : 0;
+        
+        setRealtimeProgress(prev => ({
+          ...prev,
+          sent,
+          failed,
+          total,
+          speed,
+        }));
+        
         setStatus(sessionData.status as SessionStatus);
         
-        if (sessionData.status === "completed" || sessionData.status === "paused") {
+        if (sessionData.status === "completed" || sessionData.status === "error") {
           if (pollingRef.current) {
             clearInterval(pollingRef.current);
             pollingRef.current = null;
@@ -276,16 +306,75 @@ export default function BulkSenderDashboard({
           setAutoMode(false);
           
           if (sessionData.status === "completed") {
-            addLocalLog("success", `🎉 Disparo concluído: ${sessionData.total_sent} enviados, ${sessionData.total_failed} falhas`);
+            addLocalLog("success", `🎉 Disparo concluído: ${sent} enviados, ${failed} falhas`);
             toast({
               title: "Disparo concluído!",
-              description: `${sessionData.total_sent} mensagens enviadas com sucesso`,
+              description: `${sent} mensagens enviadas com sucesso`,
             });
             onComplete?.();
           }
         }
+        
+        if (sessionData.status === "paused") {
+          addLocalLog("warning", `⏸️ Disparo pausado: ${sent} enviados, ${failed} falhas`);
+          if (pollingRef.current) {
+            clearInterval(pollingRef.current);
+            pollingRef.current = null;
+          }
+        }
       }
-    }, 3000);
+    }, 2000); // Poll every 2 seconds for real-time feel
+  };
+
+  // Pause auto send
+  const handleAutoPause = async () => {
+    setAutoPausing(true);
+    addLocalLog("info", "⏸️ Pausando disparo automático...");
+    
+    try {
+      // Update session status to paused
+      await supabase
+        .from("send_sessions")
+        .update({ status: "paused", paused_at: new Date().toISOString() })
+        .eq("campaign_id", campaignId)
+        .eq("status", "running");
+
+      await supabase
+        .from("campaigns")
+        .update({ status: "paused" })
+        .eq("id", campaignId);
+
+      setStatus("paused");
+      setAutoMode(false);
+      
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current);
+        pollingRef.current = null;
+      }
+      
+      addLocalLog("success", "⏸️ Disparo pausado com sucesso");
+      toast({
+        title: "Disparo pausado",
+        description: `${realtimeProgress.sent} mensagens enviadas. Você pode retomar a qualquer momento.`,
+      });
+    } catch (err) {
+      addLocalLog("error", `❌ Erro ao pausar: ${err instanceof Error ? err.message : "Erro"}`);
+    } finally {
+      setAutoPausing(false);
+    }
+  };
+
+  // Resume auto send
+  const handleAutoResume = async () => {
+    setAutoStarting(true);
+    addLocalLog("info", "▶️ Retomando disparo automático...");
+    
+    try {
+      // The bulk-send function already handles resuming by checking sent contacts
+      await handleAutoStart();
+    } finally {
+      setAutoStarting(false);
+    }
   };
 
   // Cleanup polling on unmount
@@ -492,53 +581,45 @@ export default function BulkSenderDashboard({
               <Button
                 size="lg"
                 className="w-full bg-gradient-to-r from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70 text-primary-foreground"
-                onClick={handleAutoStart}
+                onClick={status === "paused" ? handleAutoResume : handleAutoStart}
                 disabled={autoStarting}
               >
                 {autoStarting ? (
                   <>
                     <RefreshCw className="h-5 w-5 mr-2 animate-spin" />
-                    INICIANDO...
+                    {status === "paused" ? "RETOMANDO..." : "INICIANDO..."}
                   </>
                 ) : (
                   <>
                     <Zap className="h-5 w-5 mr-2" />
-                    🚀 DISPARO AUTOMÁTICO
+                    {status === "paused" ? "▶️ RETOMAR DISPARO" : "🚀 DISPARO AUTOMÁTICO"}
                   </>
                 )}
               </Button>
             )}
 
-            {/* Manual Mode Buttons */}
-            <div className="flex gap-2">
-              {(status === "idle" || status === "paused") && !autoMode ? (
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="flex-1"
-                  onClick={handleStart}
-                >
-                  <Play className="h-5 w-5 mr-2" />
-                  {status === "paused" ? "CONTINUAR MANUAL" : "DISPARO MANUAL"}
-                </Button>
-              ) : status === "running" && !autoMode ? (
+            {/* Auto Mode Running - Pause/Stop Controls */}
+            {autoMode && status === "running" && (
+              <div className="flex gap-2">
                 <Button
                   size="lg"
                   variant="outline"
                   className="flex-1 border-yellow-500 text-yellow-500 hover:bg-yellow-500/10"
-                  onClick={handlePause}
+                  onClick={handleAutoPause}
+                  disabled={autoPausing}
                 >
-                  <Pause className="h-5 w-5 mr-2" />
-                  PAUSAR
+                  {autoPausing ? (
+                    <>
+                      <RefreshCw className="h-5 w-5 mr-2 animate-spin" />
+                      PAUSANDO...
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="h-5 w-5 mr-2" />
+                      PAUSAR
+                    </>
+                  )}
                 </Button>
-              ) : autoMode && status === "running" ? (
-                <div className="flex-1 flex items-center justify-center gap-2 p-3 bg-primary/10 rounded-lg border border-primary/30">
-                  <RefreshCw className="h-5 w-5 animate-spin text-primary" />
-                  <span className="text-primary font-medium">Processando automaticamente...</span>
-                </div>
-              ) : null}
-
-              {(status === "running" || status === "paused") && !autoMode && (
                 <Button
                   size="lg"
                   variant="outline"
@@ -548,23 +629,120 @@ export default function BulkSenderDashboard({
                   <Square className="h-5 w-5 mr-2" />
                   PARAR
                 </Button>
-              )}
-            </div>
+              </div>
+            )}
+
+            {/* Manual Mode Buttons */}
+            {!autoMode && (
+              <div className="flex gap-2">
+                {(status === "idle" || status === "paused") ? (
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="flex-1"
+                    onClick={handleStart}
+                  >
+                    <Play className="h-5 w-5 mr-2" />
+                    {status === "paused" ? "CONTINUAR MANUAL" : "DISPARO MANUAL"}
+                  </Button>
+                ) : status === "running" ? (
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="flex-1 border-yellow-500 text-yellow-500 hover:bg-yellow-500/10"
+                    onClick={handlePause}
+                  >
+                    <Pause className="h-5 w-5 mr-2" />
+                    PAUSAR
+                  </Button>
+                ) : null}
+
+                {(status === "running" || status === "paused") && (
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="border-destructive text-destructive hover:bg-destructive/10"
+                    onClick={handleStop}
+                  >
+                    <Square className="h-5 w-5 mr-2" />
+                    PARAR
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
 
-          {/* Progress Bar */}
-          <div className="space-y-2">
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Progresso</span>
-              <span className="font-medium">{progress.toFixed(1)}%</span>
+          {/* Real-time Progress Bar */}
+          {autoMode && status === "running" && (
+            <div className="space-y-3 p-4 bg-primary/5 rounded-lg border border-primary/20">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <RefreshCw className="h-4 w-4 animate-spin text-primary" />
+                  <span className="font-medium text-primary">Enviando em tempo real</span>
+                </div>
+                <Badge variant="outline" className="text-primary border-primary">
+                  {realtimeProgress.speed} msg/min
+                </Badge>
+              </div>
+              
+              <div className="space-y-2">
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">
+                    {realtimeProgress.sent + realtimeProgress.failed} de {realtimeProgress.total || contacts.length}
+                  </span>
+                  <span className="font-medium">
+                    {realtimeProgress.total > 0 
+                      ? ((realtimeProgress.sent + realtimeProgress.failed) / realtimeProgress.total * 100).toFixed(1)
+                      : 0}%
+                  </span>
+                </div>
+                <Progress 
+                  value={realtimeProgress.total > 0 
+                    ? (realtimeProgress.sent + realtimeProgress.failed) / realtimeProgress.total * 100 
+                    : 0
+                  } 
+                  className="h-3" 
+                />
+              </div>
+              
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="p-2 bg-whatsapp/10 rounded">
+                  <div className="text-lg font-bold text-whatsapp">{realtimeProgress.sent}</div>
+                  <div className="text-xs text-muted-foreground">Enviados</div>
+                </div>
+                <div className="p-2 bg-destructive/10 rounded">
+                  <div className="text-lg font-bold text-destructive">{realtimeProgress.failed}</div>
+                  <div className="text-xs text-muted-foreground">Falhas</div>
+                </div>
+                <div className="p-2 bg-muted/50 rounded">
+                  <div className="text-lg font-bold">{(realtimeProgress.total || contacts.length) - realtimeProgress.sent - realtimeProgress.failed}</div>
+                  <div className="text-xs text-muted-foreground">Pendentes</div>
+                </div>
+              </div>
+              
+              {realtimeProgress.startedAt && (
+                <div className="text-xs text-muted-foreground text-center">
+                  Tempo decorrido: {Math.floor((Date.now() - realtimeProgress.startedAt.getTime()) / 60000)} min
+                </div>
+              )}
             </div>
-            <Progress value={progress} className="h-4" />
-          </div>
+          )}
+
+          {/* Standard Progress Bar (when not in auto mode) */}
+          {!autoMode && (
+            <div className="space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Progresso</span>
+                <span className="font-medium">{progress.toFixed(1)}%</span>
+              </div>
+              <Progress value={progress} className="h-4" />
+            </div>
+          )}
 
           {/* Stats Grid */}
           <div className="grid grid-cols-4 gap-4">
             <div className="text-center p-3 bg-muted/50 rounded-lg">
-              <div className="text-2xl font-bold text-whatsapp">{session?.total_sent || 0}</div>
+              <div className="text-2xl font-bold text-whatsapp">{autoMode ? realtimeProgress.sent : (session?.total_sent || 0)}</div>
               <div className="text-xs text-muted-foreground">Enviados</div>
             </div>
             <div className="text-center p-3 bg-muted/50 rounded-lg">
@@ -572,7 +750,7 @@ export default function BulkSenderDashboard({
               <div className="text-xs text-muted-foreground">Total</div>
             </div>
             <div className="text-center p-3 bg-muted/50 rounded-lg">
-              <div className="text-2xl font-bold text-destructive">{session?.total_failed || 0}</div>
+              <div className="text-2xl font-bold text-destructive">{autoMode ? realtimeProgress.failed : (session?.total_failed || 0)}</div>
               <div className="text-xs text-muted-foreground">Falhas</div>
             </div>
             <div className="text-center p-3 bg-muted/50 rounded-lg">
