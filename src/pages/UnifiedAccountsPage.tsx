@@ -1289,25 +1289,39 @@ export default function UnifiedAccountsPage() {
                   </div>
                 </div>
                 
-                <div className="flex-1 rounded-lg overflow-hidden border bg-card min-h-[400px] relative">
+                {/* Primary: Open in new tab - most reliable method */}
+                <div className="bg-primary/10 border border-primary/30 rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div className="text-center sm:text-left">
+                    <p className="font-medium">WhatsApp Web está pronto!</p>
+                    <p className="text-sm text-muted-foreground">
+                      Clique no botão para abrir e escanear o QR Code
+                    </p>
+                  </div>
+                  <Button 
+                    size="lg" 
+                    onClick={() => window.open(liveUrl, '_blank')}
+                    className="bg-whatsapp hover:bg-whatsapp/90 min-w-[200px]"
+                  >
+                    <ExternalLink className="w-5 h-5 mr-2" />
+                    Abrir WhatsApp Web
+                  </Button>
+                </div>
+                
+                {/* Secondary: iframe attempt (may be blocked by X-Frame-Options) */}
+                <div className="flex-1 rounded-lg overflow-hidden border bg-card min-h-[350px] relative">
                   <iframe
                     src={liveUrl}
                     className="w-full h-full absolute inset-0"
-                    style={{ minHeight: '450px' }}
+                    style={{ minHeight: '350px' }}
                     title="WhatsApp Web"
                     allow="clipboard-read; clipboard-write"
                     sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
                   />
-                </div>
-                
-                <div className="flex items-center justify-between pt-2">
-                  <Button variant="outline" size="sm" onClick={() => window.open(liveUrl, '_blank')}>
-                    <ExternalLink className="w-4 h-4 mr-2" />
-                    Abrir em Nova Aba
-                  </Button>
-                  <p className="text-xs text-muted-foreground">
-                    Se o QR Code não aparecer, clique em "Abrir em Nova Aba"
-                  </p>
+                  <div className="absolute bottom-2 left-2 right-2 text-center">
+                    <p className="text-xs text-muted-foreground bg-background/80 rounded px-2 py-1 inline-block">
+                      Se não carregar, use o botão "Abrir WhatsApp Web" acima
+                    </p>
+                  </div>
                 </div>
               </>
             )}
