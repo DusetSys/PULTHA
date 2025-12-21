@@ -66,7 +66,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   // Control refs for pause/stop
   const pauseRef = useRef(false);
   const stopRef = useRef(false);
-
+  const whatsappTabRef = useRef<Window | null>(null);
   // Parse numbers from input
   const parseNumbers = (input: string): string[] => {
     const lines = input.split(/[\n,;]/)
@@ -123,22 +123,24 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     setCurrentIndex(0);
   };
 
-  // Send single message via WhatsApp Web
+  // Send single message via WhatsApp Web - reuses same tab
   const sendSingleMessage = async (phone: string, msg: string): Promise<boolean> => {
     return new Promise((resolve) => {
       const encodedMessage = encodeURIComponent(msg);
       const waUrl = `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}&autosend=true`;
       
-      // Open WhatsApp Web
-      const popup = window.open(waUrl, "_blank", "width=1200,height=800");
+      // Reuse existing tab or open new one
+      if (whatsappTabRef.current && !whatsappTabRef.current.closed) {
+        // Navigate existing tab to new URL
+        whatsappTabRef.current.location.href = waUrl;
+        whatsappTabRef.current.focus();
+      } else {
+        // Open new tab and save reference
+        whatsappTabRef.current = window.open(waUrl, "whatsapp_bulk_sender", "width=1200,height=800");
+      }
       
-      // We consider it "sent" after opening - the extension handles the actual sending
-      // The user needs to confirm if it worked
+      // Wait for message to be sent by extension
       setTimeout(() => {
-        if (popup) {
-          // Optional: close popup after a delay (user can configure)
-          // popup.close();
-        }
         resolve(true);
       }, 3000);
     });
