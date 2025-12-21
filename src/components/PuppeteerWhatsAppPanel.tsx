@@ -204,6 +204,8 @@ export default function PuppeteerWhatsAppPanel({
       ? "Iniciando..."
       : serverStatus === "online"
       ? "Online"
+      : serverStatus === "auth_required"
+      ? "Login necessário"
       : "Offline";
 
   const statusVariantClass =
@@ -211,6 +213,8 @@ export default function PuppeteerWhatsAppPanel({
       ? "bg-green-500/10 text-green-500 border-green-500/30"
       : serverStatus === "offline"
       ? "bg-red-500/10 text-red-500 border-red-500/30"
+      : serverStatus === "auth_required"
+      ? "bg-yellow-500/10 text-yellow-500 border-yellow-500/30"
       : "bg-muted";
 
   return (

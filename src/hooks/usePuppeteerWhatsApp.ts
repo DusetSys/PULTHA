@@ -9,7 +9,7 @@ interface PuppeteerSession {
   phoneNumber?: string;
 }
 
-type PuppeteerServerStatus = "checking" | "online" | "starting" | "offline";
+type PuppeteerServerStatus = "checking" | "online" | "starting" | "offline" | "auth_required";
 
 export function usePuppeteerWhatsApp() {
   const { toast } = useToast();
@@ -20,9 +20,26 @@ export function usePuppeteerWhatsApp() {
   const [serverStatus, setServerStatus] = useState<PuppeteerServerStatus>("checking");
   const [serverMessage, setServerMessage] = useState<string | null>(null);
 
+  // Helper to check if user is authenticated before making calls
+  const ensureAuthenticated = useCallback(async (): Promise<boolean> => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      setServerStatus("auth_required");
+      setServerMessage("Você precisa estar logado para usar esta funcionalidade.");
+      return false;
+    }
+    return true;
+  }, []);
+
   const checkServerHealth = useCallback(async (): Promise<boolean> => {
     setServerStatus("checking");
     setServerMessage(null);
+
+    // Check if user is authenticated first
+    const isAuth = await ensureAuthenticated();
+    if (!isAuth) {
+      return false;
+    }
 
     try {
       const { data, error } = await supabase.functions.invoke("puppeteer-whatsapp", {
@@ -31,6 +48,14 @@ export function usePuppeteerWhatsApp() {
 
       if (error) {
         console.error("[Puppeteer] Health check error:", error);
+        
+        // Check if it's an auth error (401)
+        if (error.message?.includes("401") || error.message?.includes("Unauthorized")) {
+          setServerStatus("auth_required");
+          setServerMessage("Sessão expirada. Por favor, faça login novamente.");
+          return false;
+        }
+        
         setServerOnline(false);
         setServerStatus("offline");
         setServerMessage(error.message);
@@ -63,10 +88,21 @@ export function usePuppeteerWhatsApp() {
       setServerMessage("Falha ao verificar o servidor Puppeteer");
       return false;
     }
-  }, []);
+  }, [ensureAuthenticated]);
 
   const createSession = useCallback(
     async (sessionId?: string): Promise<PuppeteerSession | null> => {
+      // Check if user is authenticated first
+      const isAuth = await ensureAuthenticated();
+      if (!isAuth) {
+        toast({
+          title: "Autenticação necessária",
+          description: "Faça login para conectar ao WhatsApp.",
+          variant: "destructive",
+        });
+        return null;
+      }
+
       setLoading(true);
       try {
         const { data, error } = await supabase.functions.invoke("puppeteer-whatsapp", {
@@ -74,6 +110,16 @@ export function usePuppeteerWhatsApp() {
         });
 
         if (error) {
+          // Check for auth errors
+          if (error.message?.includes("401") || error.message?.includes("Unauthorized")) {
+            toast({
+              title: "Sessão expirada",
+              description: "Por favor, faça login novamente.",
+              variant: "destructive",
+            });
+            return null;
+          }
+          
           toast({
             title: "Erro ao criar sessão",
             description: error.message,
@@ -125,7 +171,7 @@ export function usePuppeteerWhatsApp() {
         setLoading(false);
       }
     },
-    [toast]
+    [toast, ensureAuthenticated]
   );
 
   const checkStatus = useCallback(async (sessionId: string): Promise<PuppeteerSession | null> => {
