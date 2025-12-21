@@ -152,13 +152,14 @@ export default function SocialNetworksPage() {
   };
 
   const handleGoToAccounts = () => {
-    if (selectedPlatform) {
-      if (selectedPlatform.id === "whatsapp") {
-        navigate("/accounts");
-      } else {
-        navigate(`/platform/${selectedPlatform.id}`);
-      }
+    if (!selectedPlatform) return;
+
+    if (selectedPlatform.id === "whatsapp") {
+      navigate("/accounts/whatsapp");
+      return;
     }
+
+    navigate(`/platform/${selectedPlatform.id}`);
   };
 
   const handleGoToContacts = () => {
