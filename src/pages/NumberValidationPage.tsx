@@ -98,6 +98,19 @@ export default function NumberValidationPage() {
   const [autoAdvance, setAutoAdvance] = useState(true);
   const batchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Reutiliza uma única aba/janela para links wa.me
+  const waValidationWindowRef = useRef<Window | null>(null);
+  const openOrReuseWaLink = (url: string) => {
+    const existing = waValidationWindowRef.current;
+    if (existing && !existing.closed) {
+      existing.location.href = url;
+      existing.focus();
+      return;
+    }
+    waValidationWindowRef.current = window.open(url, "badaro_wa_validation", "width=500,height=600");
+    waValidationWindowRef.current?.focus?.();
+  };
+
   // Dialogs
   const [showBookmarklet, setShowBookmarklet] = useState(false);
   const [showImport, setShowImport] = useState(false);
@@ -235,7 +248,7 @@ export default function NumberValidationPage() {
 
     const result = pendingResults[index];
     if (result.waLink) {
-      window.open(result.waLink, "_blank", "width=500,height=600");
+      openOrReuseWaLink(result.waLink);
     }
 
     setCurrentBatchIndex(index);
@@ -726,8 +739,8 @@ export default function NumberValidationPage() {
                             )}
                           </TableCell>
                           <TableCell>
-                            {result.formatValid && (
-                              <Button size="sm" variant="ghost" onClick={() => window.open(result.waLink, "_blank")} className="text-whatsapp h-7 w-7 p-0">
+                          {result.formatValid && (
+                              <Button size="sm" variant="ghost" onClick={() => openOrReuseWaLink(result.waLink)} className="text-whatsapp h-7 w-7 p-0">
                                 <ExternalLink className="w-3 h-3" />
                               </Button>
                             )}
