@@ -522,15 +522,18 @@ serve(async (req: Request) => {
           // Use official WhatsApp Cloud API
           result = await sendWhatsAppMessage(phone, message, accessToken, phoneNumberId, mediaUrl, mediaType);
         } else {
-          // Try Hyperbrowser automation for WhatsApp Web
+          // Check if account is connected (via manual WhatsApp Web flow)
           const browserStatus = account.metadata?.browser_status;
           const hyperbrowserSessionId = account.metadata?.hyperbrowser_session_id;
+          const isVerified = account.metadata?.is_verified;
           
-          // Accept multiple valid connected statuses (including 'connecting' if session exists)
-          const validConnectedStatuses = ['connected', 'online', 'authenticated', 'active', 'ready', 'connecting'];
-          const isConnected = hyperbrowserSessionId && validConnectedStatuses.includes(browserStatus?.toLowerCase?.() || '');
+          // Accept multiple valid connected statuses
+          const validConnectedStatuses = ['connected', 'online', 'authenticated', 'active', 'ready'];
+          const isManuallyConnected = validConnectedStatuses.includes(browserStatus?.toLowerCase?.() || '') || isVerified === true;
+          const hasHyperbrowserSession = !!hyperbrowserSessionId;
           
-          if (isConnected && hyperbrowserSessionId) {
+          // If has Hyperbrowser session, use automation
+          if (hasHyperbrowserSession && isManuallyConnected) {
             console.log(`[HYPERBROWSER] Sending WhatsApp message via automation to ${phone}`);
             
             try {
@@ -760,15 +763,37 @@ serve(async (req: Request) => {
               console.error('[HYPERBROWSER] Automation error:', automationError);
               result = { success: false, error: String(automationError) };
             }
+          } else if (isManuallyConnected && !hasHyperbrowserSession) {
+            // Account is connected manually but no automation - generate WhatsApp link for manual send
+            const formattedPhone = (phone || '').replace(/\D/g, "");
+            const encodedMessage = encodeURIComponent(message);
+            const whatsappLink = `https://wa.me/${formattedPhone}?text=${encodedMessage}`;
+            
+            console.log(`[MANUAL] Account connected manually. Generated link for ${formattedPhone}`);
+            
+            // Return success with the link for frontend to handle
+            result = { 
+              success: true, 
+              error: undefined,
+            };
+            
+            // Store the link in response for frontend
+            return new Response(
+              JSON.stringify({ 
+                success: true, 
+                manual: true,
+                whatsappLink,
+                message: `Abra o link para enviar: ${whatsappLink}`
+              }),
+              { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+            );
           } else {
-            // No automation session available - return error with more details
-            const hasSession = !!hyperbrowserSessionId;
-            console.log(`[ERROR] WhatsApp not connected for account ${accountId}. Status: ${browserStatus}, hasSession: ${hasSession}, isConnected: ${isConnected}`);
+            // No connection at all
+            const hasSession = hasHyperbrowserSession;
+            console.log(`[ERROR] WhatsApp not connected for account ${accountId}. Status: ${browserStatus}, hasSession: ${hasSession}, isManuallyConnected: ${isManuallyConnected}`);
             result = { 
               success: false, 
-              error: hasSession 
-                ? `Status da conta: ${browserStatus || 'desconhecido'}. Reconecte a conta no WhatsApp.`
-                : 'Conta WhatsApp não conectada. Conecte a conta primeiro em /whatsapp/connect.'
+              error: 'Conta WhatsApp não conectada. Conecte a conta primeiro em /whatsapp/connect.'
             };
           }
         }
