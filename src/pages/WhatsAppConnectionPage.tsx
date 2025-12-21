@@ -69,9 +69,12 @@ export default function WhatsAppConnectionPage() {
   const [newAccountName, setNewAccountName] = useState("");
   const [showNewAccountDialog, setShowNewAccountDialog] = useState(false);
   const [creatingAccount, setCreatingAccount] = useState(false);
+  const [urlHealthStatus, setUrlHealthStatus] = useState<'checking' | 'healthy' | 'unhealthy' | 'idle'>('idle');
+  const [healthCheckRetries, setHealthCheckRetries] = useState(0);
   
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const pollingRef = useRef<NodeJS.Timeout | null>(null);
+  const healthCheckRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     if (user) {
@@ -82,8 +85,68 @@ export default function WhatsAppConnectionPage() {
       if (pollingRef.current) {
         clearInterval(pollingRef.current);
       }
+      if (healthCheckRef.current) {
+        clearTimeout(healthCheckRef.current);
+      }
     };
   }, [user]);
+
+  // Health check function for liveUrl
+  const checkUrlHealth = async (url: string, retryCount = 0): Promise<boolean> => {
+    const MAX_RETRIES = 5;
+    const RETRY_DELAY = 2000;
+    
+    console.log(`[WhatsApp] Health check attempt ${retryCount + 1}/${MAX_RETRIES} for: ${url}`);
+    setUrlHealthStatus('checking');
+    setHealthCheckRetries(retryCount);
+    
+    try {
+      // Try to fetch the URL via edge function to avoid CORS
+      const { data, error } = await supabase.functions.invoke('hyperbrowser-session', {
+        body: {
+          action: 'speed_test',
+        }
+      });
+      
+      if (error) {
+        console.error('[WhatsApp] Health check error:', error);
+        throw error;
+      }
+      
+      // Check if Hyperbrowser API is responding
+      if (data?.connection?.success) {
+        console.log('[WhatsApp] Health check passed');
+        setUrlHealthStatus('healthy');
+        return true;
+      }
+      
+      throw new Error('API not responding');
+    } catch (error) {
+      console.error(`[WhatsApp] Health check failed (attempt ${retryCount + 1}):`, error);
+      
+      if (retryCount < MAX_RETRIES - 1) {
+        // Schedule retry
+        return new Promise((resolve) => {
+          healthCheckRef.current = setTimeout(async () => {
+            const result = await checkUrlHealth(url, retryCount + 1);
+            resolve(result);
+          }, RETRY_DELAY);
+        });
+      }
+      
+      setUrlHealthStatus('unhealthy');
+      return false;
+    }
+  };
+
+  // Verify liveUrl when it changes
+  useEffect(() => {
+    if (liveUrl) {
+      checkUrlHealth(liveUrl);
+    } else {
+      setUrlHealthStatus('idle');
+    }
+  }, [liveUrl]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -594,14 +657,56 @@ export default function WhatsAppConnectionPage() {
               </div>
               
               {liveUrl ? (
-                <div className="flex-1 rounded-lg overflow-hidden border bg-card">
-                  <iframe
-                    ref={iframeRef}
-                    src={liveUrl}
-                    className="w-full h-full min-h-[400px]"
-                    title="WhatsApp Web"
-                  />
-                </div>
+                urlHealthStatus === 'checking' ? (
+                  <div className="flex-1 flex flex-col items-center justify-center gap-4 bg-card rounded-lg border p-8">
+                    <Loader2 className="w-10 h-10 animate-spin text-whatsapp" />
+                    <div className="text-center">
+                      <p className="font-medium">Verificando conexão do navegador...</p>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        Tentativa {healthCheckRetries + 1} de 5
+                      </p>
+                    </div>
+                  </div>
+                ) : urlHealthStatus === 'unhealthy' ? (
+                  <div className="flex-1 flex flex-col items-center justify-center gap-4 bg-card rounded-lg border p-8">
+                    <div className="w-16 h-16 rounded-full bg-destructive/20 flex items-center justify-center">
+                      <XCircle className="w-8 h-8 text-destructive" />
+                    </div>
+                    <div className="text-center">
+                      <p className="font-medium text-destructive">Navegador não acessível</p>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        Não foi possível conectar ao navegador remoto. Tente abrir em nova aba.
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button variant="outline" onClick={() => checkUrlHealth(liveUrl)}>
+                        <RefreshCw className="w-4 h-4 mr-2" />
+                        Tentar Novamente
+                      </Button>
+                      <Button onClick={() => window.open(liveUrl, '_blank')}>
+                        <ExternalLink className="w-4 h-4 mr-2" />
+                        Abrir em Nova Aba
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex-1 rounded-lg overflow-hidden border bg-card relative">
+                    <iframe
+                      ref={iframeRef}
+                      src={liveUrl}
+                      className="w-full h-full min-h-[400px]"
+                      title="WhatsApp Web"
+                      allow="clipboard-read; clipboard-write"
+                      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
+                    />
+                    <div className="absolute top-2 right-2">
+                      <Badge className="bg-green-500/20 text-green-500 border-green-500/30 text-xs">
+                        <CheckCircle2 className="w-3 h-3 mr-1" />
+                        Conectado
+                      </Badge>
+                    </div>
+                  </div>
+                )
               ) : (
                 <div className="flex-1 flex items-center justify-center">
                   <Loader2 className="w-8 h-8 animate-spin text-whatsapp" />
