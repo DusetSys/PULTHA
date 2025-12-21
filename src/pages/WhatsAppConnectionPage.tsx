@@ -3,6 +3,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
+import { useAlertSound } from "@/hooks/useAlertSound";
 import type { Json } from "@/integrations/supabase/types";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
@@ -70,6 +71,7 @@ export default function WhatsAppConnectionPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const { showNotification, requestPermission } = usePushNotifications();
+  const { playAlertSound } = useAlertSound();
 
   const [accounts, setAccounts] = useState<WhatsAppAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -136,6 +138,9 @@ export default function WhatsAppConnectionPage() {
 
     if (currentAttempts >= maxAttempts) {
       console.log(`[WhatsApp] Max reconnect attempts reached for ${account.account_name}`);
+      
+      // Play alert sound
+      playAlertSound("error");
       
       // Send push notification for failed reconnection
       showNotification("WhatsApp: Reconexão falhou", {
@@ -303,7 +308,7 @@ export default function WhatsAppConnectionPage() {
     } finally {
       setAutoReconnecting(prev => ({ ...prev, [account.id]: false }));
     }
-  }, [reconnectAttempts, toast, showNotification, user]);
+  }, [reconnectAttempts, toast, showNotification, user, playAlertSound]);
 
   const checkAccountStatus = useCallback(async (account: WhatsAppAccount, autoReconnectEnabled = true) => {
     if (!account.metadata?.hyperbrowser_session_id) return;
