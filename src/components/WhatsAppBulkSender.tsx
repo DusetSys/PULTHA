@@ -65,11 +65,58 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   const [delaySeconds, setDelaySeconds] = useState(5);
   const [showSettings, setShowSettings] = useState(false);
   const [minimizedMode, setMinimizedMode] = useState(true);
+  const [lastConfirmation, setLastConfirmation] = useState<{
+    phone: string;
+    status: string;
+    message: string;
+  } | null>(null);
 
   // Control refs for pause/stop
   const pauseRef = useRef(false);
   const stopRef = useRef(false);
   const whatsappTabRef = useRef<Window | null>(null);
+  const pendingResolveRef = useRef<((value: { success: boolean; isInvalid?: boolean }) => void) | null>(null);
+  const currentPhoneRef = useRef<string>("");
+
+  // Listen for confirmation messages from extension
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'BADARO_SEND_CONFIRMATION') {
+        const { phone, status, message } = event.data;
+        console.log('[BulkSender] Recebeu confirmação:', event.data);
+        
+        setLastConfirmation({ phone, status, message });
+        
+        // Resolve pending promise if phone matches
+        if (pendingResolveRef.current && currentPhoneRef.current === phone) {
+          const isSuccess = status === 'success';
+          const isInvalid = status === 'invalid_number';
+          pendingResolveRef.current({ success: isSuccess, isInvalid });
+          pendingResolveRef.current = null;
+        }
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    
+    // Also listen via BroadcastChannel
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('badaro_whatsapp_channel');
+      channel.onmessage = (event) => {
+        if (event.data?.type === 'BADARO_SEND_CONFIRMATION') {
+          handleMessage({ data: event.data } as MessageEvent);
+        }
+      };
+    } catch (e) {
+      console.log('[BulkSender] BroadcastChannel não suportado');
+    }
+
+    return () => {
+      window.removeEventListener('message', handleMessage);
+      channel?.close();
+    };
+  }, []);
   // Parse numbers from input
   const parseNumbers = (input: string): string[] => {
     const lines = input.split(/[\n,;]/)
@@ -127,10 +174,13 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   };
 
   // Send single message via WhatsApp Web - reuses same tab
-  const sendSingleMessage = async (phone: string, msg: string): Promise<boolean> => {
+  const sendSingleMessage = async (phone: string, msg: string): Promise<{ success: boolean; isInvalid?: boolean }> => {
     return new Promise((resolve) => {
       const encodedMessage = encodeURIComponent(msg);
       const waUrl = `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}&autosend=true`;
+      
+      // Store current phone for matching confirmations
+      currentPhoneRef.current = phone;
       
       // Window size based on minimized mode
       const windowFeatures = minimizedMode 
@@ -154,10 +204,20 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         setTimeout(() => window.focus(), 100);
       }
       
-      // Wait for message to be sent by extension
-      setTimeout(() => {
-        resolve(true);
-      }, 3000);
+      // Set up timeout fallback
+      const timeoutId = setTimeout(() => {
+        if (pendingResolveRef.current) {
+          console.log('[BulkSender] Timeout - assumindo sucesso');
+          pendingResolveRef.current = null;
+          resolve({ success: true });
+        }
+      }, 15000); // 15 segundos timeout
+      
+      // Store resolve function for confirmation callback
+      pendingResolveRef.current = (result) => {
+        clearTimeout(timeoutId);
+        resolve(result);
+      };
     });
   };
 
@@ -210,14 +270,14 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       ));
 
       try {
-        const success = await sendSingleMessage(numbers[i], message);
+        const result = await sendSingleMessage(numbers[i], message);
         
         setSendLog(prev => prev.map((log, idx) => 
           idx === i ? { 
             ...log, 
-            status: success ? "success" : "failed",
+            status: result.success ? "success" : "failed",
             time: new Date().toLocaleTimeString(),
-            error: success ? undefined : "Falha ao abrir janela",
+            error: result.success ? undefined : (result.isInvalid ? "Número inválido" : "Falha no envio"),
           } : log
         ));
       } catch (error) {
@@ -479,6 +539,23 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
                   {pendingCount}
                 </Badge>
               </div>
+              
+              {/* Real-time confirmation indicator */}
+              {isSending && lastConfirmation && (
+                <div className={`mt-2 p-2 rounded-lg text-xs flex items-center gap-2 animate-pulse ${
+                  lastConfirmation.status === 'success' 
+                    ? 'bg-green-500/10 text-green-500' 
+                    : 'bg-red-500/10 text-red-500'
+                }`}>
+                  {lastConfirmation.status === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4" />
+                  ) : (
+                    <XCircle className="w-4 h-4" />
+                  )}
+                  <span className="font-mono">{lastConfirmation.phone}</span>
+                  <span>- {lastConfirmation.message}</span>
+                </div>
+              )}
             </div>
           )}
 

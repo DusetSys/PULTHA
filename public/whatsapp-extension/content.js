@@ -24,13 +24,54 @@
   const hasPhone = urlParams.has('phone');
   const hasText = urlParams.has('text');
   const autoSend = urlParams.has('autosend') || (hasPhone && hasText);
+  const phone = urlParams.get('phone') || '';
 
   if (!autoSend) {
     console.log('[Badaro Extension] Modo normal - sem auto-envio');
     return;
   }
 
-  console.log('[Badaro Extension] Modo auto-envio ativado');
+  console.log('[Badaro Extension] Modo auto-envio ativado para:', phone);
+
+  // Função para enviar confirmação para a janela principal
+  function sendConfirmation(status, message, phone) {
+    const confirmationData = {
+      type: 'BADARO_SEND_CONFIRMATION',
+      status: status, // 'success', 'error', 'invalid_number'
+      message: message,
+      phone: phone,
+      timestamp: Date.now()
+    };
+    
+    console.log('[Badaro Extension] Enviando confirmação:', confirmationData);
+    
+    // Envia para a janela opener (se existir)
+    if (window.opener && !window.opener.closed) {
+      window.opener.postMessage(confirmationData, '*');
+    }
+    
+    // Também tenta via broadcast channel para maior compatibilidade
+    try {
+      const channel = new BroadcastChannel('badaro_whatsapp_channel');
+      channel.postMessage(confirmationData);
+      channel.close();
+    } catch (e) {
+      console.log('[Badaro Extension] BroadcastChannel não suportado');
+    }
+    
+    // Também salva no localStorage para fallback
+    try {
+      const confirmations = JSON.parse(localStorage.getItem('badaro_confirmations') || '[]');
+      confirmations.push(confirmationData);
+      // Mantém apenas as últimas 100 confirmações
+      if (confirmations.length > 100) {
+        confirmations.shift();
+      }
+      localStorage.setItem('badaro_confirmations', JSON.stringify(confirmations));
+    } catch (e) {
+      console.log('[Badaro Extension] Erro ao salvar confirmação:', e);
+    }
+  }
 
   let attempts = 0;
   const maxAttempts = 60; // 60 segundos máximo
@@ -40,6 +81,8 @@
     if (messageSent || attempts >= maxAttempts) {
       if (!messageSent && attempts >= maxAttempts) {
         console.log('[Badaro Extension] Tempo limite atingido');
+        sendConfirmation('error', 'Tempo limite atingido', phone);
+        showNotification('Tempo limite atingido!', 'error');
       }
       return;
     }
@@ -74,30 +117,33 @@
             messageSent = true;
             console.log('[Badaro Extension] Mensagem enviada com sucesso!');
             
-            // Mostra notificação visual
-            showNotification('Mensagem enviada!', 'success');
+            // Envia confirmação de sucesso
+            sendConfirmation('success', 'Mensagem enviada com sucesso', phone);
             
-            // Fecha a janela após 2 segundos (opcional)
-            setTimeout(() => {
-              // window.close(); // Descomente para fechar automaticamente
-            }, 2000);
+            // Mostra notificação visual
+            showNotification('✓ Mensagem enviada!', 'success');
             
             return;
           } catch (e) {
             console.log('[Badaro Extension] Erro ao clicar:', e);
+            sendConfirmation('error', 'Erro ao clicar no botão enviar', phone);
           }
         }
       }
     }
 
     // Verifica se há erro de número inválido
-    const invalidNumber = document.querySelector('[data-testid="popup-controls-ok"]') ||
-                         document.body.innerText.includes('número de telefone compartilhado') ||
-                         document.body.innerText.includes('invalid');
+    const invalidNumberPopup = document.querySelector('[data-testid="popup-controls-ok"]');
+    const bodyText = document.body.innerText.toLowerCase();
+    const invalidNumber = invalidNumberPopup ||
+                         bodyText.includes('número de telefone compartilhado') ||
+                         bodyText.includes('phone number shared via url is invalid') ||
+                         bodyText.includes('invalid');
     
     if (invalidNumber) {
       console.log('[Badaro Extension] Número inválido detectado');
-      showNotification('Número inválido!', 'error');
+      sendConfirmation('invalid_number', 'Número inválido', phone);
+      showNotification('✗ Número inválido!', 'error');
       return;
     }
 
@@ -121,6 +167,9 @@
       z-index: 999999;
       box-shadow: 0 4px 12px rgba(0,0,0,0.3);
       animation: slideIn 0.3s ease-out;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     `;
     notification.textContent = message;
     document.body.appendChild(notification);
