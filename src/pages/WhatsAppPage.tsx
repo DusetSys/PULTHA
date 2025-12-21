@@ -252,7 +252,29 @@ export default function WhatsAppPage() {
 
   // Envio 100% automático via backend (fila única, sem abrir links)
   const startAutoSending = async () => {
-    if (!user || validCount === 0 || !messageContent.trim()) return;
+    // Validação com feedback claro
+    if (!user) {
+      toast({ title: "Faça login primeiro", variant: "destructive" });
+      return;
+    }
+    
+    if (validCount === 0) {
+      toast({ 
+        title: "Nenhum número válido", 
+        description: "Insira números na aba 'Números' e clique em 'Processar'.",
+        variant: "destructive" 
+      });
+      return;
+    }
+    
+    if (!messageContent.trim()) {
+      toast({ 
+        title: "Mensagem vazia", 
+        description: "Escreva a mensagem na aba 'Campanha'.",
+        variant: "destructive" 
+      });
+      return;
+    }
 
     const validNumbers = parsedNumbers.filter(n => n.valid && n.formatted);
     const activeAccounts = accounts.filter(a => selectedAccounts.includes(a.id));
@@ -280,6 +302,7 @@ export default function WhatsAppPage() {
     }
 
     setAutoModeStarting(true);
+    console.log("[AUTO] Iniciando disparo automático para", validNumbers.length, "números");
 
     try {
       const contactsPayload = validNumbers.map((n, idx) => ({
@@ -288,6 +311,8 @@ export default function WhatsAppPage() {
         name: "",
       }));
 
+      console.log("[AUTO] Chamando whatsapp-automation bulk_send...");
+      
       const { data, error } = await supabase.functions.invoke("whatsapp-automation", {
         body: {
           action: "bulk_send",
@@ -299,8 +324,16 @@ export default function WhatsAppPage() {
         },
       });
 
-      if (error || !data?.success) {
-        throw new Error(data?.error || error?.message || "Erro desconhecido");
+      console.log("[AUTO] Resposta:", data, error);
+
+      if (error) {
+        console.error("[AUTO] Erro na chamada:", error);
+        throw new Error(error.message || "Erro na chamada da função");
+      }
+      
+      if (!data?.success) {
+        console.error("[AUTO] Resposta sem sucesso:", data);
+        throw new Error(data?.error || "Erro desconhecido do backend");
       }
 
       setAutoModeActive(true);
@@ -309,31 +342,45 @@ export default function WhatsAppPage() {
       setProgress(0);
 
       toast({
-        title: "Disparo automático iniciado",
-        description: `Enviando ${validNumbers.length} mensagens em fila única (sem abrir abas)`,
+        title: "Disparo automático iniciado!",
+        description: `Enviando ${validNumbers.length} mensagens via backend (${accountWithSession.account_name})`,
       });
 
-      // Polling para acompanhar progresso (simples, sem send_sessions persistido)
-      let localSent = 0;
-      let localFailed = 0;
-      const startTime = Date.now();
-      const expectedDelay = delayBetweenMessages * 1000;
+      // Usar resultado real se disponível
+      const totalSent = data.sent || 0;
+      const totalFailed = data.failed || 0;
+      
+      if (totalSent > 0 || totalFailed > 0) {
+        // Resultado já disponível (síncrono)
+        setSent(totalSent);
+        setFailed(totalFailed);
+        setProgress(100);
+        setAutoModeActive(false);
+        toast({ 
+          title: "Disparo concluído!", 
+          description: `${totalSent} enviados, ${totalFailed} falhas.` 
+        });
+      } else {
+        // Polling para acompanhar progresso
+        const startTime = Date.now();
+        const expectedDelayMs = (delayBetweenMessages + 3) * 1000; // +3s margem
 
-      autoPollingRef.current = setInterval(() => {
-        const elapsed = Date.now() - startTime;
-        const estimatedDone = Math.min(validNumbers.length, Math.floor(elapsed / expectedDelay) + 1);
-        localSent = estimatedDone;
-        setSent(localSent);
-        setProgress(Math.round((localSent / validNumbers.length) * 100));
+        autoPollingRef.current = setInterval(() => {
+          const elapsed = Date.now() - startTime;
+          const estimatedDone = Math.min(validNumbers.length, Math.floor(elapsed / expectedDelayMs) + 1);
+          setSent(estimatedDone);
+          setProgress(Math.round((estimatedDone / validNumbers.length) * 100));
 
-        if (localSent >= validNumbers.length) {
-          clearInterval(autoPollingRef.current!);
-          autoPollingRef.current = null;
-          setAutoModeActive(false);
-          toast({ title: "Disparo concluído!", description: `${localSent} mensagens enviadas.` });
-        }
-      }, 2000);
+          if (estimatedDone >= validNumbers.length) {
+            clearInterval(autoPollingRef.current!);
+            autoPollingRef.current = null;
+            setAutoModeActive(false);
+            toast({ title: "Disparo concluído!", description: `${estimatedDone} mensagens enviadas.` });
+          }
+        }, 2000);
+      }
     } catch (err) {
+      console.error("[AUTO] Erro:", err);
       toast({
         title: "Erro ao iniciar disparo automático",
         description: err instanceof Error ? err.message : "Erro desconhecido",
