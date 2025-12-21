@@ -401,27 +401,33 @@ Deno.serve(async (req) => {
       }
 
       // Close any existing sessions for this user before creating new one
+      // (Hyperbrowser free plan allows only 1 active session)
       const { data: existingAccounts } = await supabaseAdmin
         .from("social_accounts")
         .select("metadata")
         .eq("user_id", user.id)
-        .eq("platform", "whatsapp_v2")
+        .eq("platform", "whatsapp")
         .eq("is_active", true);
 
       if (existingAccounts && existingAccounts.length > 0) {
         for (const acc of existingAccounts) {
-          const meta = acc.metadata as { hyperbrowser_session_id?: string } | null;
-          if (meta?.hyperbrowser_session_id) {
-            console.log("[CLEANUP] Fechando sessão anterior:", meta.hyperbrowser_session_id);
-            await closeHyperbrowserSession(meta.hyperbrowser_session_id);
+          const meta = acc.metadata as
+            | { session_id?: string; hyperbrowser_session_id?: string }
+            | null;
+          const existingSessionId = meta?.session_id || meta?.hyperbrowser_session_id;
+
+          if (existingSessionId) {
+            console.log("[CLEANUP] Closing previous session:", existingSessionId);
+            await closeSession(existingSessionId);
           }
         }
+
         // Deactivate old accounts
         await supabaseAdmin
           .from("social_accounts")
           .update({ is_active: false })
           .eq("user_id", user.id)
-          .eq("platform", "whatsapp_v2");
+          .eq("platform", "whatsapp");
       }
 
       // Create Hyperbrowser session
