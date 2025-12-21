@@ -62,10 +62,13 @@ interface SocialAccount {
   id: string;
   account_name: string;
   is_active: boolean;
+  is_verified?: boolean;
   sends_today: number;
   daily_limit: number;
   metadata?: any;
 }
+
+type SessionStatus = "connected" | "qr_pending" | "no_session" | "checking";
 
 export default function WhatsAppPage() {
   const { user } = useAuth();
@@ -106,6 +109,11 @@ export default function WhatsAppPage() {
   const [autoModeActive, setAutoModeActive] = useState(false);
   const [autoModeStarting, setAutoModeStarting] = useState(false);
   const autoPollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Session status state
+  const [sessionStatus, setSessionStatus] = useState<SessionStatus>("checking");
+  const [checkingSession, setCheckingSession] = useState(false);
+  const [primaryAccount, setPrimaryAccount] = useState<SocialAccount | null>(null);
 
   // Reutiliza uma única aba/janela para o envio manual (evita abrir várias abas)
   const whatsappSendWindowRef = useRef<Window | null>(null);
@@ -413,15 +421,40 @@ export default function WhatsAppPage() {
   }, [user]);
 
   const fetchAccounts = async () => {
-    // Buscar contas verificadas e conectadas (modo manual)
+    // Buscar todas as contas WhatsApp do usuário
     const { data } = await supabase
       .from("social_accounts")
       .select("id, account_name, is_active, is_verified, sends_today, daily_limit, metadata")
       .eq("user_id", user?.id)
       .eq("platform", "whatsapp")
-      .eq("is_verified", true);
+      .order("created_at", { ascending: false });
 
-    if (data) {
+    if (data && data.length > 0) {
+      // Primeira conta como primária para status
+      const first = data[0];
+      setPrimaryAccount({
+        id: first.id,
+        account_name: first.account_name,
+        is_active: first.is_active ?? false,
+        is_verified: first.is_verified ?? false,
+        sends_today: first.sends_today ?? 0,
+        daily_limit: first.daily_limit ?? 500,
+        metadata: first.metadata as any,
+      });
+
+      // Determinar status inicial
+      const browserStatus = (first.metadata as any)?.browser_status;
+      const hasSession = !!(first.metadata as any)?.hyperbrowser_session_id;
+      
+      if (first.is_verified && browserStatus === "connected") {
+        setSessionStatus("connected");
+      } else if (hasSession) {
+        setSessionStatus("qr_pending");
+      } else {
+        setSessionStatus("no_session");
+      }
+
+      // Contas conectadas para envio
       const connected = data.filter(
         (a) => a.is_active && a.is_verified && (a.metadata as any)?.browser_status === "connected"
       );
@@ -431,12 +464,60 @@ export default function WhatsAppPage() {
           id: a.id,
           account_name: a.account_name,
           is_active: a.is_active ?? false,
+          is_verified: a.is_verified ?? false,
           sends_today: a.sends_today ?? 0,
           daily_limit: a.daily_limit ?? 500,
           metadata: a.metadata as any,
         }))
       );
       setSelectedAccounts(connected.map((a) => a.id));
+    } else {
+      setPrimaryAccount(null);
+      setSessionStatus("no_session");
+      setAccounts([]);
+      setSelectedAccounts([]);
+    }
+  };
+
+  // Revalidar conexão chamando o backend
+  const revalidateConnection = async () => {
+    if (!primaryAccount) {
+      toast({ title: "Nenhuma conta encontrada", variant: "destructive" });
+      return;
+    }
+
+    setCheckingSession(true);
+    setSessionStatus("checking");
+
+    try {
+      const { data, error } = await supabase.functions.invoke("whatsapp-automation", {
+        body: {
+          action: "check_connection",
+          accountId: primaryAccount.id,
+        },
+      });
+
+      if (error) throw error;
+
+      if (data?.connected) {
+        setSessionStatus("connected");
+        toast({ title: "Conexão ativa!", description: "WhatsApp está conectado." });
+      } else if (data?.hasQR || data?.hasSession) {
+        setSessionStatus("qr_pending");
+        toast({ title: "Aguardando QR", description: "Escaneie o QR code para conectar." });
+      } else {
+        setSessionStatus("no_session");
+        toast({ title: "Sem sessão", description: "Crie uma sessão em Gerenciar Contas.", variant: "destructive" });
+      }
+
+      // Recarregar contas
+      await fetchAccounts();
+    } catch (err) {
+      console.error("Erro ao verificar conexão:", err);
+      setSessionStatus("no_session");
+      toast({ title: "Erro ao verificar", description: "Falha na verificação.", variant: "destructive" });
+    } finally {
+      setCheckingSession(false);
     }
   };
 
@@ -672,39 +753,95 @@ export default function WhatsAppPage() {
     }
   };
 
+  const getSessionStatusUI = () => {
+    switch (sessionStatus) {
+      case "connected":
+        return {
+          icon: <CheckCircle2 className="w-5 h-5 text-green-500" />,
+          label: "Conectado",
+          color: "border-green-500/30 bg-green-500/5",
+          textColor: "text-green-500",
+        };
+      case "qr_pending":
+        return {
+          icon: <Clock className="w-5 h-5 text-yellow-500" />,
+          label: "Aguardando QR",
+          color: "border-yellow-500/30 bg-yellow-500/5",
+          textColor: "text-yellow-500",
+        };
+      case "checking":
+        return {
+          icon: <RefreshCw className="w-5 h-5 text-primary animate-spin" />,
+          label: "Verificando...",
+          color: "border-primary/30 bg-primary/5",
+          textColor: "text-primary",
+        };
+      default:
+        return {
+          icon: <XCircle className="w-5 h-5 text-destructive" />,
+          label: "Sem sessão",
+          color: "border-destructive/30 bg-destructive/5",
+          textColor: "text-destructive",
+        };
+    }
+  };
+
+  const statusUI = getSessionStatusUI();
+
   return (
     <DashboardLayout title="WhatsApp" description="Gerenciamento completo de envios">
       <div className="space-y-6">
-        {/* Connection Banner */}
-        {accounts.length === 0 && (
-          <Card className="border-whatsapp/30 bg-whatsapp/5">
-            <CardContent className="p-4 flex items-center justify-between">
+        {/* Session Status Card */}
+        <Card className={`${statusUI.color}`}>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <Phone className="w-6 h-6 text-whatsapp" />
+                <div className="w-10 h-10 rounded-lg bg-whatsapp/20 flex items-center justify-center">
+                  <Phone className="w-5 h-5 text-whatsapp" />
+                </div>
                 <div>
-                  <p className="font-medium text-whatsapp">Conecte seu WhatsApp</p>
-                  <p className="text-sm text-muted-foreground">Configure uma conta para iniciar os envios</p>
+                  <div className="flex items-center gap-2">
+                    <p className="font-medium">
+                      {primaryAccount ? primaryAccount.account_name : "Nenhuma conta"}
+                    </p>
+                    <Badge variant="outline" className={`${statusUI.textColor} border-current`}>
+                      {statusUI.icon}
+                      <span className="ml-1">{statusUI.label}</span>
+                    </Badge>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {sessionStatus === "connected" 
+                      ? `${accounts.length} conta(s) pronta(s) para envio`
+                      : sessionStatus === "qr_pending"
+                      ? "Escaneie o QR code para conectar"
+                      : sessionStatus === "checking"
+                      ? "Verificando status..."
+                      : "Configure uma conta para enviar"
+                    }
+                  </p>
                 </div>
               </div>
-              <Link to="/whatsapp/connect">
-                <Button className="bg-whatsapp hover:bg-whatsapp/90">
-                  <Settings className="w-4 h-4 mr-2" />
-                  Configurar Conexão
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={revalidateConnection}
+                  disabled={checkingSession || !primaryAccount}
+                >
+                  <RefreshCw className={`w-4 h-4 mr-2 ${checkingSession ? "animate-spin" : ""}`} />
+                  Revalidar
                 </Button>
-              </Link>
-            </CardContent>
-          </Card>
-        )}
+                <Link to="/whatsapp/connect">
+                  <Button size="sm" className="bg-whatsapp hover:bg-whatsapp/90">
+                    <Settings className="w-4 h-4 mr-2" />
+                    Gerenciar
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
-        {/* Quick Access to Connection */}
-        <div className="flex justify-end">
-          <Link to="/whatsapp/connect">
-            <Button variant="outline" size="sm">
-              <Settings className="w-4 h-4 mr-2" />
-              Gerenciar Contas WhatsApp
-            </Button>
-          </Link>
-        </div>
 
         {/* Stats Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
