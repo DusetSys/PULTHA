@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import type { Json } from "@/integrations/supabase/types";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -30,19 +31,33 @@ import {
   ExternalLink,
   AlertTriangle,
   Monitor,
+  Clock,
+  Database,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import BrowserSessionsPanel from "@/components/BrowserSessionsPanel";
+
+interface SessionState {
+  hyperbrowser_session_id?: string;
+  saved_at?: string;
+  session_info?: Record<string, unknown>;
+}
+
+interface AccountMetadata {
+  browser_status?: "disconnected" | "connecting" | "connected";
+  phone_number?: string;
+  last_connected_at?: string;
+  hyperbrowser_session_id?: string;
+  session_state?: SessionState;
+}
 
 interface WhatsAppAccount {
   id: string;
   account_name: string;
   is_active: boolean;
-  metadata: {
-    browser_status?: "disconnected" | "connecting" | "connected";
-    phone_number?: string;
-    last_connected_at?: string;
-    hyperbrowser_session_id?: string;
-  } | null;
+  metadata: AccountMetadata | null;
 }
 
 const QR_EXPIRATION_SECONDS = 120;
@@ -70,6 +85,8 @@ export default function WhatsAppConnectionPage() {
   const [hyperbrowserSessionId, setHyperbrowserSessionId] = useState<string | null>(null);
   const [qrScreenshot, setQrScreenshot] = useState<string | null>(null);
   const [qrScreenshotLoading, setQrScreenshotLoading] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState<Record<string, boolean>>({});
+  const [lastStatusCheck, setLastStatusCheck] = useState<Date | null>(null);
 
   // Timer para expiração do QR code
   useEffect(() => {
@@ -103,6 +120,82 @@ export default function WhatsAppConnectionPage() {
   useEffect(() => {
     if (user) void fetchAccounts();
   }, [user]);
+
+  // Periodic background check for connected accounts
+  const checkAccountStatus = useCallback(async (account: WhatsAppAccount) => {
+    if (!account.metadata?.hyperbrowser_session_id) return;
+    
+    setCheckingStatus(prev => ({ ...prev, [account.id]: true }));
+    
+    try {
+      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: {
+          action: "get_session",
+          sessionId: account.metadata.hyperbrowser_session_id,
+        },
+      });
+
+      if (error || !data?.success) {
+        // Session is no longer active
+        console.log(`[WhatsApp] Account ${account.account_name} session expired`);
+        await supabase
+          .from("social_accounts")
+          .update({
+            metadata: {
+              phone_number: account.metadata?.phone_number ?? null,
+              browser_status: "disconnected",
+              last_connected_at: account.metadata?.last_connected_at ?? null,
+            },
+          })
+          .eq("id", account.id);
+        
+        toast({ 
+          title: "Sessão expirada", 
+          description: `${account.account_name} precisa reconectar`,
+          variant: "destructive" 
+        });
+        await fetchAccounts();
+      } else {
+        const sessionStatus = data?.session?.status || data?.session?.session?.status;
+        if (sessionStatus !== 'active') {
+          console.log(`[WhatsApp] Account ${account.account_name} session status: ${sessionStatus}`);
+        }
+      }
+    } catch (err) {
+      console.error("[WhatsApp] Check status error:", err);
+    } finally {
+      setCheckingStatus(prev => ({ ...prev, [account.id]: false }));
+      setLastStatusCheck(new Date());
+    }
+  }, [toast]);
+
+  // Run periodic check every 5 minutes
+  useEffect(() => {
+    if (!accounts.length) return;
+
+    const connectedAccounts = accounts.filter(
+      a => a.metadata?.browser_status === "connected" && a.metadata?.hyperbrowser_session_id
+    );
+
+    if (!connectedAccounts.length) return;
+
+    const checkAll = async () => {
+      for (const account of connectedAccounts) {
+        await checkAccountStatus(account);
+      }
+    };
+
+    // Initial check after 30 seconds
+    const initialTimeout = setTimeout(checkAll, 30000);
+    
+    // Then every 5 minutes
+    const interval = setInterval(checkAll, 5 * 60 * 1000);
+
+    return () => {
+      clearTimeout(initialTimeout);
+      clearInterval(interval);
+    };
+  }, [accounts, checkAccountStatus]);
 
   // Cleanup hyperbrowser session when dialog closes
   useEffect(() => {
@@ -252,10 +345,10 @@ export default function WhatsAppConnectionPage() {
           is_active: true,
           is_verified: true,
           metadata: {
-            ...account.metadata,
+            phone_number: account.metadata?.phone_number,
             browser_status: "connected",
             last_connected_at: new Date().toISOString(),
-            hyperbrowser_session_id: hyperbrowserSessionId,
+            hyperbrowser_session_id: hyperbrowserSessionId ?? null,
           },
         })
         .eq("id", account.id);
@@ -378,9 +471,9 @@ export default function WhatsAppConnectionPage() {
         .from("social_accounts")
         .update({
           metadata: {
-            ...account.metadata,
+            phone_number: account.metadata?.phone_number ?? null,
             browser_status: "connecting",
-            hyperbrowser_session_id: sessionId,
+            hyperbrowser_session_id: sessionId ?? null,
           },
         })
         .eq("id", account.id);
@@ -424,7 +517,7 @@ export default function WhatsAppConnectionPage() {
         .from("social_accounts")
         .update({
           metadata: {
-            ...account.metadata,
+            phone_number: account.metadata?.phone_number ?? null,
             browser_status: "connecting",
           },
         })
@@ -461,10 +554,10 @@ export default function WhatsAppConnectionPage() {
           is_active: true,
           is_verified: true,
           metadata: {
-            ...account.metadata,
+            phone_number: account.metadata?.phone_number ?? null,
             browser_status: "connected",
             last_connected_at: new Date().toISOString(),
-            hyperbrowser_session_id: hyperbrowserSessionId,
+            hyperbrowser_session_id: hyperbrowserSessionId ?? null,
           },
         })
         .eq("id", account.id);
@@ -490,7 +583,7 @@ export default function WhatsAppConnectionPage() {
           is_active: false,
           is_verified: false,
           metadata: {
-            ...account.metadata,
+            phone_number: account.metadata?.phone_number ?? null,
             browser_status: "disconnected",
           },
         })
@@ -539,6 +632,27 @@ export default function WhatsAppConnectionPage() {
           </Badge>
         );
     }
+  };
+
+  // Check if account has a saved session
+  const hasSavedSession = (account: WhatsAppAccount) => {
+    return !!(account.metadata?.session_state?.saved_at || account.metadata?.hyperbrowser_session_id);
+  };
+
+  // Get session age for display
+  const getSessionAge = (account: WhatsAppAccount) => {
+    const savedAt = account.metadata?.session_state?.saved_at || account.metadata?.last_connected_at;
+    if (!savedAt) return null;
+    
+    const saved = new Date(savedAt);
+    const now = new Date();
+    const diffMs = now.getTime() - saved.getTime();
+    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+    const diffDays = Math.floor(diffHours / 24);
+    
+    if (diffDays > 0) return `${diffDays}d atrás`;
+    if (diffHours > 0) return `${diffHours}h atrás`;
+    return "Agora";
   };
 
   return (
@@ -646,7 +760,30 @@ export default function WhatsAppConnectionPage() {
                         <Smartphone className="w-6 h-6 text-whatsapp" />
                       </div>
                       <div>
-                        <h3 className="font-medium">{account.account_name}</h3>
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-medium">{account.account_name}</h3>
+                          {/* Session saved indicator */}
+                          {hasSavedSession(account) && account.metadata?.browser_status !== "connected" && (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger>
+                                  <Badge variant="outline" className="bg-blue-500/10 text-blue-500 border-blue-500/30 text-xs px-1.5 py-0.5">
+                                    <Database className="w-3 h-3 mr-1" />
+                                    Sessão salva
+                                  </Badge>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  <p>Sessão pode ser restaurada automaticamente</p>
+                                  <p className="text-xs text-muted-foreground">Salva: {getSessionAge(account)}</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          )}
+                          {/* Checking status indicator */}
+                          {checkingStatus[account.id] && (
+                            <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />
+                          )}
+                        </div>
                         <div className="flex items-center gap-2 mt-1">
                           {getStatusBadge(account)}
                           {account.metadata?.phone_number && (
@@ -654,20 +791,61 @@ export default function WhatsAppConnectionPage() {
                               {account.metadata.phone_number}
                             </span>
                           )}
+                          {/* Connection age for connected accounts */}
+                          {account.metadata?.browser_status === "connected" && account.metadata?.last_connected_at && (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger>
+                                  <span className="text-xs text-muted-foreground flex items-center gap-1">
+                                    <Clock className="w-3 h-3" />
+                                    {getSessionAge(account)}
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  <p>Última conexão: {new Date(account.metadata.last_connected_at).toLocaleString()}</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          )}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2">
                       {account.metadata?.browser_status === "connected" ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => disconnectAccount(account)}
-                        >
-                          <PowerOff className="w-4 h-4 mr-1" />
-                          Desconectar
-                        </Button>
+                        <>
+                          {/* Check status button */}
+                          <TooltipProvider>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => checkAccountStatus(account)}
+                                  disabled={checkingStatus[account.id]}
+                                  className="text-muted-foreground hover:text-foreground"
+                                >
+                                  {checkingStatus[account.id] ? (
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                  ) : (
+                                    <Wifi className="w-4 h-4" />
+                                  )}
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                <p>Verificar conexão</p>
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => disconnectAccount(account)}
+                          >
+                            <PowerOff className="w-4 h-4 mr-1" />
+                            Desconectar
+                          </Button>
+                        </>
                       ) : account.metadata?.browser_status === "connecting" &&
                         connectingAccountId === account.id ? (
                         <Button
@@ -687,10 +865,12 @@ export default function WhatsAppConnectionPage() {
                         >
                           {connectingAccountId === account.id ? (
                             <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                          ) : hasSavedSession(account) ? (
+                            <RefreshCw className="w-4 h-4 mr-1" />
                           ) : (
                             <Power className="w-4 h-4 mr-1" />
                           )}
-                          Conectar
+                          {hasSavedSession(account) ? "Restaurar" : "Conectar"}
                         </Button>
                       )}
 
