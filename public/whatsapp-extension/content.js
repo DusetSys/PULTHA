@@ -23,6 +23,27 @@
 
   setupBroadcastChannel();
 
+  // ===== WINDOW MESSAGE SETUP (cross-origin) =====
+  // A comunicação do app para o WhatsApp precisa ser via postMessage (origens diferentes)
+  window.addEventListener('message', (event) => {
+    const data = event.data;
+    if (!data?.type) return;
+
+    // Aceita comandos apenas do opener (quando existir)
+    if (window.opener && event.source !== window.opener) return;
+
+    console.log('[Badaro Extension] postMessage recebido:', data.type);
+
+    if (data.type === 'BADARO_NAVIGATE_SEND') {
+      navigateToNumber(data.phone, data.message);
+    }
+
+    if (data.type === 'BADARO_CLOSE_TAB') {
+      console.log('[Badaro Extension] Fechando aba via postMessage...');
+      window.close();
+    }
+  });
+
   function handleBroadcastMessage(event) {
     const data = event.data;
     if (!data?.type) return;
