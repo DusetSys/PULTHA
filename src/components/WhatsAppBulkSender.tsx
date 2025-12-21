@@ -184,20 +184,20 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       
       // Window size based on minimized mode
       const windowFeatures = minimizedMode 
-        ? "width=400,height=300,left=9999,top=9999" 
+        ? "width=400,height=300,left=9999,top=9999,toolbar=no,menubar=no" 
         : "width=1200,height=800";
       
-      // Reuse existing tab or open new one
+      // Close existing tab if any - this ensures we don't accumulate tabs
       if (whatsappTabRef.current && !whatsappTabRef.current.closed) {
-        // Navigate existing tab to new URL
-        whatsappTabRef.current.location.href = waUrl;
-        if (!minimizedMode) {
-          whatsappTabRef.current.focus();
+        try {
+          whatsappTabRef.current.close();
+        } catch (e) {
+          console.log('[BulkSender] Erro ao fechar aba anterior:', e);
         }
-      } else {
-        // Open new tab and save reference
-        whatsappTabRef.current = window.open(waUrl, "whatsapp_bulk_sender", windowFeatures);
       }
+      
+      // Always open a new tab with the same name
+      whatsappTabRef.current = window.open(waUrl, "badaro_whatsapp_sender", windowFeatures);
       
       // Focus back on main window in minimized mode
       if (minimizedMode) {
