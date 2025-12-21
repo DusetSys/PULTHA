@@ -27,6 +27,8 @@ import {
   Trash2,
   RefreshCw,
   ArrowRight,
+  ExternalLink,
+  AlertTriangle,
 } from "lucide-react";
 
 interface WhatsAppAccount {
@@ -37,10 +39,11 @@ interface WhatsAppAccount {
     browser_status?: "disconnected" | "connecting" | "connected";
     phone_number?: string;
     last_connected_at?: string;
+    hyperbrowser_session_id?: string;
   } | null;
 }
 
-const QR_EXPIRATION_SECONDS = 60;
+const QR_EXPIRATION_SECONDS = 120;
 
 export default function WhatsAppConnectionPage() {
   const { user } = useAuth();
@@ -59,9 +62,14 @@ export default function WhatsAppConnectionPage() {
   const [showNewAccountDialog, setShowNewAccountDialog] = useState(false);
   const [creatingAccount, setCreatingAccount] = useState(false);
 
+  // Hyperbrowser state
+  const [hyperbrowserLoading, setHyperbrowserLoading] = useState(false);
+  const [liveUrl, setLiveUrl] = useState<string | null>(null);
+  const [hyperbrowserSessionId, setHyperbrowserSessionId] = useState<string | null>(null);
+
   // Timer para expiração do QR code
   useEffect(() => {
-    if (!showQrDialog) {
+    if (!showQrDialog || !liveUrl) {
       setQrTimer(QR_EXPIRATION_SECONDS);
       setIsQrExpired(false);
       return;
@@ -78,16 +86,28 @@ export default function WhatsAppConnectionPage() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [showQrDialog]);
+  }, [showQrDialog, liveUrl]);
 
-  const resetQrCode = useCallback(() => {
+  const resetQrCode = useCallback(async () => {
+    if (!qrAccount) return;
     setQrTimer(QR_EXPIRATION_SECONDS);
     setIsQrExpired(false);
-  }, []);
+    // Restart hyperbrowser session
+    await startHyperbrowserSession(qrAccount);
+  }, [qrAccount]);
 
   useEffect(() => {
     if (user) void fetchAccounts();
   }, [user]);
+
+  // Cleanup hyperbrowser session when dialog closes
+  useEffect(() => {
+    if (!showQrDialog && hyperbrowserSessionId) {
+      stopHyperbrowserSession(hyperbrowserSessionId);
+      setHyperbrowserSessionId(null);
+      setLiveUrl(null);
+    }
+  }, [showQrDialog]);
 
   const fetchAccounts = async () => {
     setLoading(true);
@@ -142,11 +162,96 @@ export default function WhatsAppConnectionPage() {
     }
   };
 
+  const startHyperbrowserSession = async (account: WhatsAppAccount) => {
+    setHyperbrowserLoading(true);
+    setLiveUrl(null);
+
+    try {
+      console.log("[WhatsApp] Starting Hyperbrowser session...");
+      
+      const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+        body: {
+          action: "create_session",
+        },
+      });
+
+      console.log("[WhatsApp] Hyperbrowser response:", data);
+
+      if (error) {
+        throw new Error(error.message || "Erro ao criar sessão");
+      }
+
+      if (!data?.success && data?.error) {
+        throw new Error(data.error);
+      }
+
+      const sessionId = data?.sessionId || data?.session?.id;
+      const sessionLiveUrl = data?.liveUrl || data?.session?.liveUrl;
+
+      if (!sessionLiveUrl) {
+        throw new Error("URL do navegador não retornada");
+      }
+
+      setHyperbrowserSessionId(sessionId);
+      setLiveUrl(sessionLiveUrl);
+
+      // Navigate to WhatsApp Web
+      if (sessionId) {
+        console.log("[WhatsApp] Navigating to WhatsApp Web...");
+        await supabase.functions.invoke("hyperbrowser-session", {
+          body: {
+            action: "navigate",
+            sessionId,
+            url: "https://web.whatsapp.com",
+          },
+        });
+      }
+
+      // Update account metadata
+      await supabase
+        .from("social_accounts")
+        .update({
+          metadata: {
+            ...account.metadata,
+            browser_status: "connecting",
+            hyperbrowser_session_id: sessionId,
+          },
+        })
+        .eq("id", account.id);
+
+      toast({ title: "Navegador aberto!", description: "Escaneie o QR Code com seu celular." });
+    } catch (error: any) {
+      console.error("[WhatsApp] Hyperbrowser error:", error);
+      toast({
+        title: "Erro ao abrir navegador",
+        description: error.message || "Tente novamente em alguns segundos",
+        variant: "destructive",
+      });
+    } finally {
+      setHyperbrowserLoading(false);
+    }
+  };
+
+  const stopHyperbrowserSession = async (sessionId: string) => {
+    try {
+      console.log("[WhatsApp] Stopping Hyperbrowser session:", sessionId);
+      await supabase.functions.invoke("hyperbrowser-session", {
+        body: {
+          action: "stop_session",
+          sessionId,
+        },
+      });
+    } catch (error) {
+      console.error("[WhatsApp] Error stopping session:", error);
+    }
+  };
+
   const startConnection = async (account: WhatsAppAccount) => {
     setConnectingAccountId(account.id);
     setQrAccount(account);
     setShowQrDialog(true);
-    resetQrCode();
+    setQrTimer(QR_EXPIRATION_SECONDS);
+    setIsQrExpired(false);
 
     try {
       await supabase
@@ -160,6 +265,9 @@ export default function WhatsAppConnectionPage() {
         .eq("id", account.id);
 
       await fetchAccounts();
+      
+      // Start Hyperbrowser session
+      await startHyperbrowserSession(account);
     } catch (error: any) {
       console.error("WhatsApp connect error:", error);
       toast({ title: "Erro ao iniciar conexão", variant: "destructive" });
@@ -169,6 +277,11 @@ export default function WhatsAppConnectionPage() {
 
   const confirmConnection = async (account: WhatsAppAccount) => {
     try {
+      // Stop hyperbrowser session
+      if (hyperbrowserSessionId) {
+        await stopHyperbrowserSession(hyperbrowserSessionId);
+      }
+
       await supabase
         .from("social_accounts")
         .update({
@@ -178,6 +291,7 @@ export default function WhatsAppConnectionPage() {
             ...account.metadata,
             browser_status: "connected",
             last_connected_at: new Date().toISOString(),
+            hyperbrowser_session_id: null,
           },
         })
         .eq("id", account.id);
@@ -186,6 +300,8 @@ export default function WhatsAppConnectionPage() {
       setShowQrDialog(false);
       setConnectingAccountId(null);
       setQrAccount(null);
+      setLiveUrl(null);
+      setHyperbrowserSessionId(null);
       await fetchAccounts();
     } catch (error: any) {
       console.error("Confirm connection error:", error);
@@ -311,8 +427,9 @@ export default function WhatsAppConnectionPage() {
                 <h2 className="font-medium text-whatsapp">Como conectar</h2>
                 <p className="text-sm text-muted-foreground mt-1">
                   1. Clique em "Conectar" na conta desejada<br />
-                  2. Escaneie o QR Code com seu celular<br />
-                  3. Clique em "Confirmar Conexão"
+                  2. Aguarde o navegador abrir dentro do sistema<br />
+                  3. Escaneie o QR Code com seu celular<br />
+                  4. Clique em "Confirmar Conexão"
                 </p>
               </div>
             </div>
@@ -416,7 +533,7 @@ export default function WhatsAppConnectionPage() {
           </div>
         )}
 
-        {/* QR Code Dialog */}
+        {/* QR Code Dialog with Embedded Browser */}
         <Dialog
           open={showQrDialog}
           onOpenChange={(open) => {
@@ -427,83 +544,111 @@ export default function WhatsAppConnectionPage() {
             }
           }}
         >
-          <DialogContent className="max-w-md">
+          <DialogContent className="max-w-4xl h-[85vh] flex flex-col">
             <DialogHeader>
-              <DialogTitle className="flex items-center justify-center gap-2 text-xl">
+              <DialogTitle className="flex items-center gap-2 text-xl">
                 <QrCode className="w-6 h-6 text-whatsapp" />
-                Conectar WhatsApp
+                Conectar WhatsApp - {qrAccount?.account_name}
               </DialogTitle>
             </DialogHeader>
 
-            <div className="space-y-6">
-              {/* QR Code Area */}
-              <div className="flex flex-col items-center">
-                <div className={`w-64 h-64 rounded-xl border-2 flex items-center justify-center bg-background ${isQrExpired ? 'border-destructive/50 opacity-50' : 'border-border'}`}>
-                  {isQrExpired ? (
-                    <div className="text-center p-4">
-                      <XCircle className="w-12 h-12 mx-auto text-destructive mb-2" />
-                      <p className="text-sm text-muted-foreground">Código expirado</p>
-                    </div>
-                  ) : (
-                    <div className="text-center p-4">
-                      <div className="w-20 h-20 mx-auto bg-whatsapp/20 rounded-full flex items-center justify-center mb-4">
-                        <Smartphone className="w-10 h-10 text-whatsapp" />
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        Aguardando conexão...
+            <div className="flex-1 flex flex-col gap-4 min-h-0">
+              {/* Loading State */}
+              {hyperbrowserLoading && (
+                <div className="flex-1 flex flex-col items-center justify-center py-12">
+                  <Loader2 className="w-16 h-16 animate-spin text-whatsapp mb-4" />
+                  <p className="text-lg font-bold">Iniciando navegador...</p>
+                  <p className="text-muted-foreground text-sm">Aguarde enquanto abrimos o WhatsApp Web</p>
+                </div>
+              )}
+
+              {/* Embedded Browser */}
+              {!hyperbrowserLoading && liveUrl && (
+                <>
+                  <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-3 flex items-start gap-2">
+                    <AlertTriangle className="w-5 h-5 text-yellow-500 shrink-0 mt-0.5" />
+                    <div className="text-sm">
+                      <p className="font-medium text-yellow-500">Escaneie o QR Code</p>
+                      <p className="text-muted-foreground">
+                        Abra o WhatsApp no seu celular → Menu → Aparelhos conectados → Conectar dispositivo
                       </p>
                     </div>
-                  )}
-                </div>
-
-                {/* Status */}
-                <div className="mt-4 text-center">
-                  <div className="flex items-center justify-center gap-2 mb-1">
-                    <span className={`w-2 h-2 rounded-full ${isQrExpired ? 'bg-destructive' : 'bg-whatsapp animate-pulse'}`} />
-                    <span className="text-sm font-medium">
-                      {isQrExpired ? 'Código expirado' : 'Aguardando escaneamento'}
-                    </span>
                   </div>
-                  <p className="text-sm text-muted-foreground">
-                    Aponte a câmera do seu celular para o código
+
+                  {/* Timer */}
+                  <div className="flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-2">
+                      <span className={`w-2 h-2 rounded-full ${isQrExpired ? 'bg-destructive' : 'bg-whatsapp animate-pulse'}`} />
+                      <span className="font-medium">
+                        {isQrExpired ? 'Sessão expirada' : 'Aguardando escaneamento'}
+                      </span>
+                    </div>
+                    {!isQrExpired && (
+                      <span className="text-muted-foreground">
+                        Expira em <span className="font-bold text-whatsapp">{qrTimer}s</span>
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Browser iframe */}
+                  <div className="flex-1 rounded-lg overflow-hidden border bg-card relative min-h-[400px]">
+                    <iframe
+                      src={liveUrl}
+                      className="w-full h-full absolute inset-0"
+                      title="WhatsApp Web"
+                      allow="clipboard-read; clipboard-write"
+                    />
+                  </div>
+
+                  {/* Fallback button */}
+                  <div className="flex items-center justify-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => window.open(liveUrl, "_blank", "noopener,noreferrer")}
+                    >
+                      <ExternalLink className="w-4 h-4 mr-2" />
+                      Abrir em nova aba
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={resetQrCode}
+                      disabled={hyperbrowserLoading}
+                    >
+                      <RefreshCw className="w-4 h-4 mr-2" />
+                      Reiniciar Sessão
+                    </Button>
+                  </div>
+                </>
+              )}
+
+              {/* Error state - no liveUrl after loading */}
+              {!hyperbrowserLoading && !liveUrl && (
+                <div className="flex-1 flex flex-col items-center justify-center py-12">
+                  <XCircle className="w-16 h-16 text-destructive mb-4" />
+                  <p className="text-lg font-bold">Erro ao iniciar navegador</p>
+                  <p className="text-muted-foreground text-sm text-center mb-4">
+                    Não foi possível abrir o navegador. Tente novamente.
                   </p>
-                  {!isQrExpired && (
-                    <p className="text-sm mt-1">
-                      Código expira em <span className="font-bold text-whatsapp">{qrTimer}s</span>
-                    </p>
-                  )}
+                  <Button
+                    onClick={() => qrAccount && startHyperbrowserSession(qrAccount)}
+                    className="bg-whatsapp hover:bg-whatsapp/90"
+                  >
+                    <RefreshCw className="w-4 h-4 mr-2" />
+                    Tentar Novamente
+                  </Button>
                 </div>
+              )}
 
-                {/* Gerar Novo Código */}
-                <Button
-                  variant="outline"
-                  onClick={resetQrCode}
-                  className="mt-4"
-                >
-                  <RefreshCw className="w-4 h-4 mr-2" />
-                  GERAR NOVO CÓDIGO
-                </Button>
-              </div>
-
-              {/* Instruções */}
-              <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground border-t pt-4">
-                <span className="flex items-center gap-1">
-                  <Smartphone className="w-4 h-4 text-whatsapp" />
-                  WhatsApp
-                </span>
-                <ArrowRight className="w-4 h-4" />
-                <span>Menu</span>
-                <ArrowRight className="w-4 h-4" />
-                <span>Aparelhos conectados</span>
-              </div>
-
-              {/* Ações */}
+              {/* Actions */}
               <div className="flex items-center justify-between gap-2 border-t pt-4">
                 <Button variant="outline" onClick={() => setShowQrDialog(false)}>
                   Cancelar
                 </Button>
                 <Button
                   className="bg-whatsapp hover:bg-whatsapp/90"
+                  disabled={!liveUrl}
                   onClick={() => {
                     const target =
                       qrAccount || accounts.find((a) => a.id === connectingAccountId) || null;
