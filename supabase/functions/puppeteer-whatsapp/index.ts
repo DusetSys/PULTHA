@@ -13,6 +13,65 @@ interface PuppeteerRequest {
   sessionId?: string;
 }
 
+// Helper to safely fetch from Puppeteer server with timeout and error handling
+async function fetchPuppeteer(endpoint: string, options: RequestInit = {}): Promise<{ success: boolean; data?: any; error?: string }> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 30000); // 30s timeout
+
+  try {
+    console.log(`[puppeteer-whatsapp] Fetching: ${PUPPETEER_SERVER_URL}${endpoint}`);
+    
+    const response = await fetch(`${PUPPETEER_SERVER_URL}${endpoint}`, {
+      ...options,
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+
+    const contentType = response.headers.get('content-type') || '';
+    const text = await response.text();
+
+    console.log(`[puppeteer-whatsapp] Response status: ${response.status}, content-type: ${contentType}`);
+
+    // Check if response is HTML (server error page)
+    if (text.startsWith('<!DOCTYPE') || text.startsWith('<html') || contentType.includes('text/html')) {
+      console.error('[puppeteer-whatsapp] Server returned HTML instead of JSON - server may be starting up');
+      return {
+        success: false,
+        error: 'Servidor Puppeteer está iniciando. Aguarde 30 segundos e tente novamente.',
+      };
+    }
+
+    // Try to parse JSON
+    try {
+      const data = JSON.parse(text);
+      return { success: true, data };
+    } catch {
+      console.error('[puppeteer-whatsapp] Failed to parse response as JSON:', text.substring(0, 200));
+      return {
+        success: false,
+        error: 'Resposta inválida do servidor Puppeteer',
+      };
+    }
+  } catch (err: unknown) {
+    clearTimeout(timeoutId);
+    
+    const error = err as Error;
+    if (error.name === 'AbortError') {
+      return {
+        success: false,
+        error: 'Timeout: Servidor Puppeteer não respondeu em 30 segundos. O servidor pode estar iniciando.',
+      };
+    }
+
+    console.error('[puppeteer-whatsapp] Fetch error:', error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Erro de conexão com servidor Puppeteer',
+    };
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -46,9 +105,19 @@ serve(async (req) => {
 
     switch (request.action) {
       case 'health_check': {
-        const response = await fetch(`${PUPPETEER_SERVER_URL}/health`);
-        const data = await response.json();
-        return new Response(JSON.stringify(data), {
+        const result = await fetchPuppeteer('/health');
+        
+        if (!result.success) {
+          return new Response(JSON.stringify({ 
+            status: 'offline', 
+            error: result.error,
+            message: 'Servidor Puppeteer não está disponível. No Render.com gratuito, o servidor pode levar até 30 segundos para iniciar após ficar inativo.'
+          }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        return new Response(JSON.stringify(result.data), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
@@ -56,13 +125,23 @@ serve(async (req) => {
       case 'create_session': {
         const sessionId = request.sessionId || `wa_${user.id}_${Date.now()}`;
         
-        const response = await fetch(`${PUPPETEER_SERVER_URL}/session/create`, {
+        const result = await fetchPuppeteer('/session/create', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sessionId }),
         });
         
-        const data = await response.json();
+        if (!result.success) {
+          return new Response(JSON.stringify({ 
+            success: false, 
+            error: result.error 
+          }), {
+            status: 503,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        const data = result.data;
         console.log(`[puppeteer-whatsapp] Session created: ${sessionId}, Status: ${data.status}`);
         
         return new Response(JSON.stringify({
@@ -84,14 +163,23 @@ serve(async (req) => {
           });
         }
 
-        const response = await fetch(`${PUPPETEER_SERVER_URL}/session/status`, {
+        const result = await fetchPuppeteer('/session/status', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sessionId: request.sessionId }),
         });
         
-        const data = await response.json();
-        
+        if (!result.success) {
+          return new Response(JSON.stringify({ 
+            success: false, 
+            status: 'error',
+            error: result.error 
+          }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        const data = result.data;
         return new Response(JSON.stringify({
           success: true,
           status: data.status,
@@ -110,14 +198,22 @@ serve(async (req) => {
           });
         }
 
-        const response = await fetch(`${PUPPETEER_SERVER_URL}/session/screenshot`, {
+        const result = await fetchPuppeteer('/session/screenshot', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sessionId: request.sessionId }),
         });
         
-        const data = await response.json();
-        
+        if (!result.success) {
+          return new Response(JSON.stringify({ 
+            success: false, 
+            error: result.error 
+          }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        const data = result.data;
         return new Response(JSON.stringify({
           success: data.success,
           screenshot: data.screenshot,
@@ -135,14 +231,22 @@ serve(async (req) => {
           });
         }
 
-        const response = await fetch(`${PUPPETEER_SERVER_URL}/session/close`, {
+        const result = await fetchPuppeteer('/session/close', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sessionId: request.sessionId }),
         });
         
-        const data = await response.json();
-        
+        if (!result.success) {
+          return new Response(JSON.stringify({ 
+            success: false, 
+            error: result.error 
+          }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        const data = result.data;
         return new Response(JSON.stringify({
           success: data.success,
           message: data.message,
@@ -152,13 +256,21 @@ serve(async (req) => {
       }
 
       case 'close_all_sessions': {
-        const response = await fetch(`${PUPPETEER_SERVER_URL}/session/close-all`, {
+        const result = await fetchPuppeteer('/session/close-all', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
         });
         
-        const data = await response.json();
-        
+        if (!result.success) {
+          return new Response(JSON.stringify({ 
+            success: false, 
+            error: result.error 
+          }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        const data = result.data;
         return new Response(JSON.stringify({
           success: data.success,
           closedCount: data.closedCount,
