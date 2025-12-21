@@ -450,56 +450,106 @@ export default function WhatsAppConnectionPage() {
         {/* Instructions Card */}
         <Card className="border-whatsapp/30 bg-gradient-to-br from-whatsapp/5 to-whatsapp/10">
           <CardContent className="p-6">
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-xl bg-whatsapp/20 flex items-center justify-center shrink-0">
-                <QrCode className="w-6 h-6 text-whatsapp" />
-              </div>
-              <div className="flex-1">
-                <h3 className="font-semibold text-lg mb-2">Como conectar</h3>
-                <ol className="text-sm text-muted-foreground space-y-1 mb-4">
-                  <li>1. Clique em <strong>"Adicionar Conta"</strong> e dê um nome</li>
-                  <li>2. O WhatsApp Web abrirá em uma nova janela</li>
-                  <li>3. No celular: <strong>WhatsApp → Menu (⋮) → Dispositivos conectados → Conectar</strong></li>
-                  <li>4. Escaneie o QR Code e clique em <strong>"Confirmar Conexão"</strong></li>
-                </ol>
-
-                {/* Alternative Open Button */}
-                <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-3 mb-3">
-                  <p className="text-sm font-medium text-yellow-600 dark:text-yellow-400 mb-2">
-                    ⚠️ Janela bloqueada ou erro "ERR_BLOCKED_BY_RESPONSE"?
-                  </p>
-                  <p className="text-xs text-muted-foreground mb-2">
-                    Alguns navegadores bloqueiam o WhatsApp Web quando aberto via pop-up. Tente uma destas opções:
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" asChild className="text-xs">
-                      <a
-                        href={WHATSAPP_WEB_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        referrerPolicy="no-referrer"
-                      >
-                        <ExternalLink className="w-3 h-3 mr-1" />
-                        Abrir WhatsApp Web Manualmente
-                      </a>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-xs"
-                      onClick={() => {
-                        navigator.clipboard.writeText("https://web.whatsapp.com");
-                        toast({ title: "Link copiado!", description: "Cole na barra de endereços do navegador" });
-                      }}
-                    >
-                      <Copy className="w-3 h-3 mr-1" />
-                      Copiar Link
-                    </Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-2">
-                    Dicas: permita pop-ups para este site, desative extensões de bloqueio, ou abra <code className="bg-muted px-1 rounded">web.whatsapp.com</code> diretamente.
-                  </p>
+            <div className="space-y-6">
+              {/* Main Instructions */}
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 rounded-xl bg-whatsapp/20 flex items-center justify-center shrink-0">
+                  <QrCode className="w-6 h-6 text-whatsapp" />
                 </div>
+                <div className="flex-1">
+                  <h3 className="font-semibold text-lg mb-3">Como conectar sua conta WhatsApp</h3>
+                  <div className="grid gap-3">
+                    <div className="flex items-start gap-3">
+                      <span className="bg-whatsapp text-white w-6 h-6 rounded-full flex items-center justify-center text-sm font-medium shrink-0">1</span>
+                      <div>
+                        <p className="text-sm font-medium">Clique em "Adicionar Conta"</p>
+                        <p className="text-xs text-muted-foreground">Dê um nome para identificar esta conta (ex: "Comercial", "Pessoal")</p>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-3">
+                      <span className="bg-whatsapp text-white w-6 h-6 rounded-full flex items-center justify-center text-sm font-medium shrink-0">2</span>
+                      <div>
+                        <p className="text-sm font-medium">WhatsApp Web abrirá em nova janela</p>
+                        <p className="text-xs text-muted-foreground">Aguarde o QR Code aparecer na tela</p>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-3">
+                      <span className="bg-whatsapp text-white w-6 h-6 rounded-full flex items-center justify-center text-sm font-medium shrink-0">3</span>
+                      <div>
+                        <p className="text-sm font-medium">Abra o WhatsApp no celular e escaneie</p>
+                        <div className="mt-2 grid sm:grid-cols-2 gap-2">
+                          <div className="bg-background/50 rounded-lg p-2.5 border border-border/50">
+                            <p className="text-xs font-medium text-foreground mb-1">📱 Android</p>
+                            <p className="text-xs text-muted-foreground">Menu (⋮) → Dispositivos conectados → Conectar um dispositivo</p>
+                          </div>
+                          <div className="bg-background/50 rounded-lg p-2.5 border border-border/50">
+                            <p className="text-xs font-medium text-foreground mb-1">🍎 iPhone</p>
+                            <p className="text-xs text-muted-foreground">Configurações → Dispositivos conectados → Conectar um dispositivo</p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-3">
+                      <span className="bg-whatsapp text-white w-6 h-6 rounded-full flex items-center justify-center text-sm font-medium shrink-0">4</span>
+                      <div>
+                        <p className="text-sm font-medium">Confirme a conexão</p>
+                        <p className="text-xs text-muted-foreground">Após ver suas conversas no WhatsApp Web, clique em "Confirmar Conexão" aqui</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Important Notes */}
+              <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-4">
+                <p className="text-sm font-medium text-blue-600 dark:text-blue-400 mb-2 flex items-center gap-2">
+                  <Monitor className="w-4 h-4" />
+                  Mantenha a janela do WhatsApp Web aberta
+                </p>
+                <ul className="text-xs text-muted-foreground space-y-1">
+                  <li>• A conexão é feita via WhatsApp Web padrão - você controla sua própria sessão</li>
+                  <li>• Mantenha o WhatsApp Web aberto enquanto usa as automações</li>
+                  <li>• Você pode conectar até 4 dispositivos por número</li>
+                  <li>• O celular deve ter conexão com a internet</li>
+                </ul>
+              </div>
+
+              {/* Troubleshooting */}
+              <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-4">
+                <p className="text-sm font-medium text-yellow-600 dark:text-yellow-400 mb-2">
+                  ⚠️ Janela bloqueada ou erro ao abrir?
+                </p>
+                <p className="text-xs text-muted-foreground mb-3">
+                  Alguns navegadores bloqueiam pop-ups. Use uma destas opções:
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" asChild className="text-xs">
+                    <a
+                      href={WHATSAPP_WEB_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      referrerPolicy="no-referrer"
+                    >
+                      <ExternalLink className="w-3 h-3 mr-1" />
+                      Abrir WhatsApp Web
+                    </a>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs"
+                    onClick={() => {
+                      navigator.clipboard.writeText("https://web.whatsapp.com");
+                      toast({ title: "Link copiado!", description: "Cole na barra de endereços do navegador" });
+                    }}
+                  >
+                    <Copy className="w-3 h-3 mr-1" />
+                    Copiar Link
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground mt-2">
+                  💡 Dica: permita pop-ups para este site nas configurações do navegador
+                </p>
               </div>
             </div>
           </CardContent>
