@@ -612,7 +612,15 @@ export default function WhatsAppConnectionPage() {
                             <Smartphone className={`w-6 h-6 ${isConnected ? "text-green-500" : "text-whatsapp"}`} />
                           </div>
                           <div>
-                            <h3 className="font-medium">{account.account_name}</h3>
+                            <div className="flex items-center gap-2">
+                              <h3 className="font-medium">{account.account_name}</h3>
+                              <Badge 
+                                variant={((account.metadata as any)?.hyperbrowser_session_id) ? "secondary" : "outline"}
+                                className="text-[10px] px-1.5 py-0"
+                              >
+                                {((account.metadata as any)?.hyperbrowser_session_id) ? "Hyperbrowser" : "Manual"}
+                              </Badge>
+                            </div>
                             <div className="flex items-center gap-2 mt-1">
                               {getStatusBadge(account)}
                               {account.metadata?.phone_number && (
