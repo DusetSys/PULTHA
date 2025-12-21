@@ -493,7 +493,7 @@ serve(async (req: Request) => {
 
     // Get configurations
     const configs = await getConfigs(supabase);
-    let result: { success: boolean; error?: string };
+    let result: { success: boolean; error?: string } = { success: false };
 
     // DIRECT SEND MODE (without campaign - from WhatsAppPage)
     if (accountId && !campaignId) {
@@ -571,19 +571,26 @@ serve(async (req: Request) => {
                   success: false, 
                   error: 'Sessão WhatsApp expirou. Por favor, reconecte a conta em /whatsapp/connect.' 
                 };
-              } else {
-                // Session is valid, proceed with sending using Browser Use Agent
+                // Session is valid; send via Hyperbrowser Browser-Use agent (task API)
                 const formattedPhone = (phone || '').replace(/\D/g, "");
                 if (!formattedPhone) {
                   throw new Error('Phone number is required');
                 }
-                
-                console.log(`[HYPERBROWSER] Using Browser Use to send WhatsApp message to ${formattedPhone}...`);
-                
-                // Use Browser Use Agent API - the correct endpoint for browser automation tasks
-                const browserUseTask = `Navigate to https://web.whatsapp.com/send?phone=${formattedPhone} and wait for the chat to load. Then type the following message in the input field: "${message.replace(/"/g, '\\"')}". After typing, click the send button (the green button with a paper plane/arrow icon). Wait 2 seconds and confirm the message was sent.`;
-                
-                const browserUseResponse = await fetch('https://api.hyperbrowser.ai/api/agents/browser-use', {
+
+                const browserUseTask = [
+                  `Go to https://web.whatsapp.com/send?phone=${formattedPhone}`,
+                  `Wait for the chat UI to load.`,
+                  `If you see a QR code / login screen, reply EXACTLY with: "SEND_FAILED: NOT_LOGGED_IN" and stop.`,
+                  `Send this message EXACTLY (no extra text):`,
+                  `"""`,
+                  message,
+                  `"""`,
+                  `After sending, reply EXACTLY with: "SENT_OK".`,
+                ].join('\n');
+
+                console.log(`[HYPERBROWSER] Starting Browser-Use task for ${formattedPhone}...`);
+
+                const startResponse = await fetch('https://api.hyperbrowser.ai/api/task/browser-use', {
                   method: 'POST',
                   headers: {
                     'Content-Type': 'application/json',
@@ -593,97 +600,123 @@ serve(async (req: Request) => {
                     task: browserUseTask,
                     sessionId: hyperbrowserSessionId,
                     keepBrowserOpen: true,
+                    llm: 'gemini-2.5-flash',
                     maxSteps: 20,
                   }),
                 });
-                
-                if (!browserUseResponse.ok) {
-                  const errorText = await browserUseResponse.text();
-                  console.error(`[HYPERBROWSER] Browser Use API failed:`, errorText);
-                  
-                  // Check if it's a session/endpoint error - try alternative approach
-                  if (browserUseResponse.status === 404 || errorText.includes('Cannot')) {
-                    console.log(`[HYPERBROWSER] Browser Use API not available, trying direct scrape approach...`);
-                    
-                    // Fallback: Use scrape to navigate and inject JavaScript to send message
-                    const whatsappUrl = `https://web.whatsapp.com/send?phone=${formattedPhone}&text=${encodeURIComponent(message)}`;
-                    
-                    const scrapeResponse = await fetch('https://api.hyperbrowser.ai/api/scrape', {
-                      method: 'POST',
-                      headers: {
-                        'Content-Type': 'application/json',
-                        'x-api-key': HYPERBROWSER_API_KEY,
-                      },
-                      body: JSON.stringify({
-                        url: whatsappUrl,
-                        sessionId: hyperbrowserSessionId,
-                        waitFor: 8000, // Wait for WhatsApp to load
-                        actions: [
-                          // Wait for input field to be ready
-                          { type: 'wait', selector: 'div[contenteditable="true"][data-tab="10"]', timeout: 15000 },
-                          // Wait a bit more for stability
-                          { type: 'wait', milliseconds: 2000 },
-                          // Click the send button
-                          { type: 'click', selector: 'button[aria-label*="Enviar"], button[aria-label*="Send"], span[data-icon="send"]' },
-                          // Wait for message to be sent
-                          { type: 'wait', milliseconds: 3000 },
-                        ],
-                      }),
-                    });
-                    
-                    if (!scrapeResponse.ok) {
-                      const scrapeErrorText = await scrapeResponse.text();
-                      console.error(`[HYPERBROWSER] Scrape fallback also failed:`, scrapeErrorText);
-                      
-                      if (scrapeErrorText.includes('session') || scrapeResponse.status === 404) {
-                        await supabase
-                          .from('social_accounts')
-                          .update({
-                            metadata: {
-                              ...account.metadata,
-                              browser_status: 'session_expired',
-                              hyperbrowser_session_id: null,
-                              session_expired_at: new Date().toISOString(),
-                            }
-                          })
-                          .eq('id', accountId);
-                        
-                        throw new Error('Sessão expirou. Reconecte a conta.');
-                      }
-                      throw new Error(`Falha ao enviar mensagem: ${scrapeResponse.status}`);
-                    }
-                    
-                    const scrapeResult = await scrapeResponse.json();
-                    console.log(`[HYPERBROWSER] Scrape approach completed:`, scrapeResult.status);
-                    result = { success: true };
-                  } else if (errorText.includes('session') || errorText.includes('not found')) {
+
+                const startText = await startResponse.text();
+                if (!startResponse.ok) {
+                  console.error('[HYPERBROWSER] Failed to start Browser-Use task:', startText);
+                  throw new Error(`Falha ao iniciar automação (${startResponse.status})`);
+                }
+
+                let started: any;
+                try {
+                  started = JSON.parse(startText);
+                } catch {
+                  console.error('[HYPERBROWSER] Non-JSON start response:', startText);
+                  throw new Error('Falha ao iniciar automação (resposta inválida)');
+                }
+
+                const jobId = started?.jobId || started?.id;
+                if (!jobId) {
+                  console.error('[HYPERBROWSER] Browser-Use start response missing jobId:', started);
+                  throw new Error('Falha ao iniciar automação (jobId ausente)');
+                }
+
+                console.log(`[HYPERBROWSER] Browser-Use task started: ${jobId}`);
+
+                const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+                // Poll status (keep short to avoid function timeouts)
+                let status = started?.status || 'pending';
+                for (let attempt = 1; attempt <= 18; attempt++) {
+                  await sleep(2500);
+
+                  const statusResp = await fetch(`https://api.hyperbrowser.ai/api/task/browser-use/${jobId}/status`, {
+                    method: 'GET',
+                    headers: {
+                      'x-api-key': HYPERBROWSER_API_KEY,
+                    },
+                  });
+
+                  const statusText = await statusResp.text();
+                  if (!statusResp.ok) {
+                    console.warn(`[HYPERBROWSER] Status poll failed (${statusResp.status}): ${statusText.substring(0, 200)}`);
+                    continue;
+                  }
+
+                  try {
+                    const statusJson = JSON.parse(statusText);
+                    status = statusJson?.status || status;
+                  } catch {
+                    console.warn('[HYPERBROWSER] Status poll returned non-JSON');
+                  }
+
+                  console.log(`[HYPERBROWSER] Browser-Use status (${attempt}/18): ${status}`);
+                  if (status === 'completed' || status === 'failed') break;
+                }
+
+                // Fetch full result
+                const fullResp = await fetch(`https://api.hyperbrowser.ai/api/task/browser-use/${jobId}`, {
+                  method: 'GET',
+                  headers: {
+                    'x-api-key': HYPERBROWSER_API_KEY,
+                  },
+                });
+
+                const fullText = await fullResp.text();
+                if (!fullResp.ok) {
+                  console.error(`[HYPERBROWSER] Failed to fetch Browser-Use result (${fullResp.status}):`, fullText);
+                  throw new Error(`Automação falhou ao obter resultado (${fullResp.status})`);
+                }
+
+                let full: any;
+                try {
+                  full = JSON.parse(fullText);
+                } catch {
+                  console.error('[HYPERBROWSER] Non-JSON Browser-Use result:', fullText);
+                  throw new Error('Automação falhou (resposta inválida)');
+                }
+
+                const finalResult: string = full?.data?.finalResult || '';
+                const finalError: string = full?.error || '';
+
+                console.log('[HYPERBROWSER] Browser-Use finalResult (preview):', finalResult.substring(0, 250));
+                if (finalError) console.log('[HYPERBROWSER] Browser-Use error:', finalError);
+
+                const sentOk = finalResult.includes('SENT_OK');
+                const notLoggedIn = finalResult.includes('SEND_FAILED: NOT_LOGGED_IN') ||
+                  /qr|login|log in|scan/i.test(finalResult) ||
+                  /qr|login|log in|scan/i.test(finalError);
+
+                if (status === 'completed' && sentOk) {
+                  console.log(`[HYPERBROWSER] Message sent successfully to ${formattedPhone}`);
+                  result = { success: true };
+                } else {
+                  if (notLoggedIn) {
                     await supabase
                       .from('social_accounts')
                       .update({
                         metadata: {
                           ...account.metadata,
-                          browser_status: 'session_expired',
-                          hyperbrowser_session_id: null,
-                          session_expired_at: new Date().toISOString(),
-                        }
+                          browser_status: 'needs_qr',
+                          last_error: 'NOT_LOGGED_IN',
+                          last_error_at: new Date().toISOString(),
+                        },
                       })
                       .eq('id', accountId);
-                    
-                    throw new Error('Sessão expirou. Reconecte a conta.');
+
+                    result = {
+                      success: false,
+                      error: 'WhatsApp não está logado nesta sessão. Reconecte a conta e escaneie o QR em /whatsapp/connect.',
+                    };
                   } else {
-                    throw new Error(`Erro na automação: ${browserUseResponse.status}`);
-                  }
-                } else {
-                  // Browser Use API succeeded - it's synchronous
-                  const taskResult = await browserUseResponse.json();
-                  console.log(`[HYPERBROWSER] Browser Use completed:`, taskResult.status);
-                  
-                  if (taskResult.status === 'completed' || taskResult.success) {
-                    console.log(`[HYPERBROWSER] Message sent successfully to ${formattedPhone}`);
-                    result = { success: true };
-                  } else {
-                    console.error(`[HYPERBROWSER] Browser Use failed:`, taskResult.error || taskResult.message);
-                    result = { success: false, error: taskResult.error || 'Falha ao enviar mensagem' };
+                    result = {
+                      success: false,
+                      error: `Falha na automação (${status}). ${finalError || finalResult || ''}`.trim(),
+                    };
                   }
                 }
               }
