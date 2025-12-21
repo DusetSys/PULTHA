@@ -3,6 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { usePuppeteerKeepAlive } from "@/hooks/usePuppeteerKeepAlive";
 import { AuthProvider } from "@/contexts/AuthContext";
 import Dashboard from "./pages/Dashboard";
 import ContactsPage from "./pages/ContactsPage";
@@ -72,6 +73,9 @@ import NotFound from "./pages/NotFound";
 const queryClient = new QueryClient();
 
 function AppRoutes() {
+  // Keep-alive automático para o servidor Puppeteer (ping a cada 5 min)
+  usePuppeteerKeepAlive(true);
+
   return (
     <Routes>
       {/* Auth & Install */}
