@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -268,6 +269,10 @@ export default function WhatsAppConnectionPage() {
     setConnectingAccountId(accountId);
     setShowConnectDialog(true);
 
+    // IMPORTANT: open window synchronously (before any await) to avoid popup blockers
+    const win = openWhatsAppWebWindow();
+    setWhatsappWindow(win);
+
     // Force manual flow (no session) and clear any previous session data
     try {
       const account = accounts.find((a) => a.id === accountId);
@@ -288,13 +293,14 @@ export default function WhatsAppConnectionPage() {
     } catch {
       // ignore
     }
-
-    const win = openWhatsAppWebWindow();
-    setWhatsappWindow(win);
   };
 
   const createAndConnect = async () => {
     if (!user || !newAccountName.trim()) return;
+
+    // IMPORTANT: open window synchronously (before any await) to avoid popup blockers
+    const win = openWhatsAppWebWindow();
+    setWhatsappWindow(win);
 
     setCreatingAccount(true);
 
@@ -325,9 +331,15 @@ export default function WhatsAppConnectionPage() {
       // Refresh accounts list
       await fetchAccounts();
 
-      // Start connection flow - embedded
-      startConnection(newAccount.id);
+      // Show connect dialog for the newly created account
+      setConnectingAccountId(newAccount.id);
+      setShowConnectDialog(true);
     } catch (error) {
+      try {
+        win?.close();
+      } catch {
+        // ignore
+      }
       toast({ title: "Erro ao criar conta", variant: "destructive" });
     } finally {
       setCreatingAccount(false);
@@ -704,6 +716,9 @@ export default function WhatsAppConnectionPage() {
               <Plus className="w-5 h-5 text-whatsapp" />
               Adicionar Conta WhatsApp
             </DialogTitle>
+            <DialogDescription>
+              Crie uma conta e abra o WhatsApp Web para escanear o QR Code no seu celular.
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
@@ -742,6 +757,9 @@ export default function WhatsAppConnectionPage() {
               <QrCode className="w-5 h-5 text-whatsapp" />
               Escaneie o QR Code
             </DialogTitle>
+            <DialogDescription>
+              Se uma janela do WhatsApp Web não abriu, seu navegador pode ter bloqueado o pop-up.
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="bg-whatsapp/10 border border-whatsapp/30 rounded-lg p-4">
