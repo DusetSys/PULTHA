@@ -34,8 +34,7 @@ async function createHyperbrowserSession(): Promise<{ sessionId: string; wsEndpo
         "x-api-key": HYPERBROWSER_API_KEY,
       },
       body: JSON.stringify({
-        useProxy: true,
-        proxyCountry: "BR",
+        useProxy: false,
       }),
     });
 
