@@ -20,7 +20,7 @@ interface RequestPayload {
 async function createHyperbrowserSession(): Promise<{ sessionId: string; liveUrl: string } | null> {
   console.log("[HYPERBROWSER] Criando nova sessão...");
   
-  const response = await fetch("https://app.hyperbrowser.ai/api/v2/sessions", {
+  const response = await fetch("https://app.hyperbrowser.ai/api/session", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -30,7 +30,6 @@ async function createHyperbrowserSession(): Promise<{ sessionId: string; liveUrl
       useStealth: true,
       useProxy: true,
       solveCaptchas: true,
-      operatingSystem: "linux",
     }),
   });
 
@@ -43,15 +42,13 @@ async function createHyperbrowserSession(): Promise<{ sessionId: string; liveUrl
   const data = await response.json();
   console.log("[HYPERBROWSER] Sessão criada:", data.id);
   
-  // Get live URL
-  const liveUrl = await getSessionLiveUrl(data.id);
-  
-  return { sessionId: data.id, liveUrl: liveUrl || "" };
+  // liveUrl já vem na resposta da API
+  return { sessionId: data.id, liveUrl: data.liveUrl || "" };
 }
 
 async function getSessionLiveUrl(sessionId: string): Promise<string | null> {
   const response = await fetch(
-    `https://app.hyperbrowser.ai/api/v2/sessions/${sessionId}/live-url`,
+    `https://app.hyperbrowser.ai/api/session/${sessionId}`,
     {
       method: "GET",
       headers: { "x-api-key": HYPERBROWSER_API_KEY! },
@@ -66,8 +63,9 @@ async function getSessionLiveUrl(sessionId: string): Promise<string | null> {
 async function navigateToWhatsApp(sessionId: string): Promise<boolean> {
   console.log("[HYPERBROWSER] Navegando para WhatsApp Web...");
   
+  // Usar scrape endpoint para navegar
   const response = await fetch(
-    `https://app.hyperbrowser.ai/api/v2/sessions/${sessionId}/scrape`,
+    `https://app.hyperbrowser.ai/api/scrape`,
     {
       method: "POST",
       headers: {
@@ -76,8 +74,8 @@ async function navigateToWhatsApp(sessionId: string): Promise<boolean> {
       },
       body: JSON.stringify({
         url: "https://web.whatsapp.com",
+        sessionId: sessionId,
         waitFor: 5000,
-        actions: [],
       }),
     }
   );
@@ -93,7 +91,7 @@ async function checkConnectionStatus(sessionId: string): Promise<{
 
   try {
     const response = await fetch(
-      `https://app.hyperbrowser.ai/api/v2/sessions/${sessionId}/scrape`,
+      `https://app.hyperbrowser.ai/api/scrape`,
       {
         method: "POST",
         headers: {
@@ -102,8 +100,8 @@ async function checkConnectionStatus(sessionId: string): Promise<{
         },
         body: JSON.stringify({
           url: "https://web.whatsapp.com",
+          sessionId: sessionId,
           waitFor: 3000,
-          actions: [],
         }),
       }
     );
@@ -113,7 +111,7 @@ async function checkConnectionStatus(sessionId: string): Promise<{
     }
 
     const data = await response.json();
-    const html = data.data?.html || "";
+    const html = data.data?.html || data.html || "";
 
     // Check for QR code canvas
     if (html.includes('data-ref="') || html.includes("canvas")) {
@@ -141,9 +139,9 @@ async function closeSession(sessionId: string): Promise<boolean> {
   console.log("[HYPERBROWSER] Fechando sessão:", sessionId);
   
   const response = await fetch(
-    `https://app.hyperbrowser.ai/api/v2/sessions/${sessionId}`,
+    `https://app.hyperbrowser.ai/api/session/${sessionId}/stop`,
     {
-      method: "DELETE",
+      method: "PUT",
       headers: { "x-api-key": HYPERBROWSER_API_KEY! },
     }
   );
