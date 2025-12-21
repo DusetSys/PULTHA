@@ -31,7 +31,9 @@ import {
   MessageSquare,
   Save,
   HardDrive,
+  Users,
 } from "lucide-react";
+import { WhatsAppBulkSender } from "@/components/WhatsAppBulkSender";
 import {
   Dialog,
   DialogContent,
@@ -410,15 +412,18 @@ export default function WhatsAppPage() {
   return (
     <DashboardLayout title="WhatsApp" description="Conexões, Validação e Disparo">
       <Tabs defaultValue="connections" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-3 max-w-md">
+        <TabsList className="grid w-full grid-cols-4 max-w-lg">
           <TabsTrigger value="connections" className="gap-2">
             <Smartphone className="w-4 h-4" /> Conexões
           </TabsTrigger>
-          <TabsTrigger value="validation" className="gap-2" disabled={connectedAccounts.length === 0}>
+          <TabsTrigger value="validation" className="gap-2">
             <Search className="w-4 h-4" /> Validação
           </TabsTrigger>
-          <TabsTrigger value="send" className="gap-2" disabled={connectedAccounts.length === 0}>
+          <TabsTrigger value="send" className="gap-2">
             <Send className="w-4 h-4" /> Enviar
+          </TabsTrigger>
+          <TabsTrigger value="bulk" className="gap-2">
+            <Users className="w-4 h-4" /> Em Massa
           </TabsTrigger>
         </TabsList>
 
@@ -742,6 +747,31 @@ export default function WhatsAppPage() {
               </CardContent>
             </Card>
           </div>
+        </TabsContent>
+
+        {/* ==================== BULK SEND TAB ==================== */}
+        <TabsContent value="bulk" className="space-y-6">
+          {/* Extension Install Banner */}
+          <Card className="border-primary/30 bg-primary/5">
+            <CardContent className="py-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-full bg-primary/10">
+                    <Users className="w-5 h-5 text-primary" />
+                  </div>
+                  <div>
+                    <p className="font-medium">Envio em Massa</p>
+                    <p className="text-sm text-muted-foreground">
+                      Importe números de um arquivo TXT e envie mensagens automaticamente
+                    </p>
+                  </div>
+                </div>
+                <WhatsAppExtensionGuide />
+              </div>
+            </CardContent>
+          </Card>
+
+          <WhatsAppBulkSender />
         </TabsContent>
       </Tabs>
 
