@@ -526,7 +526,11 @@ serve(async (req: Request) => {
           const browserStatus = account.metadata?.browser_status;
           const hyperbrowserSessionId = account.metadata?.hyperbrowser_session_id;
           
-          if (browserStatus === 'connected' && hyperbrowserSessionId) {
+          // Accept multiple valid connected statuses
+          const validConnectedStatuses = ['connected', 'online', 'authenticated', 'active', 'ready'];
+          const isConnected = validConnectedStatuses.includes(browserStatus?.toLowerCase?.() || '');
+          
+          if (isConnected && hyperbrowserSessionId) {
             console.log(`[HYPERBROWSER] Sending WhatsApp message via automation to ${phone}`);
             
             try {
@@ -613,9 +617,15 @@ serve(async (req: Request) => {
               result = { success: false, error: `Automation error: ${automationError}` };
             }
           } else {
-            // No automation session available - return error instead of simulating
-            console.log(`[ERROR] WhatsApp not connected for account ${accountId}. Status: ${browserStatus}`);
-            result = { success: false, error: 'Conta WhatsApp não conectada. Conecte a conta primeiro.' };
+            // No automation session available - return error with more details
+            const hasSession = !!hyperbrowserSessionId;
+            console.log(`[ERROR] WhatsApp not connected for account ${accountId}. Status: ${browserStatus}, hasSession: ${hasSession}, isConnected: ${isConnected}`);
+            result = { 
+              success: false, 
+              error: hasSession 
+                ? `Status da conta: ${browserStatus || 'desconhecido'}. Reconecte a conta no WhatsApp.`
+                : 'Conta WhatsApp não conectada. Conecte a conta primeiro em /whatsapp/connect.'
+            };
           }
         }
       } else if (platform === "telegram") {
