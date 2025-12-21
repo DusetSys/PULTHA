@@ -66,6 +66,8 @@ export default function WhatsAppConnectionPage() {
   const [hyperbrowserLoading, setHyperbrowserLoading] = useState(false);
   const [liveUrl, setLiveUrl] = useState<string | null>(null);
   const [hyperbrowserSessionId, setHyperbrowserSessionId] = useState<string | null>(null);
+  const [qrScreenshot, setQrScreenshot] = useState<string | null>(null);
+  const [qrScreenshotLoading, setQrScreenshotLoading] = useState(false);
 
   // Timer para expiração do QR code
   useEffect(() => {
@@ -106,8 +108,52 @@ export default function WhatsAppConnectionPage() {
       stopHyperbrowserSession(hyperbrowserSessionId);
       setHyperbrowserSessionId(null);
       setLiveUrl(null);
+      setQrScreenshot(null);
+      setQrScreenshotLoading(false);
     }
   }, [showQrDialog]);
+
+  const toScreenshotSrc = (raw: string) => {
+    if (!raw) return "";
+    if (raw.startsWith("data:")) return raw;
+    if (raw.startsWith("http")) return raw;
+    return `data:image/png;base64,${raw}`;
+  };
+
+  // Poll screenshot to show the QR inside the system (iframe is often blocked by CSP/X-Frame-Options)
+  useEffect(() => {
+    if (!showQrDialog || !hyperbrowserSessionId) return;
+
+    let cancelled = false;
+
+    const tick = async () => {
+      setQrScreenshotLoading(true);
+      try {
+        const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+          body: {
+            action: "screenshot",
+            sessionId: hyperbrowserSessionId,
+            url: "https://web.whatsapp.com",
+          },
+        });
+
+        if (!cancelled) {
+          const shot = data?.screenshot || data?.data?.screenshot || null;
+          if (!error && shot) setQrScreenshot(shot);
+        }
+      } finally {
+        if (!cancelled) setQrScreenshotLoading(false);
+      }
+    };
+
+    void tick();
+    const interval = setInterval(() => void tick(), 3000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [showQrDialog, hyperbrowserSessionId]);
 
   const fetchAccounts = async () => {
     setLoading(true);
@@ -165,6 +211,8 @@ export default function WhatsAppConnectionPage() {
   const startHyperbrowserSession = async (account: WhatsAppAccount) => {
     setHyperbrowserLoading(true);
     setLiveUrl(null);
+    setQrScreenshot(null);
+    setQrScreenshotLoading(false);
 
     try {
       console.log("[WhatsApp] Starting Hyperbrowser session...");
@@ -590,14 +638,26 @@ export default function WhatsAppConnectionPage() {
                     )}
                   </div>
 
-                  {/* Browser iframe */}
+                  {/* QR screenshot (inside system) */}
                   <div className="flex-1 rounded-lg overflow-hidden border bg-card relative min-h-[400px]">
-                    <iframe
-                      src={liveUrl}
-                      className="w-full h-full absolute inset-0"
-                      title="WhatsApp Web"
-                      allow="clipboard-read; clipboard-write"
-                    />
+                    {qrScreenshot ? (
+                      <img
+                        src={toScreenshotSrc(qrScreenshot)}
+                        alt="QR Code do WhatsApp Web"
+                        className="w-full h-full object-contain"
+                        loading="eager"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-sm text-muted-foreground">
+                        Carregando QR Code…
+                      </div>
+                    )}
+
+                    {qrScreenshotLoading && (
+                      <div className="absolute inset-0 bg-background/40 flex items-center justify-center">
+                        <Loader2 className="w-6 h-6 animate-spin text-whatsapp" />
+                      </div>
+                    )}
                   </div>
 
                   {/* Fallback button */}
