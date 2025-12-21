@@ -25,6 +25,8 @@
   const hasText = urlParams.has('text');
   const autoSend = urlParams.has('autosend') || (hasPhone && hasText);
   const phone = urlParams.get('phone') || '';
+  const mediaUrl = urlParams.get('mediaUrl') || '';
+  const mediaType = urlParams.get('mediaType') || '';
 
   if (!autoSend) {
     console.log('[Badaro Extension] Modo normal - sem auto-envio');
@@ -32,6 +34,9 @@
   }
 
   console.log('[Badaro Extension] Modo auto-envio ativado para:', phone);
+  if (mediaUrl) {
+    console.log('[Badaro Extension] Mídia detectada:', mediaType, mediaUrl);
+  }
 
   // Função para enviar confirmação para a janela principal
   function sendConfirmation(status, message, phone) {
@@ -74,8 +79,128 @@
   }
 
   let attempts = 0;
-  const maxAttempts = 60; // 60 segundos máximo
+  const maxAttempts = 90; // 90 segundos máximo para mídia
   let messageSent = false;
+  let mediaAttached = false;
+
+  // Função para baixar mídia e converter para File
+  async function downloadMedia(url, type) {
+    try {
+      console.log('[Badaro Extension] Baixando mídia:', url);
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Falha ao baixar mídia');
+      
+      const blob = await response.blob();
+      const fileName = url.split('/').pop() || `media.${type.split('/')[1] || 'file'}`;
+      const file = new File([blob], fileName, { type: blob.type || type });
+      
+      console.log('[Badaro Extension] Mídia baixada:', file.name, file.type, file.size);
+      return file;
+    } catch (error) {
+      console.error('[Badaro Extension] Erro ao baixar mídia:', error);
+      return null;
+    }
+  }
+
+  // Função para anexar mídia no WhatsApp
+  async function attachMedia(file) {
+    try {
+      console.log('[Badaro Extension] Anexando mídia...');
+      
+      // Encontra o botão de anexo
+      const attachButtonSelectors = [
+        'span[data-icon="plus"]',
+        'span[data-icon="attach-menu-plus"]',
+        '[data-testid="attach-menu-plus"]',
+        'button[title="Anexar"]',
+        'button[title="Attach"]',
+        'span[data-icon="clip"]',
+        '[data-icon="clip"]'
+      ];
+      
+      let attachButton = null;
+      for (const selector of attachButtonSelectors) {
+        attachButton = document.querySelector(selector);
+        if (attachButton) break;
+      }
+      
+      if (!attachButton) {
+        console.log('[Badaro Extension] Botão de anexo não encontrado');
+        return false;
+      }
+      
+      // Clica no botão de anexo
+      attachButton.click();
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      // Encontra o input de arquivo para imagens/vídeos
+      const inputSelectors = [
+        'input[accept="image/*,video/mp4,video/3gpp,video/quicktime"]',
+        'input[accept*="image"]',
+        'input[type="file"]'
+      ];
+      
+      let fileInput = null;
+      for (const selector of inputSelectors) {
+        const inputs = document.querySelectorAll(selector);
+        for (const input of inputs) {
+          if (input && !input.disabled) {
+            fileInput = input;
+            break;
+          }
+        }
+        if (fileInput) break;
+      }
+      
+      if (!fileInput) {
+        // Tenta clicar no botão de fotos/vídeos primeiro
+        const photoButtonSelectors = [
+          '[data-testid="mi-attach-media"]',
+          'span[data-icon="attach-image"]',
+          'li[data-testid="mi-attach-media"]',
+          'button[aria-label="Fotos e vídeos"]',
+          'button[aria-label="Photos & videos"]'
+        ];
+        
+        for (const selector of photoButtonSelectors) {
+          const photoButton = document.querySelector(selector);
+          if (photoButton) {
+            photoButton.click();
+            await new Promise(resolve => setTimeout(resolve, 500));
+            break;
+          }
+        }
+        
+        // Tenta encontrar o input novamente
+        for (const selector of inputSelectors) {
+          fileInput = document.querySelector(selector);
+          if (fileInput) break;
+        }
+      }
+      
+      if (!fileInput) {
+        console.log('[Badaro Extension] Input de arquivo não encontrado');
+        // Fecha o menu de anexo
+        document.body.click();
+        return false;
+      }
+      
+      // Cria um DataTransfer para simular o upload
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(file);
+      fileInput.files = dataTransfer.files;
+      
+      // Dispara evento de change
+      const changeEvent = new Event('change', { bubbles: true });
+      fileInput.dispatchEvent(changeEvent);
+      
+      console.log('[Badaro Extension] Mídia anexada com sucesso');
+      return true;
+    } catch (error) {
+      console.error('[Badaro Extension] Erro ao anexar mídia:', error);
+      return false;
+    }
+  }
 
   function findAndClickSendButton() {
     if (messageSent || attempts >= maxAttempts) {
@@ -103,12 +228,14 @@
     for (const selector of sendButtonSelectors) {
       const sendButton = document.querySelector(selector);
       if (sendButton) {
-        // Verifica se o campo de mensagem tem texto
+        // Verifica se o campo de mensagem tem texto OU se tem mídia
         const messageBox = document.querySelector('[data-testid="conversation-compose-box-input"]') ||
                           document.querySelector('[contenteditable="true"][data-tab="10"]') ||
                           document.querySelector('div[contenteditable="true"]');
         
-        if (messageBox && messageBox.textContent.trim().length > 0) {
+        const hasContent = (messageBox && messageBox.textContent.trim().length > 0) || mediaAttached;
+        
+        if (hasContent) {
           console.log('[Badaro Extension] Botão enviar encontrado, clicando...');
           
           // Tenta clicar no botão
@@ -179,13 +306,42 @@
     }, 3000);
   }
 
+  // Função principal de inicialização
+  async function initAutoSend() {
+    console.log('[Badaro Extension] Iniciando auto-envio...');
+    
+    // Se tem mídia, precisa anexar primeiro
+    if (mediaUrl) {
+      // Aguarda a página carregar
+      await new Promise(resolve => setTimeout(resolve, 4000));
+      
+      // Baixa a mídia
+      const file = await downloadMedia(mediaUrl, mediaType);
+      if (file) {
+        // Aguarda o chat carregar
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        
+        // Anexa a mídia
+        const attached = await attachMedia(file);
+        if (attached) {
+          mediaAttached = true;
+          // Aguarda o preview da mídia carregar
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        } else {
+          console.log('[Badaro Extension] Falha ao anexar mídia, enviando apenas texto');
+        }
+      }
+    }
+    
+    // Inicia a busca pelo botão de enviar
+    setTimeout(findAndClickSendButton, mediaUrl ? 1000 : 3000);
+  }
+
   // Aguarda a página carregar completamente
   if (document.readyState === 'complete') {
-    setTimeout(findAndClickSendButton, 3000); // Aguarda 3s para o WhatsApp carregar
+    initAutoSend();
   } else {
-    window.addEventListener('load', () => {
-      setTimeout(findAndClickSendButton, 3000);
-    });
+    window.addEventListener('load', initAutoSend);
   }
 
 })();
