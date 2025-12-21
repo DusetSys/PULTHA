@@ -62,7 +62,9 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   const [sendLog, setSendLog] = useState<BulkSendLog[]>([]);
   
   // Settings
-  const [delaySeconds, setDelaySeconds] = useState(5);
+  const [delayMin, setDelayMin] = useState(5);
+  const [delayMax, setDelayMax] = useState(10);
+  const [useRandomDelay, setUseRandomDelay] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [minimizedMode, setMinimizedMode] = useState(true);
   const [lastConfirmation, setLastConfirmation] = useState<{
@@ -342,9 +344,13 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         ));
       }
 
-      // Wait before next message (includes time for sending)
+      // Wait before next message with random delay
       if (i < numbers.length - 1 && !stopRef.current) {
-        await new Promise(resolve => setTimeout(resolve, delaySeconds * 1000));
+        const delay = useRandomDelay 
+          ? Math.floor(Math.random() * (delayMax - delayMin + 1)) + delayMin
+          : delayMin;
+        console.log(`[BulkSender] Aguardando ${delay}s antes do próximo envio`);
+        await new Promise(resolve => setTimeout(resolve, delay * 1000));
       }
     }
 
@@ -509,7 +515,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
                   <Settings2 className="w-4 h-4" />
                   Configurações
                 </span>
-                <Badge variant="outline">{delaySeconds}s entre envios</Badge>
+                <Badge variant="outline">{useRandomDelay ? `${delayMin}-${delayMax}s` : `${delayMin}s`} entre envios</Badge>
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="pt-4 space-y-4">
@@ -549,24 +555,89 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
                 </div>
               </div>
 
-              <div>
-                <label className="text-sm font-medium flex items-center justify-between">
-                  <span>Intervalo entre mensagens</span>
-                  <span className="text-muted-foreground">{delaySeconds} segundos</span>
-                </label>
-                <Slider
-                  value={[delaySeconds]}
-                  onValueChange={([value]) => setDelaySeconds(value)}
-                  min={3}
-                  max={30}
-                  step={1}
-                  className="mt-2"
+              {/* Random Delay Toggle */}
+              <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm font-medium">Delay Aleatório</p>
+                    <p className="text-xs text-muted-foreground">
+                      Varia o intervalo para parecer mais natural
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  variant={useRandomDelay ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setUseRandomDelay(!useRandomDelay)}
                   disabled={isSending}
-                />
-                <p className="text-xs text-muted-foreground mt-1">
-                  Intervalos maiores reduzem risco de bloqueio
-                </p>
+                >
+                  {useRandomDelay ? "Ativado" : "Desativado"}
+                </Button>
               </div>
+
+              {useRandomDelay ? (
+                <div className="space-y-4">
+                  <div>
+                    <label className="text-sm font-medium flex items-center justify-between">
+                      <span>Intervalo mínimo</span>
+                      <span className="text-muted-foreground">{delayMin}s</span>
+                    </label>
+                    <Slider
+                      value={[delayMin]}
+                      onValueChange={([value]) => {
+                        setDelayMin(value);
+                        if (value > delayMax) setDelayMax(value);
+                      }}
+                      min={3}
+                      max={30}
+                      step={1}
+                      className="mt-2"
+                      disabled={isSending}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium flex items-center justify-between">
+                      <span>Intervalo máximo</span>
+                      <span className="text-muted-foreground">{delayMax}s</span>
+                    </label>
+                    <Slider
+                      value={[delayMax]}
+                      onValueChange={([value]) => {
+                        setDelayMax(value);
+                        if (value < delayMin) setDelayMin(value);
+                      }}
+                      min={3}
+                      max={60}
+                      step={1}
+                      className="mt-2"
+                      disabled={isSending}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Delay entre {delayMin}s e {delayMax}s (aleatório)
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <label className="text-sm font-medium flex items-center justify-between">
+                    <span>Intervalo fixo</span>
+                    <span className="text-muted-foreground">{delayMin}s</span>
+                  </label>
+                  <Slider
+                    value={[delayMin]}
+                    onValueChange={([value]) => setDelayMin(value)}
+                    min={3}
+                    max={30}
+                    step={1}
+                    className="mt-2"
+                    disabled={isSending}
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Intervalos maiores reduzem risco de bloqueio
+                  </p>
+                </div>
+              )}
             </CollapsibleContent>
           </Collapsible>
         </CardContent>
