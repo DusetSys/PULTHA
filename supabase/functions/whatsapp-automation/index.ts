@@ -120,51 +120,57 @@ async function navigateToWhatsApp(sessionId: string): Promise<boolean> {
 }
 
 // Check if QR code is present or if logged in
-async function checkConnectionStatus(sessionId: string): Promise<{ connected: boolean; hasQR: boolean; screenshot?: string }> {
+async function checkConnectionStatus(
+  sessionId: string,
+): Promise<{ connected: boolean; hasQR: boolean; screenshot?: string }> {
   if (!HYPERBROWSER_API_KEY) {
     return { connected: false, hasQR: false };
   }
 
-  try {
-    // Take a screenshot and analyze the page
+  const scrape = async (body: Record<string, unknown>) => {
     const response = await fetch(`${HYPERBROWSER_API_URL}/scrape`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "x-api-key": HYPERBROWSER_API_KEY,
       },
-      body: JSON.stringify({
-        sessionId,
-        url: "https://web.whatsapp.com",
-        waitFor: 3000,
-        screenshot: true,
-      }),
+      body: JSON.stringify(body),
     });
 
-    if (!response.ok) {
-      return { connected: false, hasQR: false };
+    const json = response.ok ? await response.json().catch(() => ({})) : {};
+    return { ok: response.ok, json } as { ok: boolean; json: any };
+  };
+
+  try {
+    // 1) First try to detect the "logged-in" UI by waiting for a known selector.
+    // WhatsApp Web is a SPA; plain HTML string checks are unreliable.
+    const loggedInAttempt = await scrape({
+      sessionId,
+      url: "https://web.whatsapp.com",
+      waitFor: 2000,
+      actions: [{ type: "wait", selector: "#pane-side", timeout: 6000 }],
+    });
+
+    if (loggedInAttempt.ok) {
+      return { connected: true, hasQR: false };
     }
 
-    const data = await response.json();
-    const html = data.html || "";
-    
-    // Check for indicators that user is logged in
-    const isConnected = html.includes('data-icon="chat"') || 
-                        html.includes('data-tab="3"') ||
-                        html.includes('_ahlY') || // Chat list class
-                        html.includes('data-icon="search"');
-    
-    // Check for QR code
-    const hasQR = html.includes('data-ref') || 
-                  html.includes('canvas') ||
-                  html.includes('Scan me!') ||
-                  html.includes('QR code');
+    // 2) If not logged in, try to detect the QR screen.
+    const qrAttempt = await scrape({
+      sessionId,
+      url: "https://web.whatsapp.com",
+      waitFor: 2000,
+      screenshot: true,
+      actions: [{ type: "wait", selector: "canvas", timeout: 6000 }],
+    });
 
-    return {
-      connected: isConnected,
-      hasQR: hasQR && !isConnected,
-      screenshot: data.screenshot,
-    };
+    const screenshot = qrAttempt?.json?.screenshot;
+    if (qrAttempt.ok) {
+      return { connected: false, hasQR: true, screenshot };
+    }
+
+    // 3) Fallback: we couldn't confirm either state.
+    return { connected: false, hasQR: false, screenshot };
   } catch (error) {
     console.error("[WhatsApp Automation] Error checking status:", error);
     return { connected: false, hasQR: false };
@@ -397,7 +403,8 @@ serve(async (req) => {
         }
 
         const status = await checkConnectionStatus(sessionId);
-        
+        console.log(`[WhatsApp Automation] check_connection result: connected=${status.connected}, hasQR=${status.hasQR}`);
+
         // Update account status based on connection
         if (status.connected) {
           await supabase
@@ -408,7 +415,18 @@ serve(async (req) => {
               metadata: {
                 ...metadata,
                 browser_status: "connected",
+                connected_at: new Date().toISOString(),
                 last_connected_at: new Date().toISOString(),
+              },
+            })
+            .eq("id", request.accountId);
+        } else if (status.hasQR) {
+          await supabase
+            .from("social_accounts")
+            .update({
+              metadata: {
+                ...metadata,
+                browser_status: "connecting",
               },
             })
             .eq("id", request.accountId);
