@@ -138,11 +138,31 @@ export default function WhatsAppConnectionPage() {
   };
 
   const callAutomation = async (action: string, accountId: string, extraData?: Record<string, any>) => {
-    const { data: { session } } = await supabase.auth.getSession();
+    const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+    
+    // If session expired, try to refresh it
+    if (!session || sessionError) {
+      const { data: refreshData, error: refreshError } = await supabase.auth.refreshSession();
+      if (refreshError || !refreshData.session) {
+        toast({
+          title: "Sessão expirada",
+          description: "Por favor, faça login novamente.",
+          variant: "destructive",
+        });
+        throw new Error("Sessão expirada. Faça login novamente.");
+      }
+    }
+    
+    // Get fresh session after possible refresh
+    const { data: { session: currentSession } } = await supabase.auth.getSession();
+    
+    if (!currentSession?.access_token) {
+      throw new Error("Não foi possível obter token de autenticação.");
+    }
     
     const response = await supabase.functions.invoke("whatsapp-automation", {
       body: { action, accountId, ...extraData },
-      headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : undefined,
+      headers: { Authorization: `Bearer ${currentSession.access_token}` },
     });
 
     if (response.error) {
