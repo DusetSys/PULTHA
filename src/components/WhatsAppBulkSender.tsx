@@ -363,6 +363,14 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       toast({ title: "Digite uma mensagem ou adicione mídia", variant: "destructive" });
       return;
     }
+    if (mediaFiles.length > 0 && !user?.id) {
+      toast({
+        title: "Faça login para enviar mídia",
+        description: "A mídia precisa ser enviada para o servidor antes do envio.",
+        variant: "destructive",
+      });
+      return;
+    }
 
     setIsSending(true);
     setIsPaused(false);
