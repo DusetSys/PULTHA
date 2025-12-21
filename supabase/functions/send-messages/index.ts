@@ -526,9 +526,9 @@ serve(async (req: Request) => {
           const browserStatus = account.metadata?.browser_status;
           const hyperbrowserSessionId = account.metadata?.hyperbrowser_session_id;
           
-          // Accept multiple valid connected statuses
-          const validConnectedStatuses = ['connected', 'online', 'authenticated', 'active', 'ready'];
-          const isConnected = validConnectedStatuses.includes(browserStatus?.toLowerCase?.() || '');
+          // Accept multiple valid connected statuses (including 'connecting' if session exists)
+          const validConnectedStatuses = ['connected', 'online', 'authenticated', 'active', 'ready', 'connecting'];
+          const isConnected = hyperbrowserSessionId && validConnectedStatuses.includes(browserStatus?.toLowerCase?.() || '');
           
           if (isConnected && hyperbrowserSessionId) {
             console.log(`[HYPERBROWSER] Sending WhatsApp message via automation to ${phone}`);
