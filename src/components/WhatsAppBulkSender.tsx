@@ -175,27 +175,27 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     }
   };
 
-  // Handle media file upload
+  // Handle media file upload - only 1 file allowed
   const handleMediaUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
     if (!files || files.length === 0) return;
 
-    const newMediaFiles: MediaFile[] = [];
+    // Only take the first file
+    const file = files[0];
+    const isImage = file.type.startsWith("image/");
+    const isVideo = file.type.startsWith("video/");
+    const type = isImage ? "image" : isVideo ? "video" : "document";
 
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      const isImage = file.type.startsWith("image/");
-      const isVideo = file.type.startsWith("video/");
-      const type = isImage ? "image" : isVideo ? "video" : "document";
+    const preview = isImage || isVideo 
+      ? URL.createObjectURL(file) 
+      : "";
 
-      const preview = isImage || isVideo 
-        ? URL.createObjectURL(file) 
-        : "";
+    // Clear previous media
+    mediaFiles.forEach(m => {
+      if (m.preview) URL.revokeObjectURL(m.preview);
+    });
 
-      newMediaFiles.push({ file, preview, type });
-    }
-
-    setMediaFiles(prev => [...prev, ...newMediaFiles]);
+    setMediaFiles([{ file, preview, type }]);
 
     // Reset input
     if (mediaInputRef.current) {
@@ -204,7 +204,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
 
     toast({
       title: "Mídia adicionada",
-      description: `${newMediaFiles.length} arquivo(s) adicionado(s)`,
+      description: `${file.name} será anexada nas mensagens`,
     });
   };
 
@@ -291,10 +291,24 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   };
 
   // Send single message via WhatsApp Web - reuses same tab
-  const sendSingleMessage = async (phone: string, msg: string): Promise<{ success: boolean; isInvalid?: boolean }> => {
+  const sendSingleMessage = async (
+    phone: string, 
+    msg: string, 
+    mediaUrl?: string, 
+    mediaType?: string
+  ): Promise<{ success: boolean; isInvalid?: boolean }> => {
     return new Promise((resolve) => {
-      const encodedMessage = encodeURIComponent(msg);
-      const waUrl = `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}&autosend=true`;
+      let waUrl = `https://web.whatsapp.com/send?phone=${phone}&autosend=true`;
+      
+      // Add message if provided
+      if (msg) {
+        waUrl += `&text=${encodeURIComponent(msg)}`;
+      }
+      
+      // Add media URL if provided
+      if (mediaUrl) {
+        waUrl += `&mediaUrl=${encodeURIComponent(mediaUrl)}&mediaType=${encodeURIComponent(mediaType || '')}`;
+      }
       
       // Store current phone for matching confirmations
       currentPhoneRef.current = phone;
@@ -321,14 +335,15 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         setTimeout(() => window.focus(), 100);
       }
       
-      // Set up timeout fallback
+      // Set up timeout fallback - longer for media
+      const timeoutMs = mediaUrl ? 30000 : 15000;
       const timeoutId = setTimeout(() => {
         if (pendingResolveRef.current) {
           console.log('[BulkSender] Timeout - assumindo sucesso');
           pendingResolveRef.current = null;
           resolve({ success: true });
         }
-      }, 15000); // 15 segundos timeout
+      }, timeoutMs);
       
       // Store resolve function for confirmation callback
       pendingResolveRef.current = (result) => {
@@ -359,11 +374,15 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     }
 
     // Upload media first if there are any
-    let mediaUrls: string[] = [];
+    let uploadedMedia: { url: string; type: string }[] = [];
     if (mediaFiles.length > 0) {
       toast({ title: "Enviando mídias para o servidor..." });
       try {
-        mediaUrls = await uploadMediaToStorage();
+        const urls = await uploadMediaToStorage();
+        uploadedMedia = mediaFiles.map((m, idx) => ({
+          url: urls[idx] || '',
+          type: m.file.type
+        })).filter(m => m.url);
       } catch (error) {
         toast({ 
           title: "Erro ao enviar mídias", 
@@ -373,15 +392,6 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         setIsSending(false);
         return;
       }
-    }
-
-    // Build final message with media URLs
-    let finalMessage = message.trim();
-    if (mediaUrls.length > 0) {
-      const mediaLinks = mediaUrls.join("\n");
-      finalMessage = finalMessage 
-        ? `${finalMessage}\n\n📎 Mídia:\n${mediaLinks}` 
-        : `📎 Mídia:\n${mediaLinks}`;
     }
 
     toast({
@@ -413,7 +423,15 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       ));
 
       try {
-        const result = await sendSingleMessage(numbers[i], finalMessage);
+        // Get first media if any (WhatsApp only allows 1 media per message)
+        const firstMedia = uploadedMedia.length > 0 ? uploadedMedia[0] : undefined;
+        
+        const result = await sendSingleMessage(
+          numbers[i], 
+          message.trim(),
+          firstMedia?.url,
+          firstMedia?.type
+        );
         
         setSendLog(prev => prev.map((log, idx) => 
           idx === i ? { 
@@ -434,9 +452,10 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         ));
       }
 
-      // Wait before next message
+      // Wait before next message - longer for media
       if (i < numbers.length - 1 && !stopRef.current) {
-        await new Promise(resolve => setTimeout(resolve, delaySeconds * 1000));
+        const delay = uploadedMedia.length > 0 ? Math.max(delaySeconds, 8) : delaySeconds;
+        await new Promise(resolve => setTimeout(resolve, delay * 1000));
       }
     }
 
@@ -591,7 +610,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
             <Send className="w-5 h-5" /> Mensagem e Mídia
           </CardTitle>
           <CardDescription>
-            Adicione texto, imagens, vídeos ou documentos
+            Adicione texto e uma imagem ou vídeo (será anexada diretamente no WhatsApp)
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -610,26 +629,26 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
                 variant="outline"
                 size="sm"
                 onClick={() => mediaInputRef.current?.click()}
-                disabled={isSending || isUploadingMedia}
+                disabled={isSending || isUploadingMedia || mediaFiles.length >= 1}
               >
                 {isUploadingMedia ? (
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                 ) : (
                   <Image className="w-4 h-4 mr-2" />
                 )}
-                Adicionar Mídia
+                {mediaFiles.length >= 1 ? "Mídia adicionada" : "Adicionar Mídia"}
               </Button>
               <input
                 ref={mediaInputRef}
                 type="file"
-                accept="image/*,video/*,.pdf,.doc,.docx"
-                multiple
+                accept="image/*,video/*"
                 onChange={handleMediaUpload}
                 className="hidden"
               />
               {mediaFiles.length > 0 && (
-                <Badge variant="secondary">
-                  {mediaFiles.length} arquivo(s)
+                <Badge variant="secondary" className="flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3" />
+                  1 arquivo (máx.)
                 </Badge>
               )}
             </div>
