@@ -26,6 +26,9 @@ import {
   Settings2,
   Minimize2,
   Maximize2,
+  Image,
+  Video,
+  X,
 } from "lucide-react";
 import {
   Collapsible,
@@ -40,6 +43,12 @@ interface BulkSendLog {
   time?: string;
 }
 
+interface MediaFile {
+  file: File;
+  type: "image" | "video";
+  preview: string;
+}
+
 interface WhatsAppBulkSenderProps {
   onComplete?: () => void;
 }
@@ -47,6 +56,7 @@ interface WhatsAppBulkSenderProps {
 export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const mediaInputRef = useRef<HTMLInputElement>(null);
   
   // Numbers state
   const [numbers, setNumbers] = useState<string[]>([]);
@@ -54,6 +64,9 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
   
   // Message state
   const [message, setMessage] = useState("");
+  
+  // Media state
+  const [mediaFile, setMediaFile] = useState<MediaFile | null>(null);
   
   // Sending state
   const [isSending, setIsSending] = useState(false);
@@ -210,16 +223,84 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     setCurrentIndex(0);
   };
 
+  // Handle media file upload
+  const handleMediaUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const isImage = file.type.startsWith("image/");
+    const isVideo = file.type.startsWith("video/");
+
+    if (!isImage && !isVideo) {
+      toast({
+        title: "Formato inválido",
+        description: "Apenas imagens e vídeos são suportados",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Check file size (max 16MB for WhatsApp)
+    if (file.size > 16 * 1024 * 1024) {
+      toast({
+        title: "Arquivo muito grande",
+        description: "O tamanho máximo é 16MB",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const preview = URL.createObjectURL(file);
+    setMediaFile({
+      file,
+      type: isImage ? "image" : "video",
+      preview,
+    });
+
+    toast({
+      title: isImage ? "Imagem adicionada" : "Vídeo adicionado",
+      description: file.name,
+    });
+
+    // Reset input
+    if (mediaInputRef.current) {
+      mediaInputRef.current.value = "";
+    }
+  };
+
+  // Remove media
+  const handleRemoveMedia = () => {
+    if (mediaFile) {
+      URL.revokeObjectURL(mediaFile.preview);
+      setMediaFile(null);
+    }
+  };
+
+  // Convert file to base64
+  const fileToBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  };
+
   // Send single message - opens a new tab for each send (stable mode)
   const sendSingleMessage = async (
     phone: string,
-    msg: string
+    msg: string,
+    media?: MediaFile | null
   ): Promise<{ success: boolean; isInvalid?: boolean }> => {
-    return new Promise((resolve) => {
+    return new Promise(async (resolve) => {
       currentPhoneRef.current = phone;
 
-      const encodedMessage = encodeURIComponent(msg);
-      const waUrl = `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}`;
+      // Build URL - if media, don't include text in URL (will paste after)
+      const hasMedia = !!media;
+      const encodedMessage = hasMedia ? "" : encodeURIComponent(msg);
+      const waUrl = hasMedia 
+        ? `https://web.whatsapp.com/send?phone=${phone}`
+        : `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}`;
 
       const windowFeatures = minimizedMode
         ? "width=500,height=400,left=9999,top=9999,toolbar=no,menubar=no"
@@ -227,8 +308,18 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
 
       let timeoutId: number | undefined;
 
+      // If media, convert to base64 first
+      let mediaBase64: string | undefined;
+      if (media) {
+        try {
+          mediaBase64 = await fileToBase64(media.file);
+        } catch (e) {
+          console.error("[BulkSender] Erro ao converter mídia:", e);
+        }
+      }
+
       // Open a fresh tab for this number
-      console.log("[BulkSender] Abrindo aba para envio:", phone);
+      console.log("[BulkSender] Abrindo aba para envio:", phone, hasMedia ? "(com mídia)" : "");
       const tab = window.open(
         waUrl,
         `badaro_whatsapp_send_${Date.now()}`,
@@ -237,6 +328,24 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
 
       if (tab) {
         openedTabsRef.current.push(tab);
+
+        // If we have media, send it to the extension after the tab loads
+        if (hasMedia && mediaBase64) {
+          setTimeout(() => {
+            try {
+              tab.postMessage({
+                type: "BADARO_SEND_MEDIA",
+                phone,
+                message: msg,
+                mediaBase64,
+                mediaType: media.type,
+                mimeType: media.file.type,
+              }, "https://web.whatsapp.com");
+            } catch (e) {
+              console.error("[BulkSender] Erro ao enviar mídia para extensão:", e);
+            }
+          }, 3000); // Wait for WhatsApp to load
+        }
       }
 
       // Focus back on main window
@@ -261,6 +370,8 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         resolve(result);
       };
 
+      // Longer timeout for media (35s vs 25s)
+      const timeout = hasMedia ? 35000 : 25000;
       timeoutId = window.setTimeout(() => {
         if (!pendingResolveRef.current) return;
 
@@ -277,7 +388,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
         }
 
         resolve({ success: false });
-      }, 25000);
+      }, timeout);
     });
   };
 
@@ -330,7 +441,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
       ));
 
       try {
-        const result = await sendSingleMessage(numbers[i], message);
+        const result = await sendSingleMessage(numbers[i], message, mediaFile);
         
         setSendLog(prev => prev.map((log, idx) => 
           idx === i ? { 
@@ -408,6 +519,7 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
     setMessage("");
     setSendLog([]);
     setCurrentIndex(0);
+    handleRemoveMedia();
   };
 
   // Export results
@@ -513,6 +625,80 @@ export function WhatsAppBulkSender({ onComplete }: WhatsAppBulkSenderProps) {
             className="min-h-[120px]"
             disabled={isSending}
           />
+
+          {/* Media Upload Section */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => mediaInputRef.current?.click()}
+                disabled={isSending || !!mediaFile}
+                className="flex-1"
+              >
+                <Image className="w-4 h-4 mr-2" />
+                Imagem
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => mediaInputRef.current?.click()}
+                disabled={isSending || !!mediaFile}
+                className="flex-1"
+              >
+                <Video className="w-4 h-4 mr-2" />
+                Vídeo
+              </Button>
+              <input
+                ref={mediaInputRef}
+                type="file"
+                accept="image/*,video/*"
+                onChange={handleMediaUpload}
+                className="hidden"
+              />
+            </div>
+
+            {/* Media Preview */}
+            {mediaFile && (
+              <div className="relative rounded-lg border bg-muted/30 p-2">
+                <div className="flex items-center gap-3">
+                  {mediaFile.type === "image" ? (
+                    <img
+                      src={mediaFile.preview}
+                      alt="Preview"
+                      className="w-16 h-16 object-cover rounded"
+                    />
+                  ) : (
+                    <video
+                      src={mediaFile.preview}
+                      className="w-16 h-16 object-cover rounded"
+                    />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">
+                      {mediaFile.file.name}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {mediaFile.type === "image" ? "Imagem" : "Vídeo"} • {(mediaFile.file.size / 1024 / 1024).toFixed(2)} MB
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={handleRemoveMedia}
+                    disabled={isSending}
+                    className="shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </Button>
+                </div>
+                <p className="text-xs text-amber-600 mt-2 flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  Mídia será enviada com a mensagem via extensão
+                </p>
+              </div>
+            )}
+          </div>
 
           {/* Settings */}
           <Collapsible open={showSettings} onOpenChange={setShowSettings}>

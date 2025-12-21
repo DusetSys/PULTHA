@@ -1,11 +1,14 @@
-// Badaro WhatsApp Auto Send Extension v4.0
-// Reutilização de aba via navegação interna
+// Badaro WhatsApp Auto Send Extension v5.0
+// Suporte a envio de mídia (imagem/vídeo)
 
 (function() {
   'use strict';
 
-  const VERSION = '4.0.0';
+  const VERSION = '5.0.0';
   let broadcastChannel = null;
+
+  // Pending media to send
+  let pendingMedia = null;
 
   // ===== BROADCAST CHANNEL SETUP =====
   function setupBroadcastChannel() {
@@ -24,7 +27,6 @@
   setupBroadcastChannel();
 
   // ===== WINDOW MESSAGE SETUP (cross-origin) =====
-  // A comunicação do app para o WhatsApp precisa ser via postMessage (origens diferentes)
   window.addEventListener('message', (event) => {
     const data = event.data;
     if (!data?.type) return;
@@ -36,6 +38,19 @@
 
     if (data.type === 'BADARO_NAVIGATE_SEND') {
       navigateToNumber(data.phone, data.message);
+    }
+
+    if (data.type === 'BADARO_SEND_MEDIA') {
+      console.log('[Badaro Extension] Recebido mídia para envio:', data.mediaType);
+      pendingMedia = {
+        phone: data.phone,
+        message: data.message,
+        mediaBase64: data.mediaBase64,
+        mediaType: data.mediaType,
+        mimeType: data.mimeType
+      };
+      // Start media send process
+      startMediaSend();
     }
 
     if (data.type === 'BADARO_CLOSE_TAB') {
@@ -52,7 +67,6 @@
 
     switch (data.type) {
       case 'BADARO_NAVIGATE_SEND':
-        // Navegar para novo número na mesma aba
         navigateToNumber(data.phone, data.message);
         break;
       case 'BADARO_CLOSE_TAB':
@@ -68,12 +82,10 @@
   function navigateToNumber(phone, message) {
     console.log('[Badaro Extension] Navegando para:', phone);
     const encodedMessage = encodeURIComponent(message);
-    // Navega na mesma aba - o script será recarregado e auto-enviará
     window.location.href = `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}`;
   }
 
   function sendBroadcast(data) {
-    // Reconectar se necessário
     if (!broadcastChannel) {
       setupBroadcastChannel();
     }
@@ -91,7 +103,6 @@
       } catch (e2) {}
     }
 
-    // Também tentar via opener
     if (window.opener && !window.opener.closed) {
       try {
         window.opener.postMessage(data, '*');
@@ -123,18 +134,207 @@
     });
   }
 
-  // ===== AUTO-ENVIO =====
+  // ===== MEDIA SEND LOGIC =====
+  function startMediaSend() {
+    if (!pendingMedia) return;
+
+    const { phone, message, mediaBase64, mediaType, mimeType } = pendingMedia;
+    console.log('[Badaro Extension] Iniciando envio de mídia para:', phone);
+
+    let mediaAttempts = 0;
+    const maxMediaAttempts = 30;
+    let mediaSent = false;
+
+    function attemptMediaSend() {
+      if (mediaSent) return;
+
+      if (mediaAttempts >= maxMediaAttempts) {
+        console.log('[Badaro Extension] Timeout mídia');
+        sendConfirmation('timeout', phone);
+        showNotification('⏱ Timeout mídia', 'error');
+        pendingMedia = null;
+        return;
+      }
+
+      mediaAttempts++;
+
+      // Check for invalid number
+      const invalidPopup = document.querySelector('[data-testid="popup-controls-ok"]');
+      const pageText = document.body?.innerText?.toLowerCase() || '';
+      const isInvalid = invalidPopup || 
+                        pageText.includes('número de telefone compartilhado') ||
+                        pageText.includes('phone number shared via url is invalid');
+
+      if (isInvalid) {
+        console.log('[Badaro Extension] Número inválido');
+        sendConfirmation('invalid_number', phone);
+        showNotification('✗ Inválido', 'error');
+        mediaSent = true;
+        pendingMedia = null;
+        return;
+      }
+
+      // Look for the attach button
+      const attachButton = document.querySelector('[data-testid="attach-menu-plus"]') ||
+                          document.querySelector('span[data-icon="plus"]') ||
+                          document.querySelector('span[data-icon="clip"]') ||
+                          document.querySelector('[data-testid="clip"]');
+
+      if (!attachButton) {
+        console.log('[Badaro Extension] Aguardando botão de anexo... tentativa:', mediaAttempts);
+        setTimeout(attemptMediaSend, 1000);
+        return;
+      }
+
+      // Click attach button to open menu
+      console.log('[Badaro Extension] Clicando no botão de anexo');
+      attachButton.click();
+
+      setTimeout(() => {
+        // Look for image/video input
+        const mediaInput = document.querySelector('input[accept="image/*,video/mp4,video/3gpp,video/quicktime"]') ||
+                          document.querySelector('input[accept*="image"]') ||
+                          document.querySelector('[data-testid="attach-image"] input') ||
+                          document.querySelector('li[data-testid="mi-attach-media"] input[type="file"]');
+
+        if (mediaInput) {
+          console.log('[Badaro Extension] Input de mídia encontrado, inserindo arquivo...');
+          
+          // Convert base64 to file and attach
+          try {
+            const byteString = atob(mediaBase64.split(',')[1]);
+            const ab = new ArrayBuffer(byteString.length);
+            const ia = new Uint8Array(ab);
+            for (let i = 0; i < byteString.length; i++) {
+              ia[i] = byteString.charCodeAt(i);
+            }
+            const blob = new Blob([ab], { type: mimeType });
+            const file = new File([blob], `media.${mediaType === 'image' ? 'jpg' : 'mp4'}`, { type: mimeType });
+
+            // Create a DataTransfer to set files
+            const dataTransfer = new DataTransfer();
+            dataTransfer.items.add(file);
+            mediaInput.files = dataTransfer.files;
+
+            // Trigger change event
+            const changeEvent = new Event('change', { bubbles: true });
+            mediaInput.dispatchEvent(changeEvent);
+
+            console.log('[Badaro Extension] Arquivo anexado, aguardando preview...');
+
+            // Wait for preview and add caption
+            setTimeout(() => {
+              addCaptionAndSend(phone, message);
+            }, 2000);
+
+          } catch (e) {
+            console.error('[Badaro Extension] Erro ao anexar arquivo:', e);
+            sendConfirmation('error', phone);
+            showNotification('✗ Erro anexo', 'error');
+            pendingMedia = null;
+          }
+        } else {
+          console.log('[Badaro Extension] Input de mídia não encontrado, tentando novamente...');
+          // Close menu and retry
+          document.body.click();
+          setTimeout(attemptMediaSend, 1000);
+        }
+      }, 500);
+    }
+
+    // Start after a delay to let the page load
+    setTimeout(attemptMediaSend, 2000);
+  }
+
+  function addCaptionAndSend(phone, message) {
+    let captionAttempts = 0;
+    const maxCaptionAttempts = 15;
+    let captionSent = false;
+
+    function attemptCaptionSend() {
+      if (captionSent) return;
+
+      if (captionAttempts >= maxCaptionAttempts) {
+        console.log('[Badaro Extension] Timeout caption');
+        sendConfirmation('timeout', phone);
+        showNotification('⏱ Timeout legenda', 'error');
+        pendingMedia = null;
+        return;
+      }
+
+      captionAttempts++;
+
+      // Look for caption input in preview modal
+      const captionInput = document.querySelector('[data-testid="media-caption-input-container"] div[contenteditable="true"]') ||
+                          document.querySelector('div[data-testid="media-caption-input"]') ||
+                          document.querySelector('.copyable-text.selectable-text[data-tab="10"]') ||
+                          document.querySelector('div[contenteditable="true"][data-lexical-editor="true"]');
+
+      // Look for send button in preview modal
+      const sendButton = document.querySelector('[data-testid="send"]') ||
+                        document.querySelector('span[data-icon="send"]') ||
+                        document.querySelector('[aria-label="Enviar"]') ||
+                        document.querySelector('[aria-label="Send"]');
+
+      if (captionInput && sendButton) {
+        console.log('[Badaro Extension] Adicionando legenda...');
+        
+        // Add caption
+        if (message && message.trim()) {
+          captionInput.focus();
+          // Clear existing content
+          captionInput.innerHTML = '';
+          
+          // Insert text
+          document.execCommand('insertText', false, message);
+          
+          // Also try direct text content
+          if (!captionInput.textContent) {
+            captionInput.textContent = message;
+            captionInput.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        }
+
+        // Wait a bit then click send
+        setTimeout(() => {
+          console.log('[Badaro Extension] Enviando mídia com legenda...');
+          sendButton.click();
+          captionSent = true;
+          pendingMedia = null;
+          
+          sendConfirmation('success', phone);
+          showNotification('✓ Mídia enviada', 'success');
+        }, 500);
+
+      } else {
+        console.log('[Badaro Extension] Aguardando preview da mídia... tentativa:', captionAttempts);
+        setTimeout(attemptCaptionSend, 1000);
+      }
+    }
+
+    attemptCaptionSend();
+  }
+
+  // ===== AUTO-ENVIO (texto simples) =====
   const urlParams = new URLSearchParams(window.location.search);
   const phone = urlParams.get('phone') || '';
   const text = urlParams.get('text') || '';
 
-  if (!phone || !text) {
+  // If no text in URL, might be media mode - wait for message
+  if (!phone) {
     console.log('[Badaro Extension v' + VERSION + '] Standby - aguardando comandos');
     setTimeout(notifyReady, 1000);
     return;
   }
 
-  console.log('[Badaro Extension v' + VERSION + '] Auto-envio para:', phone);
+  // If phone but no text, wait for potential media command
+  if (!text) {
+    console.log('[Badaro Extension v' + VERSION + '] Aguardando mídia para:', phone);
+    setTimeout(notifyReady, 1000);
+    return;
+  }
+
+  console.log('[Badaro Extension v' + VERSION + '] Auto-envio texto para:', phone);
 
   let attempts = 0;
   const maxAttempts = 20;
