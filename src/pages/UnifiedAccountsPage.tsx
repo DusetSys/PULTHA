@@ -150,10 +150,6 @@ export default function UnifiedAccountsPage() {
   const [automationLoading, setAutomationLoading] = useState(false);
   const [showPasswords, setShowPasswords] = useState<Record<string, boolean>>({});
   const [refreshing, setRefreshing] = useState(false);
-  const [showWhatsAppDialog, setShowWhatsAppDialog] = useState(false);
-  const [whatsAppAccount, setWhatsAppAccount] = useState<SocialAccount | null>(null);
-  const [connectionStatus, setConnectionStatus] = useState<"waiting" | "scanning" | "connected">("waiting");
-  const [isPolling, setIsPolling] = useState(false);
 
   const [newAccount, setNewAccount] = useState({
     platform: "whatsapp",
@@ -210,53 +206,6 @@ export default function UnifiedAccountsPage() {
       supabase.removeChannel(channel);
     };
   }, [user]);
-
-  // Polling para verificar conexão do WhatsApp
-  useEffect(() => {
-    if (!showWhatsAppDialog || !whatsAppAccount || connectionStatus === "connected") {
-      setIsPolling(false);
-      return;
-    }
-
-    setIsPolling(true);
-    const pollInterval = setInterval(async () => {
-      console.log('[WhatsApp Polling] Checking connection status...');
-      
-      const { data } = await supabase
-        .from("social_accounts")
-        .select("is_verified, metadata")
-        .eq("id", whatsAppAccount.id)
-        .single();
-      
-      if (data) {
-        const metadata = data.metadata as SocialAccount["metadata"];
-        const isConnected = data.is_verified && metadata?.browser_status === "connected";
-        const connectedAt = metadata?.connected_at;
-        
-        // Check if connection was made recently (within last 2 minutes)
-        if (isConnected && connectedAt) {
-          const connectionTime = new Date(connectedAt).getTime();
-          const now = Date.now();
-          const twoMinutesAgo = now - (2 * 60 * 1000);
-          
-          if (connectionTime > twoMinutesAgo) {
-            console.log('[WhatsApp Polling] Connection detected!');
-            setConnectionStatus("connected");
-            toast({ title: "WhatsApp conectado!", description: "Conexão detectada automaticamente" });
-            fetchAccounts();
-            setIsPolling(false);
-          }
-        }
-      }
-    }, 3000); // Poll every 3 seconds
-
-    return () => {
-      clearInterval(pollInterval);
-      setIsPolling(false);
-    };
-  }, [showWhatsAppDialog, whatsAppAccount, connectionStatus]);
-
-  // Removed QR countdown - now using Puppeteer page
 
   // Atalho de teclado Ctrl+Shift+Q para abrir a tela interna do WhatsApp
   useEffect(() => {
@@ -506,40 +455,14 @@ export default function UnifiedAccountsPage() {
     }
   };
 
-  const openWhatsAppWeb = async (account: SocialAccount) => {
-    // Redirecionar para página de conexão Puppeteer
+  const openWhatsAppWeb = async (_account: SocialAccount) => {
+    // Abrir página interna de conexão via WhatsApp Web (QR Code)
     navigate("/whatsapp/connect");
   };
 
   const handleOpenWhatsAppManually = () => {
-    // Redirecionar para página de conexão Puppeteer
+    // Abrir página interna de conexão via WhatsApp Web (QR Code)
     navigate("/whatsapp/connect");
-  };
-
-  const confirmWhatsAppConnection = async () => {
-    if (!whatsAppAccount) return;
-    
-    setConnectionStatus("connected");
-    
-    const currentMetadata = whatsAppAccount.metadata || {};
-    
-    await supabase.from("social_accounts").update({
-      is_verified: true,
-      is_active: true,
-      metadata: {
-        ...currentMetadata,
-        connected_at: new Date().toISOString(),
-        browser_status: "connected",
-      },
-    }).eq("id", whatsAppAccount.id);
-    
-    toast({ title: "WhatsApp conectado!" });
-    fetchAccounts();
-    
-    setTimeout(() => {
-      setShowWhatsAppDialog(false);
-      setWhatsAppAccount(null);
-    }, 1500);
   };
 
   const filteredAccounts = selectedPlatform === "all" 
@@ -1128,71 +1051,6 @@ export default function UnifiedAccountsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* WhatsApp Connection Dialog - simplified, redirects to Puppeteer page */}
-      <Dialog open={showWhatsAppDialog} onOpenChange={(open) => {
-        if (!open) {
-          setConnectionStatus("waiting");
-        }
-        setShowWhatsAppDialog(open);
-      }}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold flex items-center gap-2">
-              <Phone className="w-6 h-6 text-whatsapp" />
-              Conectar WhatsApp
-            </DialogTitle>
-          </DialogHeader>
-          
-          <div className="py-6 space-y-6">
-            {connectionStatus === "connected" ? (
-              <div className="flex flex-col items-center">
-                <div className="w-20 h-20 rounded-full bg-whatsapp/20 flex items-center justify-center mb-4">
-                  <CheckCircle className="w-10 h-10 text-whatsapp" />
-                </div>
-                <p className="text-lg font-bold text-whatsapp">Conectado!</p>
-                <p className="text-muted-foreground text-sm text-center">
-                  WhatsApp vinculado com sucesso
-                </p>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center">
-                <div className="w-20 h-20 rounded-full bg-whatsapp/20 flex items-center justify-center mb-4">
-                  <QrCode className="w-10 h-10 text-whatsapp" />
-                </div>
-                <p className="text-lg font-bold">Conectar via Puppeteer</p>
-                <p className="text-muted-foreground text-sm text-center mb-4">
-                  Clique abaixo para abrir a tela de conexão com QR Code
-                </p>
-                <Button
-                  onClick={() => {
-                    setShowWhatsAppDialog(false);
-                    navigate("/whatsapp/connect");
-                  }}
-                  className="bg-whatsapp hover:bg-whatsapp/90"
-                >
-                  <QrCode className="w-5 h-5 mr-2" />
-                  Abrir Tela de Conexão
-                </Button>
-              </div>
-            )}
-          </div>
-
-          <DialogFooter>
-            {connectionStatus === "connected" ? (
-              <Button 
-                className="w-full bg-whatsapp hover:bg-whatsapp/90"
-                onClick={() => setShowWhatsAppDialog(false)}
-              >
-                Fechar
-              </Button>
-            ) : (
-              <Button variant="outline" onClick={() => setShowWhatsAppDialog(false)}>
-                Cancelar
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </DashboardLayout>
   );
 }
