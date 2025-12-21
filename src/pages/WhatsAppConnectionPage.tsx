@@ -39,6 +39,7 @@ import {
   Edit2,
   Globe,
   MessageSquare,
+  Copy,
 } from "lucide-react";
 
 interface AccountMetadata {
@@ -406,14 +407,50 @@ export default function WhatsAppConnectionPage() {
               <div className="w-12 h-12 rounded-xl bg-whatsapp/20 flex items-center justify-center shrink-0">
                 <QrCode className="w-6 h-6 text-whatsapp" />
               </div>
-              <div>
+              <div className="flex-1">
                 <h3 className="font-semibold text-lg mb-2">Como conectar</h3>
-                <ol className="text-sm text-muted-foreground space-y-1">
+                <ol className="text-sm text-muted-foreground space-y-1 mb-4">
                   <li>1. Clique em <strong>"Adicionar Conta"</strong> e dê um nome</li>
                   <li>2. O WhatsApp Web abrirá em uma nova janela</li>
                   <li>3. No celular: <strong>WhatsApp → Menu (⋮) → Dispositivos conectados → Conectar</strong></li>
                   <li>4. Escaneie o QR Code e clique em <strong>"Confirmar Conexão"</strong></li>
                 </ol>
+
+                {/* Alternative Open Button */}
+                <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-3 mb-3">
+                  <p className="text-sm font-medium text-yellow-600 dark:text-yellow-400 mb-2">
+                    ⚠️ Janela bloqueada ou erro "ERR_BLOCKED_BY_RESPONSE"?
+                  </p>
+                  <p className="text-xs text-muted-foreground mb-2">
+                    Alguns navegadores bloqueiam o WhatsApp Web quando aberto via pop-up. Tente uma destas opções:
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={openWhatsAppWebInTab}
+                      className="text-xs"
+                    >
+                      <ExternalLink className="w-3 h-3 mr-1" />
+                      Abrir WhatsApp Web Manualmente
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs"
+                      onClick={() => {
+                        navigator.clipboard.writeText("https://web.whatsapp.com");
+                        toast({ title: "Link copiado!", description: "Cole na barra de endereços do navegador" });
+                      }}
+                    >
+                      <Copy className="w-3 h-3 mr-1" />
+                      Copiar Link
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-2">
+                    Dicas: permita pop-ups para este site, desative extensões de bloqueio, ou abra <code className="bg-muted px-1 rounded">web.whatsapp.com</code> diretamente.
+                  </p>
+                </div>
               </div>
             </div>
           </CardContent>
