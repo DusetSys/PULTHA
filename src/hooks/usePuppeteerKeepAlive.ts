@@ -1,52 +1,61 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef } from "react";
+import { supabase } from "@/integrations/supabase/client";
 
-const PUPPETEER_SERVER_URL = 'https://whatsapp-puppeteer-server.onrender.com';
-const KEEP_ALIVE_INTERVAL = 5 * 60 * 1000; // 5 minutos
+const KEEP_ALIVE_INTERVAL_MS = 5 * 60 * 1000; // 5 minutos
 
-export const usePuppeteerKeepAlive = (enabled: boolean = true) => {
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+/**
+ * Mantém o servidor Puppeteer "acordado" enquanto o app estiver aberto.
+ * (Sem um agendador no backend, não é possível manter 24/7 se ninguém estiver usando o app.)
+ */
+export function usePuppeteerKeepAlive(enabled: boolean = true) {
+  const intervalRef = useRef<number | null>(null);
   const lastPingRef = useRef<Date | null>(null);
 
   useEffect(() => {
     if (!enabled) {
       if (intervalRef.current) {
-        clearInterval(intervalRef.current);
+        window.clearInterval(intervalRef.current);
         intervalRef.current = null;
       }
       return;
     }
 
+    let cancelled = false;
+
     const pingServer = async () => {
       try {
-        const response = await fetch(`${PUPPETEER_SERVER_URL}/health`, {
-          method: 'GET',
-          signal: AbortSignal.timeout(10000),
+        const { data } = await supabase.auth.getSession();
+        if (!data.session) return; // não pingar sem login
+
+        const { error } = await supabase.functions.invoke("puppeteer-whatsapp", {
+          body: { action: "health_check" },
         });
-        
-        if (response.ok) {
+
+        if (cancelled) return;
+
+        if (!error) {
           lastPingRef.current = new Date();
-          console.log('[KeepAlive] Servidor Puppeteer mantido ativo:', lastPingRef.current.toLocaleTimeString());
         }
-      } catch (error) {
-        console.log('[KeepAlive] Ping falhou (servidor pode estar dormindo):', error);
+      } catch {
+        // silencioso: não queremos poluir o console do usuário
       }
     };
 
-    // Ping inicial
-    pingServer();
+    // ping inicial
+    void pingServer();
 
-    // Configurar intervalo
-    intervalRef.current = setInterval(pingServer, KEEP_ALIVE_INTERVAL);
+    intervalRef.current = window.setInterval(() => {
+      void pingServer();
+    }, KEEP_ALIVE_INTERVAL_MS);
 
     return () => {
+      cancelled = true;
       if (intervalRef.current) {
-        clearInterval(intervalRef.current);
+        window.clearInterval(intervalRef.current);
         intervalRef.current = null;
       }
     };
   }, [enabled]);
 
-  return {
-    lastPing: lastPingRef.current,
-  };
-};
+  return { lastPing: lastPingRef.current };
+}
