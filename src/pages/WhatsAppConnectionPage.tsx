@@ -108,6 +108,7 @@ export default function WhatsAppConnectionPage() {
   // Blocked detection state (ERR_BLOCKED_BY_RESPONSE)
   const [isWhatsAppBlocked, setIsWhatsAppBlocked] = useState(false);
   const [consecutiveEmptyScreenshots, setConsecutiveEmptyScreenshots] = useState(0);
+  const [qrCaptureError, setQrCaptureError] = useState<string | null>(null);
 
   // Timer para expiração do QR code
   useEffect(() => {
@@ -457,6 +458,8 @@ export default function WhatsAppConnectionPage() {
         const shot = data?.data?.screenshot || data?.screenshot || null;
         const html = data?.data?.html || data?.html || "";
         const markdown = data?.data?.markdown || data?.markdown || "";
+        const scrapeStatus = data?.data?.status || data?.status || null;
+        const scrapeJobError = data?.data?.error || data?.error || null;
 
         // ---------- Blocked Detection (ERR_BLOCKED_BY_RESPONSE) ----------
         // Check for explicitly blocked page indicators (more strict to avoid false positives)
@@ -468,9 +471,19 @@ export default function WhatsAppConnectionPage() {
           html.includes("Access Denied") ||
           html.includes("403 Forbidden");
 
+        // If the scrape job is explicitly failing, show a clear error (don't treat as network block)
+        if (!error && scrapeStatus === "failed" && !shot) {
+          const msg =
+            (typeof scrapeJobError === "string" && scrapeJobError.trim().length ? scrapeJobError : null) ||
+            "Falha ao capturar o QR Code do WhatsApp. Tente reiniciar a sessão (ou abrir em nova aba se sua rede permitir).";
+          setQrCaptureError((prev) => (prev === msg ? prev : msg));
+        } else if (shot) {
+          setQrCaptureError(null);
+        }
+
         // Check for consecutive empty/failed screenshots (possible network block)
-        // Only count as empty if we got NO screenshot AND html is truly empty/error
-        if (!shot && html.length < 50 && !error) {
+        // Only count as empty if we got NO screenshot AND html is truly empty/error AND job is not failed
+        if (!shot && html.length < 50 && !error && scrapeStatus !== "failed") {
           emptyCount++;
           setConsecutiveEmptyScreenshots(emptyCount);
           // Need MORE consecutive failures before declaring blocked (10 instead of 5)
@@ -495,6 +508,7 @@ export default function WhatsAppConnectionPage() {
         // Update screenshot if we got a valid one (don't require explicit non-blocked check)
         if (!error && shot) {
           setQrScreenshot(shot);
+          setQrCaptureError(null);
           // If we're getting screenshots, we're not blocked
           if (isWhatsAppBlocked && !hasExplicitBlockError) {
             setIsWhatsAppBlocked(false);
@@ -1449,9 +1463,9 @@ export default function WhatsAppConnectionPage() {
                         Expira em <span className="font-bold text-whatsapp">{qrTimer}s</span>
                       </span>
                     )}
-                    {consecutiveEmptyScreenshots > 0 && consecutiveEmptyScreenshots < 5 && (
+                    {consecutiveEmptyScreenshots > 0 && consecutiveEmptyScreenshots < 10 && (
                       <span className="text-xs text-orange-500">
-                        Verificando conexão ({consecutiveEmptyScreenshots}/5)...
+                        Verificando conexão ({consecutiveEmptyScreenshots}/10)...
                       </span>
                     )}
                   </div>
@@ -1471,6 +1485,14 @@ export default function WhatsAppConnectionPage() {
                           <>
                             <WifiOff className="w-12 h-12 text-destructive opacity-50" />
                             <span>WhatsApp Web inacessível</span>
+                          </>
+                        ) : qrCaptureError ? (
+                          <>
+                            <AlertTriangle className="w-10 h-10 text-yellow-500" />
+                            <span className="font-medium">Falha ao gerar QR Code</span>
+                            <span className="text-xs text-muted-foreground text-center max-w-md">
+                              {qrCaptureError}
+                            </span>
                           </>
                         ) : (
                           <>
