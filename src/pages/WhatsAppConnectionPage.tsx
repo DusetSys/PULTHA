@@ -434,134 +434,53 @@ export default function WhatsAppConnectionPage() {
     return `data:image/png;base64,${raw}`;
   };
 
-  // Poll screenshot to show the QR inside the system AND auto-detect connection
+  // Verificar se a sessão ainda está ativa (sem fazer scrape_with_screenshot para evitar erro 429)
+  // O navegador será exibido via iframe com a liveUrl
   useEffect(() => {
     if (!showQrDialog || !hyperbrowserSessionId) return;
 
     let cancelled = false;
-    let emptyCount = 0;
 
-    const tick = async () => {
-      setQrScreenshotLoading(true);
+    const checkSession = async () => {
+      if (cancelled) return;
+      
       try {
-        // Use scrape_with_screenshot to get both HTML and screenshot
-        const { data, error } = await supabase.functions.invoke("hyperbrowser-session", {
+        const { data } = await supabase.functions.invoke("hyperbrowser-session", {
           body: {
-            action: "scrape_with_screenshot",
+            action: "get_session",
             sessionId: hyperbrowserSessionId,
-            url: "https://web.whatsapp.com",
           },
         });
 
         if (cancelled) return;
 
-        const shot = data?.data?.screenshot || data?.screenshot || null;
-        const html = data?.data?.html || data?.html || "";
-        const markdown = data?.data?.markdown || data?.markdown || "";
-        const scrapeStatus = data?.data?.status || data?.status || null;
-        const scrapeJobError = data?.data?.error || data?.error || null;
-
-        // ---------- Blocked Detection (ERR_BLOCKED_BY_RESPONSE) ----------
-        // Check for explicitly blocked page indicators (more strict to avoid false positives)
-        const hasExplicitBlockError =
-          html.includes("ERR_BLOCKED_BY_RESPONSE") ||
-          html.includes("net::ERR_BLOCKED") ||
-          html.includes("BLOCKED_BY_CLIENT") ||
-          html.includes("This site can't be reached") ||
-          html.includes("Access Denied") ||
-          html.includes("403 Forbidden");
-
-        // If the scrape job is explicitly failing, show a clear error (don't treat as network block)
-        if (!error && scrapeStatus === "failed" && !shot) {
-          const msg =
-            (typeof scrapeJobError === "string" && scrapeJobError.trim().length ? scrapeJobError : null) ||
-            "Falha ao capturar o QR Code do WhatsApp. Tente reiniciar a sessão (ou abrir em nova aba se sua rede permitir).";
-          setQrCaptureError((prev) => (prev === msg ? prev : msg));
-        } else if (shot) {
-          setQrCaptureError(null);
+        const sessionObj = data?.session ?? data;
+        const sessionStatus = sessionObj?.status;
+        
+        if (sessionStatus === "stopped" || sessionStatus === "closed") {
+          console.log("[WhatsApp] Session ended");
+          setConnectivityError("Sessão encerrada. Clique em 'Reiniciar' para tentar novamente.");
+          return;
         }
-
-        // Check for consecutive empty/failed screenshots (possible network block)
-        // Only count as empty if we got NO screenshot AND html is truly empty/error AND job is not failed
-        if (!shot && html.length < 50 && !error && scrapeStatus !== "failed") {
-          emptyCount++;
-          setConsecutiveEmptyScreenshots(emptyCount);
-          // Need MORE consecutive failures before declaring blocked (10 instead of 5)
-          if (emptyCount >= 10) {
-            console.log("[WhatsApp] Detected possible network block (10+ empty responses)");
-            setIsWhatsAppBlocked(true);
-            setConnectivityError("WhatsApp Web pode estar bloqueado pela rede. Verifique sua conexão ou firewall.");
-          }
-        } else if (shot) {
-          // Reset counter when we get a valid screenshot
-          emptyCount = 0;
-          setConsecutiveEmptyScreenshots(0);
-        }
-
-        // Only mark as blocked if we have explicit block error in HTML
-        if (hasExplicitBlockError) {
-          console.log("[WhatsApp] WhatsApp Web appears to be blocked (explicit error detected)");
-          setIsWhatsAppBlocked(true);
-          setConnectivityError("WhatsApp Web bloqueado. Sua rede ou firewall pode estar impedindo o acesso.");
-        }
-
-        // Update screenshot if we got a valid one (don't require explicit non-blocked check)
-        if (!error && shot) {
-          setQrScreenshot(shot);
-          setQrCaptureError(null);
-          // If we're getting screenshots, we're not blocked
-          if (isWhatsAppBlocked && !hasExplicitBlockError) {
-            setIsWhatsAppBlocked(false);
-            setConnectivityError(null);
-          }
-        }
-
-        // ---------- Explicit QR Detection ----------
-        // WhatsApp landing page indicators (QR code visible):
-        const hasQrCode =
-          html.includes('data-testid="qrcode"') ||
-          html.includes('data-ref="') || // QR canvas
-          html.includes("landing-wrapper") ||
-          html.includes("_1jJ70") || // old QR container class
-          html.includes("landing-main") ||
-          markdown.toLowerCase().includes("qr code") ||
-          markdown.toLowerCase().includes("vincular") ||
-          markdown.toLowerCase().includes("link a device");
-
-        // Connected indicators:
-        const isConnected =
-          html.includes("pane-side") ||
-          html.includes('data-testid="chat-list"') ||
-          html.includes('data-testid="default-user"') ||
-          html.includes('data-testid="chatlist-header"') ||
-          html.includes('data-testid="menu-bar-menu"') ||
-          markdown.includes("Mensagens") ||
-          markdown.includes("Conversas") ||
-          (html.includes("app-wrapper-web") && !html.includes("landing-wrapper") && !hasQrCode);
-
-        // Only auto-confirm if connected AND not showing QR
-        if (isConnected && !hasQrCode && qrAccount) {
-          console.log("[WhatsApp] Auto-detected connection! (no QR, has chat list)");
-          toast({ title: "WhatsApp conectado automaticamente!" });
-          void autoConfirmConnection(qrAccount);
-        }
+        
+        // Sessão ativa - o iframe mostra o WhatsApp Web diretamente
+        setQrCaptureError(null);
+        setIsWhatsAppBlocked(false);
+        
       } catch (err) {
-        console.error("[WhatsApp] Screenshot/scrape error:", err);
-        emptyCount++;
-        setConsecutiveEmptyScreenshots(emptyCount);
-      } finally {
-        if (!cancelled) setQrScreenshotLoading(false);
+        console.error("[WhatsApp] Session check error:", err);
       }
     };
 
-    void tick();
-    const interval = setInterval(() => void tick(), 3500);
+    // Check session status every 10 seconds (just to verify it's still active)
+    void checkSession();
+    const interval = setInterval(() => void checkSession(), 10000);
 
     return () => {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [showQrDialog, hyperbrowserSessionId, qrAccount]);
+  }, [showQrDialog, hyperbrowserSessionId]);
 
   // Save session state for persistence
   const saveSessionState = useCallback(async (account: WhatsAppAccount, sessionId: string) => {
@@ -1438,13 +1357,13 @@ export default function WhatsAppConnectionPage() {
                     </div>
                   )}
 
-                  {!isWhatsAppBlocked && (
-                    <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-3 flex items-start gap-2">
-                      <AlertTriangle className="w-5 h-5 text-yellow-500 shrink-0 mt-0.5" />
+                  {!isWhatsAppBlocked && liveUrl && (
+                    <div className="bg-whatsapp/10 border border-whatsapp/30 rounded-lg p-3 flex items-start gap-2">
+                      <QrCode className="w-5 h-5 text-whatsapp shrink-0 mt-0.5" />
                       <div className="text-sm">
-                        <p className="font-medium text-yellow-500">Escaneie o QR Code</p>
+                        <p className="font-medium text-whatsapp">Escaneie o QR Code abaixo</p>
                         <p className="text-muted-foreground">
-                          Abra o WhatsApp no seu celular → Menu → Aparelhos conectados → Conectar dispositivo
+                          No celular: WhatsApp → Menu → Aparelhos conectados → Conectar. Após escanear, clique em "Conectei!"
                         </p>
                       </div>
                     </div>
@@ -1455,7 +1374,7 @@ export default function WhatsAppConnectionPage() {
                     <div className="flex items-center gap-2">
                       <span className={`w-2 h-2 rounded-full ${isQrExpired ? 'bg-destructive' : isWhatsAppBlocked ? 'bg-orange-500' : 'bg-whatsapp animate-pulse'}`} />
                       <span className="font-medium">
-                        {isQrExpired ? 'Sessão expirada' : isWhatsAppBlocked ? 'Problema de conectividade' : 'Aguardando escaneamento'}
+                        {isQrExpired ? 'Sessão expirada' : isWhatsAppBlocked ? 'Problema de conectividade' : 'Navegador aberto - escaneie o QR Code'}
                       </span>
                     </div>
                     {!isQrExpired && !isWhatsAppBlocked && (
@@ -1463,24 +1382,20 @@ export default function WhatsAppConnectionPage() {
                         Expira em <span className="font-bold text-whatsapp">{qrTimer}s</span>
                       </span>
                     )}
-                    {consecutiveEmptyScreenshots > 0 && consecutiveEmptyScreenshots < 10 && (
-                      <span className="text-xs text-orange-500">
-                        Verificando conexão ({consecutiveEmptyScreenshots}/10)...
-                      </span>
-                    )}
                   </div>
 
-                  {/* QR screenshot (inside system) */}
-                  <div className="flex-1 rounded-lg overflow-hidden border bg-card relative min-h-[400px]">
-                    {qrScreenshot && !isWhatsAppBlocked ? (
-                      <img
-                        src={toScreenshotSrc(qrScreenshot)}
-                        alt="QR Code do WhatsApp Web"
-                        className="w-full h-full object-contain"
-                        loading="eager"
+                  {/* Navegador Hyperbrowser via iframe */}
+                  <div className="flex-1 rounded-lg overflow-hidden border bg-card relative min-h-[500px]">
+                    {liveUrl && !isWhatsAppBlocked ? (
+                      <iframe
+                        src={liveUrl}
+                        title="WhatsApp Web"
+                        className="w-full h-full min-h-[500px] border-0"
+                        allow="clipboard-read; clipboard-write"
+                        sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals"
                       />
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center text-sm text-muted-foreground gap-2">
+                      <div className="w-full h-full flex flex-col items-center justify-center text-sm text-muted-foreground gap-2 min-h-[400px]">
                         {isWhatsAppBlocked ? (
                           <>
                             <WifiOff className="w-12 h-12 text-destructive opacity-50" />
@@ -1489,7 +1404,7 @@ export default function WhatsAppConnectionPage() {
                         ) : qrCaptureError ? (
                           <>
                             <AlertTriangle className="w-10 h-10 text-yellow-500" />
-                            <span className="font-medium">Falha ao gerar QR Code</span>
+                            <span className="font-medium">Falha ao carregar navegador</span>
                             <span className="text-xs text-muted-foreground text-center max-w-md">
                               {qrCaptureError}
                             </span>
@@ -1497,28 +1412,35 @@ export default function WhatsAppConnectionPage() {
                         ) : (
                           <>
                             <Loader2 className="w-8 h-8 animate-spin text-whatsapp" />
-                            <span>Carregando QR Code…</span>
+                            <span>Abrindo navegador...</span>
                           </>
                         )}
                       </div>
                     )}
-
-                    {qrScreenshotLoading && (
-                      <div className="absolute inset-0 bg-background/40 flex items-center justify-center">
-                        <Loader2 className="w-6 h-6 animate-spin text-whatsapp" />
-                      </div>
-                    )}
                   </div>
 
-                  {/* Fallback button */}
-                  <div className="flex items-center justify-center gap-2">
+                  {/* Action buttons */}
+                  <div className="flex items-center justify-center gap-2 flex-wrap">
+                    {/* Confirmar conexão button */}
+                    <Button
+                      className="bg-whatsapp hover:bg-whatsapp/90"
+                      onClick={() => {
+                        if (qrAccount) {
+                          confirmConnection(qrAccount);
+                        }
+                      }}
+                    >
+                      <CheckCircle2 className="w-4 h-4 mr-2" />
+                      Conectei!
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => window.open(liveUrl, "_blank", "noopener,noreferrer")}
+                      onClick={() => liveUrl && window.open(liveUrl, "_blank", "noopener,noreferrer")}
+                      disabled={!liveUrl}
                     >
                       <ExternalLink className="w-4 h-4 mr-2" />
-                      Abrir em nova aba
+                      Nova aba
                     </Button>
                     <Button
                       variant="outline"
@@ -1527,7 +1449,19 @@ export default function WhatsAppConnectionPage() {
                       disabled={hyperbrowserLoading}
                     >
                       <RefreshCw className="w-4 h-4 mr-2" />
-                      Reiniciar Sessão
+                      Reiniciar
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setShowQrDialog(false);
+                        if (hyperbrowserSessionId) {
+                          stopHyperbrowserSession(hyperbrowserSessionId);
+                        }
+                      }}
+                    >
+                      Fechar
                     </Button>
                   </div>
                 </>
