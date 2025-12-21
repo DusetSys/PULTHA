@@ -230,45 +230,25 @@ export default function WhatsAppPage() {
       const currentAccount = activeAccounts[currentAccountIndex];
 
       try {
-        // Call edge function to send message
-        const { data, error } = await supabase.functions.invoke('send-messages', {
-          body: {
-            platform: 'whatsapp',
-            phone: number.formatted,
-            message: messageContent,
-            accountId: currentAccount.id,
-            campaignName: campaignName || 'Envio Rápido',
-          }
+        // Modo MANUAL: abrir diretamente o chat no WhatsApp Web com número + texto
+        // (sem depender do backend, e evitando pop-up bloqueado depois de awaits)
+        const cleanNumber = (number.formatted || "").replace(/\D/g, "");
+        const chatUrl = `https://web.whatsapp.com/send?phone=${cleanNumber}&text=${encodeURIComponent(
+          messageContent
+        )}&app_absent=0`;
+
+        // Abrir/reutilizar a mesma aba do WhatsApp com o número correto
+        openOrReuseWhatsAppSendWindow(chatUrl);
+
+        localSent++;
+        setSent(localSent);
+
+        toast({
+          title: "Conversa aberta",
+          description: `WhatsApp Web aberto para ${number.formatted}. Clique em Enviar.`,
         });
-
-        if ((data as any)?.manual && (data as any)?.whatsappLink) {
-          const link = (data as any).whatsappLink as string;
-
-          // Abrir/reutilizar a mesma aba do WhatsApp (sem criar várias abas)
-          openOrReuseWhatsAppSendWindow(link);
-
-          // Count as sent (manual mode)
-          localSent++;
-          setSent(localSent);
-
-          // Continue to next number after a delay for user to send
-          toast({
-            title: "Link aberto",
-            description: `Envie a mensagem para ${number.formatted} no WhatsApp Web aberto.`,
-          });
-          continue;
-        }
-
-        if (error || (data && !(data as any).success)) {
-          console.error('Erro ao enviar:', error || (data as any)?.error);
-          localFailed++;
-          setFailed(localFailed);
-        } else {
-          localSent++;
-          setSent(localSent);
-        }
       } catch (err) {
-        console.error('Erro na chamada:', err);
+        console.error("Erro ao abrir WhatsApp:", err);
         localFailed++;
         setFailed(localFailed);
       }
