@@ -29,7 +29,6 @@ import {
 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import BrowserSessionsPanel from "@/components/BrowserSessionsPanel";
-import PuppeteerWhatsAppPanel from "@/components/PuppeteerWhatsAppPanel";
 
 interface AccountMetadata {
   browser_status?: "disconnected" | "connecting" | "connected";
@@ -240,59 +239,15 @@ export default function WhatsAppConnectionPage() {
           </div>
         </div>
 
-        {/* Puppeteer Panel - Self-hosted server */}
-        {accounts.length > 0 && (
-          <PuppeteerWhatsAppPanel
-            accountId={accounts[0].id}
-            accountName={accounts[0].account_name}
-            onConnected={async (phoneNumber) => {
-              const account = accounts[0];
-              await supabase
-                .from("social_accounts")
-                .update({
-                  is_active: true,
-                  is_verified: true,
-                  metadata: JSON.parse(JSON.stringify({
-                    ...account.metadata,
-                    phone_number: phoneNumber || account.metadata?.phone_number,
-                    browser_status: "connected",
-                    last_connected_at: new Date().toISOString(),
-                    connection_type: "puppeteer",
-                  })),
-                })
-                .eq("id", account.id);
-              toast({ title: "WhatsApp conectado via Puppeteer!" });
-              await fetchAccounts();
-            }}
-            onDisconnected={async () => {
-              const account = accounts[0];
-              await supabase
-                .from("social_accounts")
-                .update({
-                  is_active: false,
-                  metadata: JSON.parse(JSON.stringify({
-                    ...account.metadata,
-                    browser_status: "disconnected",
-                  })),
-                })
-                .eq("id", account.id);
-              await fetchAccounts();
-            }}
-          />
-        )}
-
         {/* Info Card */}
         <Card className="border-whatsapp/30 bg-whatsapp/5">
           <CardContent className="p-4">
             <div className="flex items-start gap-3">
               <QrCode className="w-8 h-8 text-whatsapp shrink-0" />
               <div>
-                <h2 className="font-medium text-whatsapp">Como conectar</h2>
+                <h2 className="font-medium text-whatsapp">Conexão WhatsApp</h2>
                 <p className="text-sm text-muted-foreground mt-1">
-                  1. Clique em "Conectar via Puppeteer" acima<br />
-                  2. Aguarde o QR Code aparecer<br />
-                  3. Escaneie o QR Code com seu celular<br />
-                  4. A conexão será detectada automaticamente!
+                  Gerencie suas contas WhatsApp aqui. A conexão é feita através do painel de sessões do navegador.
                 </p>
               </div>
             </div>
