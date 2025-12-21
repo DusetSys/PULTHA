@@ -10,7 +10,14 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
 interface RequestPayload {
-  action: "create_session" | "get_status" | "close_session" | "list_accounts" | "validate_numbers" | "send_message";
+  action:
+    | "create_session"
+    | "get_status"
+    | "close_session"
+    | "list_accounts"
+    | "validate_numbers"
+    | "send_message"
+    | "cleanup_all";
   accountId?: string;
   accountName?: string;
   phones?: string[];
@@ -391,6 +398,17 @@ Deno.serve(async (req) => {
       });
     }
 
+    // ==================== CLEANUP ALL (DELETE OLD STUFF) ====================
+    if (payload.action === "cleanup_all") {
+      const result = await cleanupUserWhatsAppSessions(supabaseAdmin, user.id, {
+        deleteAccounts: true,
+      });
+
+      return new Response(JSON.stringify({ success: true, ...result }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     // ==================== CREATE SESSION ====================
     if (payload.action === "create_session") {
       if (!payload.accountName) {
@@ -400,35 +418,10 @@ Deno.serve(async (req) => {
         });
       }
 
-      // Close any existing sessions for this user before creating new one
-      // (Hyperbrowser free plan allows only 1 active session)
-      const { data: existingAccounts } = await supabaseAdmin
-        .from("social_accounts")
-        .select("metadata")
-        .eq("user_id", user.id)
-        .eq("platform", "whatsapp")
-        .eq("is_active", true);
-
-      if (existingAccounts && existingAccounts.length > 0) {
-        for (const acc of existingAccounts) {
-          const meta = acc.metadata as
-            | { session_id?: string; hyperbrowser_session_id?: string }
-            | null;
-          const existingSessionId = meta?.session_id || meta?.hyperbrowser_session_id;
-
-          if (existingSessionId) {
-            console.log("[CLEANUP] Closing previous session:", existingSessionId);
-            await closeSession(existingSessionId);
-          }
-        }
-
-        // Deactivate old accounts
-        await supabaseAdmin
-          .from("social_accounts")
-          .update({ is_active: false })
-          .eq("user_id", user.id)
-          .eq("platform", "whatsapp");
-      }
+      // Clean up previous WhatsApp sessions (Hyperbrowser free plan allows only 1 active session)
+      await cleanupUserWhatsAppSessions(supabaseAdmin, user.id);
+      // Give Hyperbrowser a moment to release the slot
+      await sleep(1500);
 
       // Create Hyperbrowser session
       let session: { sessionId: string; liveUrl: string };
@@ -784,3 +777,71 @@ Deno.serve(async (req) => {
     );
   }
 });
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function cleanupUserWhatsAppSessions(
+  supabaseAdmin: any,
+  userId: string,
+  opts: { deleteAccounts?: boolean } = {}
+): Promise<{ accountsFound: number; sessionsClosed: number; accountsDeleted: number }> {
+  const { data: accounts, error } = await supabaseAdmin
+    .from("social_accounts")
+    .select("id, metadata")
+    .eq("user_id", userId)
+    .eq("platform", "whatsapp");
+
+  if (error) {
+    console.error("[CLEANUP] Erro ao buscar contas:", error);
+    return { accountsFound: 0, sessionsClosed: 0, accountsDeleted: 0 };
+  }
+
+  const list = accounts || [];
+  let sessionsClosed = 0;
+
+  for (const acc of list) {
+    const meta = (acc.metadata as any) || {};
+    const sessionId = meta.session_id || meta.hyperbrowser_session_id;
+    if (sessionId) {
+      console.log("[CLEANUP] Fechando sessão antiga:", sessionId);
+      const ok = await closeSession(sessionId);
+      if (ok) sessionsClosed++;
+    }
+  }
+
+  // Always mark as disconnected + clear session pointers
+  if (list.length > 0) {
+    await supabaseAdmin
+      .from("social_accounts")
+      .update({
+        is_active: false,
+        metadata: {
+          session_id: null,
+          live_url: null,
+          status: "disconnected",
+          disconnected_at: new Date().toISOString(),
+        },
+      })
+      .eq("user_id", userId)
+      .eq("platform", "whatsapp");
+  }
+
+  let accountsDeleted = 0;
+  if (opts.deleteAccounts && list.length > 0) {
+    const { error: delError } = await supabaseAdmin
+      .from("social_accounts")
+      .delete()
+      .eq("user_id", userId)
+      .eq("platform", "whatsapp");
+
+    if (delError) {
+      console.error("[CLEANUP] Erro ao deletar contas:", delError);
+    } else {
+      accountsDeleted = list.length;
+    }
+  }
+
+  return { accountsFound: list.length, sessionsClosed, accountsDeleted };
+}
