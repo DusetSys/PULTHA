@@ -534,94 +534,18 @@ export default function UnifiedAccountsPage() {
     setQrCountdown(60);
     setLiveUrl(null);
     setShowWhatsAppDialog(true);
-    setHyperbrowserLoading(true);
+    setHyperbrowserLoading(false);
 
-    try {
-      // Check if account already has an active session
-      const existingSessionId = account.metadata?.hyperbrowser_session_id;
-      if (existingSessionId) {
-        // Try to get existing session
-        const { data: sessionCheck } = await supabase.functions.invoke('hyperbrowser-session', {
-          body: {
-            action: 'get_session',
-            sessionId: existingSessionId,
-          }
-        });
-        
-        if (sessionCheck?.success && sessionCheck?.session?.status === 'active') {
-          const existingLiveUrl = sessionCheck.session?.liveUrl || account.metadata?.live_url;
-          if (existingLiveUrl) {
-            setLiveUrl(existingLiveUrl);
-            setConnectionStatus("scanning");
-            setHyperbrowserLoading(false);
-            return;
-          }
-        }
-      }
+    // Abrir o WhatsApp Web diretamente (sem navegador remoto)
+    navigator.clipboard?.writeText("https://web.whatsapp.com").catch(() => undefined);
+    window.open("https://web.whatsapp.com", "_blank", "noopener,noreferrer");
 
-      // Create new Hyperbrowser session
-      console.log('[WhatsApp] Creating Hyperbrowser session...');
-      const { data, error } = await supabase.functions.invoke('hyperbrowser-session', {
-        body: {
-          action: 'create_session',
-        }
-      });
+    toast({
+      title: "WhatsApp Web aberto",
+      description: "Escaneie o QR Code e depois clique em 'Estou Conectado'.",
+    });
 
-      console.log('[WhatsApp] Hyperbrowser response:', data, error);
-
-      if (error) throw error;
-      if (!data.success) throw new Error(data.error || 'Falha ao criar sessão');
-
-      const sessionId = data.sessionId;
-      const liveViewUrl = data.liveUrl;
-
-      if (!liveViewUrl) {
-        console.error('[WhatsApp] No liveUrl in response:', data);
-        throw new Error('A URL do navegador não foi retornada. Tente novamente.');
-      }
-
-      console.log('[WhatsApp] Session created:', sessionId, 'LiveURL:', liveViewUrl);
-
-      // Update account with session info
-      await supabase
-        .from("social_accounts")
-        .update({
-          metadata: {
-            ...account.metadata,
-            browser_status: 'connecting',
-            hyperbrowser_session_id: sessionId,
-            live_url: liveViewUrl,
-          },
-        })
-        .eq("id", account.id);
-
-      // Navigate to WhatsApp Web
-      console.log('[WhatsApp] Navigating to WhatsApp Web...');
-      await supabase.functions.invoke('hyperbrowser-session', {
-        body: {
-          action: 'navigate',
-          sessionId: sessionId,
-          url: 'https://web.whatsapp.com',
-        }
-      });
-
-      setLiveUrl(liveViewUrl);
-      setConnectionStatus("scanning");
-      toast({ title: "Navegador aberto!", description: "Escaneie o QR Code" });
-      
-    } catch (error: any) {
-      console.error('Hyperbrowser connection error:', error);
-      
-      // Fallback to manual mode
-      toast({ 
-        title: "Modo manual ativado", 
-        description: "Abra o WhatsApp Web manualmente e escaneie o QR code",
-        variant: "destructive" 
-      });
-      setConnectionStatus("waiting");
-    } finally {
-      setHyperbrowserLoading(false);
-    }
+    setConnectionStatus("scanning");
   };
 
   const handleOpenWhatsAppManually = () => {
